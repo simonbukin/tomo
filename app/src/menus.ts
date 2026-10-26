@@ -1,5 +1,5 @@
 import { archiveWorktree, bulkAddTag, bulkArchive, bulkPromptTags, bulkRestore, closeOtherTabs, closePane, closeTab, copyText, equalizeTab, killPaneTree, newTabIn, newTerminalIn, openEndpoint, openExternalFor, openExternalUrl, openWorktree, promptMetadata, removeRepo, renamePane, restoreWorktree, rotateSplit, setKeepAwake, setMetadata, setPinned, setRepoHidden, spawnAgent, splitPane, splitPaneById, swapPanes, toggleZoom, wakePane } from "./actions";
-import { browserCommand, openBrowser } from "./browser/browser";
+import { browserCommand, importCookies, openBrowser } from "./browser/browser";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { rpc } from "./api";
 import { openFile } from "./editor/editor";
@@ -282,6 +282,7 @@ export function browserMenu(paneId: Id, s: State = getState()): MenuItem[] {
     { label: "reload", shortcut: key("browser_reload"), run: () => browserCommand(paneId, "browser_reload") },
     sep,
     { label: "open in external browser", disabled: !url || url === "about:blank", run: () => openExternalUrl(url) },
+    { label: "import cookies from browser", run: () => void importCookies(paneId) },
     copyMenu([["URL", url]]),
     sep,
     sendToItem(s, pane),

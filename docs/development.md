@@ -40,6 +40,7 @@ app/                       Tauri client
   src-tauri/src/lib.rs     socket bridge, `rpc` command, daemon autostart, host composition root (addon modules, browser hooks)
   src-tauri/src/browser.rs child webviews of browser panes
   src-tauri/src/agentation.rs Agentation overlay bundle, annotate flags, feedback commands
+  src-tauri/src/cookies.rs cookie import from a Chromium browser into the browser panes (macOS)
   src/generated/           TypeScript types generated from tomo-proto; do not edit
   src/types.ts             re-exports src/generated plus view-only types
   src/api.ts               invoke wrapper, event pump, pane output fan-out

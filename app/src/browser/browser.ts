@@ -54,6 +54,22 @@ export const browserHostFailed =
     if (title) toast({ level: "error", title, detail: errorText(e) });
   };
 
+type Imported = { browser: string; profile: string; count: number };
+
+export function consumeEcho(pendingEchoes: readonly string[], url: string): string[] | null {
+  const at = pendingEchoes.indexOf(url);
+  return at < 0 ? null : pendingEchoes.slice(at + 1);
+}
+
+export async function importCookies(paneId: Id): Promise<void> {
+  try {
+    const r = await invoke<Imported>("browser_import_cookies", { paneId });
+    toast({ level: "info", title: `Imported ${r.count.toLocaleString()} cookies from ${r.browser}`, detail: r.profile });
+  } catch (e) {
+    browserHostFailed("browser_import_cookies", "Cookie import failed")(e);
+  }
+}
+
 export function browserCommand(paneId: Id, command: "browser_back" | "browser_forward" | "browser_reload"): void {
   invoke(command, { paneId }).catch(browserHostFailed(command, "Browser command failed"));
 }
