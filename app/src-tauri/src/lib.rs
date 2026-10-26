@@ -1,5 +1,7 @@
 mod browser;
 #[cfg(target_os = "macos")]
+mod cookies;
+#[cfg(target_os = "macos")]
 mod splash;
 mod viewer;
 
@@ -406,7 +408,9 @@ pub fn run() {
             browser::browser_back,
             browser::browser_forward,
             browser::browser_reload,
-            browser::browser_close
+            browser::browser_close,
+            #[cfg(target_os = "macos")]
+            cookies::browser_import_cookies
         ])
         .setup(|app| {
             mark("tauri setup");

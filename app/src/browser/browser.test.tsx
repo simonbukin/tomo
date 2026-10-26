@@ -20,7 +20,7 @@ const { invoke } = await import("@tauri-apps/api/core");
 const { openUrl } = await import("@tauri-apps/plugin-opener");
 const { rpc } = await import("../api");
 const { BrowserHost, BrowserPane } = await import("./BrowserPane");
-const { browserPaneIds, normalizeUrl, openInBrowser } = await import("./browser");
+const { browserPaneIds, importCookies, normalizeUrl, openInBrowser } = await import("./browser");
 const { TabLayout } = await import("../Layout");
 const { LayoutDnd } = await import("../LayoutDnd");
 const { TabBar } = await import("../Tabs");
@@ -204,8 +204,18 @@ describe("open a URL in Tomo", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it("says how many cookies came from which browser, or why the import failed", async () => {
+    vi.mocked(invoke).mockResolvedValueOnce({ browser: "Arc", profile: "Default", count: 1654 });
+    await importCookies("b1");
+    expect(calls("browser_import_cookies")).toEqual([{ paneId: "b1" }]);
+    expect(store.getState().toasts.at(-1)).toMatchObject({ level: "info", title: "Imported 1,654 cookies from Arc", detail: "Default" });
+    vi.mocked(invoke).mockRejectedValueOnce("the Keychain did not give the Arc Safe Storage password");
+    await importCookies("b1");
+    expect(store.getState().toasts.at(-1)).toMatchObject({ level: "error", title: "Cookie import failed", detail: "the Keychain did not give the Arc Safe Storage password" });
+  });
+
   it("gives a browser pane its own menu", () => {
     const labels = browserMenu("b1").map((it) => ("separator" in it ? "—" : it.label));
-    expect(labels).toEqual(["back", "forward", "reload", "—", "open in external browser", "copy", "—", "send to", "—", "close"]);
+    expect(labels).toEqual(["back", "forward", "reload", "—", "open in external browser", "import cookies from browser", "copy", "—", "send to", "—", "close"]);
   });
 });

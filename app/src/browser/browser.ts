@@ -54,6 +54,18 @@ export const browserHostFailed =
     if (title) toast({ level: "error", title, detail: errorText(e) });
   };
 
+type Imported = { browser: string; profile: string; count: number };
+
+/** The Keychain asks for the password of the browser, and the page reloads with the new cookies. */
+export async function importCookies(paneId: Id): Promise<void> {
+  try {
+    const r = await invoke<Imported>("browser_import_cookies", { paneId });
+    toast({ level: "info", title: `Imported ${r.count.toLocaleString()} cookies from ${r.browser}`, detail: r.profile });
+  } catch (e) {
+    browserHostFailed("browser_import_cookies", "Cookie import failed")(e);
+  }
+}
+
 export function browserCommand(paneId: Id, command: "browser_back" | "browser_forward" | "browser_reload"): void {
   invoke(command, { paneId }).catch(browserHostFailed(command, "Browser command failed"));
 }
