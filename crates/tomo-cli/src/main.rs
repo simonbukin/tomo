@@ -76,6 +76,13 @@ enum Cmd {
         #[arg(long, help = "Fetch fresh data instead of the daemon's last poll")]
         refresh: bool,
     },
+    #[command(about = "List the open pull requests of other people in the GitHub repos of Tomo, the most urgent first (needs gh)")]
+    Reviews {
+        #[arg(long, help = "Ask GitHub now, not the list of the last minute")]
+        refresh: bool,
+    },
+    #[command(about = "Make or update the worktree of a pull request in the review list")]
+    ReviewOpen { repo: String, number: u64 },
     #[command(subcommand, about = "Configuration")]
     Config(ConfigCmd),
     #[command(subcommand, about = "Workflow hooks")]
@@ -846,6 +853,15 @@ async fn run() -> Result<()> {
         Cmd::Usage { refresh } => {
             let list: Vec<UsageSnapshot> = c.call(Call::UsageGet { refresh }).await?;
             print::usage(&list, json);
+        }
+        Cmd::Reviews { refresh } => {
+            let list: ReviewList = c.call(Call::ReviewList { refresh }).await?;
+            print::reviews(&list, json);
+        }
+        Cmd::ReviewOpen { repo, number } => {
+            let repo_id = resolve_repo_id(&c, &repo).await?;
+            let opened: ReviewOpened = c.call(Call::ReviewOpen { repo_id, number }).await?;
+            print::review_opened(&opened, json);
         }
         Cmd::Kill { pid } => {
             let _: Value = c.call(Call::ProcessKillTree { pid }).await?;

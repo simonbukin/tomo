@@ -10,7 +10,7 @@ pub const FRESH_MS: u64 = 60_000;
 /// The `--json` fields of both `gh pr view` and `gh pr list`.
 pub const PR_FIELDS: &str = "number,title,url,state,isDraft,reviewDecision,mergeable,statusCheckRollup,headRefName,updatedAt,isCrossRepository,headRepositoryOwner";
 
-fn tickets(texts: &[&str]) -> Vec<String> {
+pub fn tickets(texts: &[&str]) -> Vec<String> {
     texts.iter().flat_map(|t| ticket_keys(t)).map(|(team, n)| format!("{team}-{n}")).fold(vec![], |mut seen, key| {
         if !seen.contains(&key) {
             seen.push(key);
@@ -63,6 +63,15 @@ const GITHUB_REMOTE_PREFIXES: [&str; 4] = ["git@github.com:", "https://github.co
 pub fn remote_owner(url: &str) -> Option<String> {
     let rest = GITHUB_REMOTE_PREFIXES.iter().find_map(|p| url.strip_prefix(p))?;
     rest.split('/').next().filter(|o| !o.is_empty()).map(str::to_string)
+}
+
+pub fn remote_repo(url: &str) -> Option<String> {
+    let rest = GITHUB_REMOTE_PREFIXES.iter().find_map(|p| url.strip_prefix(p))?;
+    let mut parts = rest.trim_end_matches('/').trim_end_matches(".git").split('/');
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(owner), Some(name), None) if !owner.is_empty() && !name.is_empty() => Some(format!("{owner}/{name}")),
+        _ => None,
+    }
 }
 
 /// The newest pull request in the answer of `gh pr list --head <branch>`. None for a failure or no pull request.
@@ -235,6 +244,14 @@ mod tests {
         assert_eq!(listed(gh(0, "[]", ""), None), None);
         assert_eq!(listed(gh(1, "", "boom"), None), None);
         assert_eq!(listed(Err(std::io::Error::other("no gh")), None), None);
+    }
+
+    #[test]
+    fn the_owner_and_name_of_a_github_origin() {
+        assert_eq!(remote_repo("git@github.com:you/acme.git").as_deref(), Some("you/acme"));
+        assert_eq!(remote_repo("https://github.com/you/acme/").as_deref(), Some("you/acme"));
+        assert_eq!(remote_repo("https://gitlab.com/you/acme.git"), None);
+        assert_eq!(remote_repo("https://github.com/you"), None);
     }
 
     #[test]

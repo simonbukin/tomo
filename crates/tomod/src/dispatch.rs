@@ -8,7 +8,7 @@ use tomo_proto::{ActivityEvent, Call, RpcError, Snapshot, TownPr};
 
 /// Addon calls that wait on a subprocess. `server.rs` runs them in their own task, as it does for slow Core calls.
 pub fn is_slow(call: &Call) -> bool {
-    matches!(call, Call::PrStatus { .. } | Call::RuntimeList { .. } | Call::LinearGet { .. } | Call::LinearLogin { .. } | Call::LinearLogout)
+    matches!(call, Call::PrStatus { .. } | Call::RuntimeList { .. } | Call::ReviewList { .. } | Call::ReviewOpen { .. } | Call::LinearGet { .. } | Call::LinearLogin { .. } | Call::LinearLogout)
 }
 
 pub async fn handle(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<Value, RpcError> {
@@ -34,6 +34,8 @@ pub async fn handle(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<
         Call::LinearLogin { key } => linear::login(daemon, key).await,
         Call::LinearLogout => linear::logout(daemon).await,
         Call::AnnotationsSend { pane_id, bundle } => agentation::send(daemon, &pane_id, &bundle),
+        Call::ReviewList { refresh } => github::reviews::list(daemon, refresh).await,
+        Call::ReviewOpen { repo_id, number } => github::reviews::open(daemon, repo_id, number).await,
         call => daemon.handle(client_id, call).await,
     }
 }

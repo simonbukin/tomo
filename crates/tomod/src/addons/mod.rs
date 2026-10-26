@@ -54,6 +54,7 @@ pub fn migrate(store: &Store) -> anyhow::Result<()> {
 pub fn start(daemon: &Arc<Daemon>) {
     tokio::spawn(usage::run(daemon.clone()));
     tokio::spawn(linear::run(daemon.clone()));
+    tokio::spawn(github::reviews::run(daemon.clone()));
 }
 
 #[cfg(test)]
@@ -84,7 +85,7 @@ mod tests {
             ],
         ),
         ("towns", &["town"]),
-        ("github", &["github", "pullrequest", "prstatus", "pr_status", "prchanged", "pr_changed", "review_decision", "checks_failed", "mergeable"]),
+        ("github", &["github", "pullrequest", "prstatus", "pr_status", "prchanged", "pr_changed", "review_decision", "checks_failed", "mergeable", "review_list", "reviewlist", "review_open", "reviewopen", "reviews_changed", "reviewschanged", "reviewpr", "reviewwhy"]),
         (
             "usage",
             &[

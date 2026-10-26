@@ -4,6 +4,7 @@ import { restrictToFirstScrollableAncestor, restrictToVerticalAxis } from "@dnd-
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { addonApps, addonViews, repoAvatar } from "./addons";
+import type { GlobalView } from "./addons/types";
 import { LENSES, LENS_LABEL, lensGroups, PINNED_GROUP, type LensGroup } from "./lenses";
 import { rosterSize } from "./agentRoster";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -98,7 +99,7 @@ export function Sidebar() {
         <Destination id="agents" label="agents" icon={Bot} count={agentCount} current={ui.view === "agents"} shortcut={shortcut("agents")} />
         <Destination id="apps" label="apps" icon={AppWindow} count={appCount} current={ui.view === "apps"} shortcut={shortcut("apps")} />
         {addonViews().map((v) => (
-          <Destination key={v.id} id={v.id} label={v.label.toLowerCase()} icon={v.icon} current={ui.view === v.id} shortcut={shortcut(v.id)} />
+          <ViewDestination key={v.id} view={v} current={ui.view === v.id} shortcut={shortcut(v.id)} />
         ))}
       </nav>
       <div className="side-lens">
@@ -148,6 +149,11 @@ function Destination({ id, label, icon: Icon, count = 0, current, shortcut }: { 
       {count > 0 ? <span className="side-row-count">{count}</span> : <span />}
     </button>
   );
+}
+
+function ViewDestination({ view, current, shortcut }: { view: GlobalView; current: boolean; shortcut?: string }) {
+  const count = useStore((s) => view.count?.(s) ?? 0);
+  return <Destination id={view.id} label={view.label.toLowerCase()} icon={view.icon} count={count} current={current} shortcut={shortcut} />;
 }
 
 type DragData = { kind: "repo"; id: Id } | { kind: "worktree"; id: Id; repoId: Id };

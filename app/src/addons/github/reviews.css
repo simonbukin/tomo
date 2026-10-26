@@ -1,0 +1,30 @@
+.reviews { flex: 1; overflow-y: auto; padding: 0 0 var(--sp-5); font-size: var(--fs-1); }
+.reviews-bar { display: flex; align-items: center; gap: var(--sp-3); height: var(--u); padding: 0 var(--inset) 0 0; box-shadow: inset 0 -1px 0 var(--line); }
+.reviews-bar > .segmented { align-self: stretch; box-shadow: inset -1px 0 0 var(--line); }
+.reviews-bar-end { display: inline-flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
+.reviews-warning { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--waiting); }
+.reviews-group-head { width: 100%; padding: 0 var(--inset); background: none; border: none; box-shadow: inset 0 -1px 0 var(--line); text-align: left; }
+.reviews-group-head:hover { background: var(--bg-1); }
+.reviews-row { display: grid; grid-template-columns: 104px minmax(0, 1fr) 110px 84px 150px 48px 64px; align-items: center; column-gap: var(--sp-3); height: var(--u); padding: 0 var(--inset); box-shadow: inset 0 -1px 0 var(--line); color: var(--fg-1); transition: background-color var(--dur-fast) var(--ease-out); }
+.reviews-row:hover { background: var(--bg-1); }
+.reviews-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reviews-row[data-draft] .reviews-title { color: var(--fg-2); font-weight: 400; }
+.reviews-why { color: var(--fg-3); }
+.reviews-why[data-you] { color: var(--waiting); font-weight: 500; }
+.reviews-title { color: var(--fg); font-weight: 500; }
+.reviews-number { font-family: var(--mono); font-weight: 400; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.reviews-author { color: var(--fg-2); }
+.reviews-size { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.reviews-add { color: var(--success); }
+.reviews-del { color: var(--danger); }
+.reviews-state { color: var(--fg-2); }
+.reviews-state [data-decision="approved"] { color: var(--success); }
+.reviews-state [data-decision="changes_requested"], .reviews-state [data-bad] { color: var(--danger); }
+.reviews-age { color: var(--fg-3); font-family: var(--mono); font-size: var(--fs-0); font-variant-numeric: tabular-nums; text-align: right; }
+.reviews-open { color: var(--fg-3); text-align: right; }
+.reviews-row:hover .reviews-open { color: var(--fg); }
+
+@media (max-width: 720px) {
+  .reviews-row { grid-template-columns: 96px minmax(0, 1fr) 64px; }
+  .reviews-author, .reviews-size, .reviews-state, .reviews-age { display: none; }
+}

@@ -327,6 +327,16 @@ pub enum Call {
     PrStatus {
         worktree_id: Id,
     },
+    /// The open pull requests of other people in the GitHub repositories of Tomo. `refresh` asks GitHub at once.
+    ReviewList {
+        #[serde(default)]
+        refresh: bool,
+    },
+    /// Makes or updates the worktree of a pull request in the last review list.
+    ReviewOpen {
+        repo_id: Id,
+        number: u64,
+    },
     FsList {
         worktree_id: Id,
         rel_path: String,
@@ -641,6 +651,9 @@ pub enum Event {
         pr: Option<PullRequest>,
         #[serde(default)]
         prs: Vec<PullRequest>,
+    },
+    ReviewsChanged {
+        reviews: ReviewList,
     },
     HookRan {
         run: HookRun,
@@ -1660,6 +1673,8 @@ mod bindings {
         ConfigIssue::export_all(&cfg).unwrap();
         PrStatusResult::export_all(&cfg).unwrap();
         LinearViewer::export_all(&cfg).unwrap();
+        ReviewList::export_all(&cfg).unwrap();
+        ReviewOpened::export_all(&cfg).unwrap();
         MainSync::export_all(&cfg).unwrap();
         Town::export_all(&cfg).unwrap();
         TownHistory::export_all(&cfg).unwrap();
