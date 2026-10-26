@@ -50,6 +50,13 @@ load, and title change. The component updates the url field and the pane
 legend, and persists each new url with `browser_navigate` so a daemon
 restart restores the last page.
 
+The daemon echoes each persisted url back as a pane update, in order, but
+late. In a redirect chain the page is already on a later step when the
+echo of an earlier step comes. The component keeps the urls that it
+reported and that have no echo yet. An echo of one of them navigates
+nothing. Any other change of `Pane.url` navigates the webview and clears
+the list, because an echo that is still pending then is stale.
+
 A child webview paints above the main webview. While a menu, a dialog, or
 the palette is open, the component hides the child with
 `browser_set_visible` so the floating surface stays visible.
@@ -121,8 +128,9 @@ these parts, and none of them can be proved without a window:
 
 Commands: `browser_create`, `browser_set_bounds`, `browser_set_visible`,
 `browser_navigate`, `browser_back`, `browser_forward`, `browser_reload`,
-`browser_close` (in `app/src-tauri/src/browser.rs`). The main window may
-call all of them. A page may call no command.
+`browser_close` (in `app/src-tauri/src/browser.rs`), and
+`browser_import_cookies` (in `app/src-tauri/src/cookies.rs`, macOS only).
+The main window may call all of them. A page may call no command.
 
 The toolbar is: back, forward, reload, url field, the `browserToolbar`
 items, and open-external.
@@ -137,6 +145,31 @@ addon fills them:
   each entry with the webview and the pane id when a page finishes loading;
 - `BROWSER_CLOSED` in the same file: `browser_close` calls each entry with the
   app and the pane id.
+
+## Import cookies
+
+The pane menu has "import cookies from browser". It copies the cookies of
+the browser profile that you use into the cookie store of the webview, and
+then reloads the page. A site where you are signed in then knows you in
+Tomo as well.
+
+- The source is the `Cookies` database that a Chromium browser wrote last:
+  Chrome, Arc, Brave, Edge, Chromium, or Helium, any profile.
+- The key comes from the Keychain item of that browser, for example
+  `Chrome Safe Storage`. macOS asks you to allow the access.
+- The value is AES-128-CBC with a key from PBKDF2-HMAC-SHA1, as in
+  Chromium on macOS. From database version 24 the plain text starts with a
+  32-byte hash of the host, which the import removes.
+- The import skips a cookie that has expired, and a cookie that
+  Foundation refuses, for example a cookie without a name.
+- The import sets the cookies on the `WKHTTPCookieStore` itself, in one
+  pass on the main thread, and reloads the page when WebKit has stored the
+  last one. `Webview::set_cookie` of wry waits on the main thread for each
+  cookie, and for 1,500 cookies that freezes the window for seconds.
+- All browser panes use the default WebKit data store, so one import
+  reaches every pane.
+
+Safari and Firefox are not sources.
 
 ## What is persisted
 
