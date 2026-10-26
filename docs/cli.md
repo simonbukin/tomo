@@ -291,6 +291,19 @@ state, draft flag, review decision, check counts, and URL. Needs the `gh`
 CLI logged in. The daemon caches the answer for one minute per worktree
 and the right panel shows the same data.
 
+```bash
+tomo reviews [--refresh]
+tomo review-open <repo> <number>
+```
+
+`tomo reviews` lists the open pull requests of other people in the GitHub
+repositories of Tomo. The most urgent comes first. Each line shows the
+reason, the number, the title, the author, the size, and the review decision.
+`--refresh` asks GitHub now. Without it, a list of the last minute answers.
+`tomo review-open` makes or updates the worktree of one pull request in that
+list, and prints its id. See
+[features/github.md](features/github.md#reviews).
+
 ### kill
 
 ```bash

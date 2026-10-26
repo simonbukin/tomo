@@ -2,8 +2,10 @@
 
 The GitHub addon shows the pull requests of a worktree: the one of the branch
 that the worktree has now, and the ones of the branches that it had in the
-last 30 days. It reads them with the GitHub CLI (`gh`). Tomo does not manage
-pull requests. Log in with `gh auth login` first.
+last 30 days. It also lists the open pull requests of other people for review,
+and checks one out in a worktree on request. It reads GitHub with the GitHub
+CLI (`gh`). Tomo does not manage pull requests. Log in with `gh auth login`
+first.
 
 The earlier branches come from the reflog of the worktree's HEAD
 (`crates/tomod/src/trail.rs`). Each worktree has its own reflog, so one
@@ -21,7 +23,36 @@ checked it out, left it, or made a commit on it.
 | Repo avatar (sidebar, Home) | the image of the owner, for an `origin` remote on `github.com` |
 | Hook | `github.pr_merged`, with the same rule as the activity event; see [../hooks.md](../hooks.md) |
 | Activity | one `pr_merged` event when an answer shows a merged pull request and the cached answer did not |
-| CLI | `tomo pr [worktree] [--json]` (see [cli.md](../cli.md#pr)) |
+| Reviews view (sidebar button `reviews`) | the open pull requests of other people in each repository of Tomo that has a GitHub `origin`. See [Reviews](#reviews). The button counts the requests that you answer yourself. |
+| CLI | `tomo pr [worktree] [--json]`, `tomo reviews [--refresh]`, and `tomo review-open <repo> <number>` (see [cli.md](../cli.md#pr)) |
+
+## Reviews
+
+The groups follow the "For me" list of Linear Reviews: who acts next.
+
+| Group | A pull request is here when |
+|---|---|
+| to do | `asked you`: the author asked you by name.<br>`new commits`: the author pushed after your last review, and that review did not approve.<br>`asked your team`: the author asked a team that you are in. |
+| waiting for others | you reviewed it, and someone else acts next |
+| approved | it has approval, and nothing above applies |
+| everything else | it does not involve you. The group starts closed. |
+
+Your own pull requests are not in the list. In a group, a draft comes after
+the others, then the newest activity comes first. Activity is the last
+commit, or the last comment or review of a person; a bot does not count.
+`No drafts` hides the drafts. The sidebar button counts `asked you` and
+`new commits` only, not a request to a team.
+
+A click on a row calls `review_open`. It fetches the head of the pull request
+from `origin` and makes a worktree on the review branch. The review branch is
+the head branch. For a pull request from a fork, it is `review/<number>`, from
+`refs/pull/<number>/head`. The new worktree fires `worktree.created`, so its
+setup starts only on this click. When a worktree has the review branch
+already, the call fast-forwards it and opens it. A worktree with a change to
+a tracked file does not move.
+
+A merged or closed pull request leaves the list. Its worktree stays, and you
+archive it when you want.
 
 ## Calls and events
 
@@ -57,6 +88,27 @@ is not equal to the cached one. A new fetch of an open pull request always
 differs, because `fetched_at_ms` changes. The first answer for a worktree
 after a daemon start always emits the event.
 
+```json
+{ "method": "review_list", "params": { "refresh": false } }
+{ "method": "review_open", "params": { "repo_id": "…", "number": 412 } }
+```
+
+`review_list` gives `ReviewList { available, reason, prs, fetched_at_ms }`,
+the most urgent first. Each `ReviewPr` has its `why`, its review `branch`,
+`head_oid`, `review_decision`, the state of the `checks`, the size, and
+`activity_ms`. The call makes one `gh api graphql` request for each
+repository with a GitHub `origin` (`reviews.graphql`). The request gets the
+100 newest open pull requests. Two searches, `user-review-requested:@me` and
+`review-requested:@me`, tell a request to you from a request to a team.
+A repository that fails gives the `reason`, and the list keeps the others.
+The list is `available: false` only when every repository fails.
+
+`review_open` gives `ReviewOpened { worktree_id, created }`. It answers only
+for a pull request in the last list.
+
+The daemon emits `reviews_changed { reviews }` when a new list differs from
+the cached one in more than its fetch time.
+
 ## Tags
 
 The addon writes no tags. Older versions wrote one of `draft`, `review`,
@@ -66,15 +118,28 @@ you set after that stays.
 
 ## Background work
 
-The daemon has no poller, no timer, and no watcher for GitHub. `gh` runs only
-inside a `pr_status` call. The call uses the cache instead when
-the cache has a pull request that is less than 60 s old. An answer without a
-pull request is not cached, so the next call runs `gh` again.
+`gh` runs inside a `pr_status` or `review_list` call, and in the review poll.
+`pr_status` uses the cache instead when the cache has a pull request that is
+less than 60 s old. An answer without a pull request is not cached, so the
+next call runs `gh` again. `review_list` uses a list that is less than 60 s
+old, unless `refresh` is on.
+
+The review poll checks every 30 s. It asks GitHub again when a client is
+subscribed and the list is 5 min old or more. After each new list, it
+fetches the head of each pull request whose review worktree is behind. If no
+tracked file has a change, it fast-forwards the worktree. Any worktree
+on the review branch counts, also one that you made by hand. Each list costs
+one GraphQL point for each repository.
 
 | Caller | When it calls `pr_status` |
 |---|---|
 | The inspector section | when it mounts, when the worktree or its branch changes, every 120 s while it stays mounted, and on `refresh` |
 | `tomo pr` | once, when the user runs it |
+
+| Caller | When it calls `review_list` |
+|---|---|
+| The GUI | on each `subscribe` snapshot, when the Reviews view mounts, and on its refresh button (`refresh: true`) |
+| `tomo reviews` | once, when the user runs it |
 
 The inspector section mounts only while the right inspector is open on a
 worktree whose directory exists. The rail marker and the row link read
@@ -83,13 +148,13 @@ pull request link only for a worktree whose pull request the session
 already knows. The repo avatar loads its image from `github.com` in the
 webview when a repo row renders.
 
-Milestone 2 kept these triggers. It added no work.
+Milestone 2 kept the `pr_status` triggers. It added no work.
 
 ## State
 
 The cache is in memory in the per-daemon addon state: `addons::State.github`
-(type `github::Cache` in `crates/tomod/src/addons/github/mod.rs`), one answer
-for each worktree id. A
+(type `github::Cache` in `crates/tomod/src/addons/github/mod.rs`): one answer
+for each worktree id in `prs`, and the last review list in `reviews`. A
 daemon restart empties it. The addon owns no table. The `activity` table
 keeps the `pr_merged` rows.
 
@@ -106,24 +171,30 @@ Known limits, unchanged by the extraction:
 GitHub is an addon. Core does not import it. See [../addons.md](../addons.md).
 
 ```text
-crates/tomo-proto/src/addons/github.rs   PullRequest, PrStatusResult, GitHubActivity
+crates/tomo-proto/src/addons/github.rs   PullRequest, PrStatusResult, GitHubActivity, the Review types
 crates/tomod/src/addons/github/mod.rs    gh pr view and list, the cache, pr_status, known_pr
 crates/tomod/src/addons/github/model.rs  parse, answer, freshness, change and merge rules, known_pr
-app/src/addons/github/index.ts           the Addon value: inspector section, row link, repo avatar, frame reducer
+crates/tomod/src/addons/github/reviews.rs       review_list, review_open, the review poll and its fast-forward
+crates/tomod/src/addons/github/review_model.rs  the review query, parse, group, order, and freshness rules
+app/src/addons/github/index.ts           the Addon value: inspector section, row link, repo avatar, Reviews view, frame reducer
 app/src/addons/github/                   PrSection.tsx, Avatar.tsx, model.ts, state.ts, activity.ts, github.test.tsx
+app/src/addons/github/                   Reviews.tsx, reviewModel.ts, reviews.css, reviews.test.tsx
 ```
 
 GitHub joins Core and the other addons at these points only:
 
-- `dispatch.rs`: the `pr_status` arm and `is_slow`.
-- The GUI slots `inspectorSections`, `worktreeLinks`, `repoAvatar`, and
-  `onFrame`.
-- The `prs` key on the client `State`, which `state.ts` declares through
-  module augmentation.
-- Registration lines: `Call::PrStatus` and `Event::PrChanged` in
-  `tomo-proto`, the `builtins` entry, the entry in
-  `app/src/addons/activity.ts`, the `tomo pr` CLI block, and `github` in
-  `scripts/torture/run-all.sh`.
+- `dispatch.rs`: the `pr_status`, `review_list`, and `review_open` arms and `is_slow`.
+- `addons::start`: the review poll.
+- The GUI slots `views`, `commands`, `inspectorSections`, `worktreeLinks`,
+  `repoAvatar`, `onSnapshot`, and `onFrame`.
+- The `prs` and `reviews` keys on the client `State`, which `state.ts` and
+  `reviewModel.ts` declare through module augmentation.
+- Registration lines:
+  - in `tomo-proto`: `Call::PrStatus`, `Call::ReviewList`, `Call::ReviewOpen`,
+    `Event::PrChanged`, and `Event::ReviewsChanged`
+  - the `builtins` entry, and the entry in `app/src/addons/activity.ts`
+  - the `tomo pr`, `tomo reviews`, and `tomo review-open` CLI blocks
+  - `github` in `scripts/torture/run-all.sh`
 
 The `.pr-*` and `.check-*` classes stay in `styles/base.css` and
 `styles/layout.css`, because they share rules with the core status classes.
@@ -132,9 +203,15 @@ The `.pr-*` and `.check-*` classes stay in `styles/base.css` and
 
 - `crates/tomod/src/addons/github/model.rs`: the parse, every `gh` outcome,
   freshness, the change and merge rules, the merge event, and `known_pr`.
+- `crates/tomod/src/addons/github/review_model.rs`:
+  - the group rules, the parse, and activity without bots
+  - the fork branch and refspec, the order, and a failed repository
+  - the poll, freshness, and change rules
 - `app/src/addons/github/github.test.tsx`: the section and its 120 s poll,
   the rail marker, the row link and its hover card facts, the repo avatar,
   and the owner parse.
+- `app/src/addons/github/reviews.test.tsx`: the groups, the count, the
+  review worktree, the view and its check-out, and the sidebar count.
 - `scripts/torture/github.sh`: a fake `gh` answers from files. The script
   checks the parse, the cache, `pr_changed`, `pr_merged`,
   `tomo pr`, and the `Repo` shape. It stops if the daemon does not run the
