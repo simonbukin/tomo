@@ -38,6 +38,8 @@ export interface GlobalView {
   /** Load it lazily, so that the view costs nothing until the user opens it. */
   component: ComponentType;
   fallback: ComponentType;
+  /** The number on the sidebar button: the items that need you. It reads the store and starts no work. */
+  count?: (s: State) => number;
 }
 
 export interface WorktreeNameFieldProps {
