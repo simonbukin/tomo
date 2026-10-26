@@ -44,7 +44,9 @@ pub fn migrate(store: &Store) -> anyhow::Result<()> {
 }
 
 /// Starts the background task of each addon that has one. The addon doc gives the reason for each task.
-pub fn start(_daemon: &Arc<Daemon>) {}
+pub fn start(daemon: &Arc<Daemon>) {
+    tokio::spawn(github::reviews::run(daemon.clone()));
+}
 
 #[cfg(test)]
 mod tests {
@@ -74,7 +76,7 @@ mod tests {
             ],
         ),
         ("towns", &["town"]),
-        ("github", &["github", "pullrequest", "prstatus", "pr_status", "prchanged", "pr_changed", "review_decision", "checks_failed", "mergeable"]),
+        ("github", &["github", "pullrequest", "prstatus", "pr_status", "prchanged", "pr_changed", "review_decision", "checks_failed", "mergeable", "review_list", "reviewlist", "review_open", "reviewopen", "reviews_changed", "reviewschanged", "reviewpr", "reviewwhy"]),
         (
             "usage",
             &[

@@ -1,6 +1,6 @@
 //! GitHub wire types. `lib.rs` re-exports them, so the generated TypeScript names stay the same.
 
-use crate::ActivityKinds;
+use crate::{ActivityKinds, Id};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -47,3 +47,78 @@ pub enum GitHubActivity {
 }
 
 impl ActivityKinds for GitHubActivity {}
+
+/// Why an open pull request is in the review list, the most urgent first. `Ord` sorts the list in this order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewWhy {
+    /// The author asked you by name.
+    Requested,
+    /// The author pushed after your last review, and that review did not approve.
+    NewCommits,
+    /// The author asked a team that you are in.
+    TeamRequested,
+    Approved,
+    /// You reviewed it, and someone else acts next.
+    Reviewed,
+    /// It does not involve you.
+    Other,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewDecision {
+    Approved,
+    ChangesRequested,
+    ReviewRequired,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum CheckState {
+    Success,
+    Failure,
+    Pending,
+    Error,
+    Expected,
+}
+
+/// An open pull request of a repository in Tomo that another person wrote.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct ReviewPr {
+    pub repo_id: Id,
+    pub number: u64,
+    pub title: String,
+    pub url: String,
+    pub author: String,
+    pub draft: bool,
+    pub why: ReviewWhy,
+    pub cross_repo: bool,
+    /// The local branch of its review worktree: the head branch, or `review/<number>` for a pull request from a fork.
+    pub branch: String,
+    pub head_oid: String,
+    pub review_decision: Option<ReviewDecision>,
+    /// The checks of the last commit.
+    pub checks: Option<CheckState>,
+    pub additions: u64,
+    pub deletions: u64,
+    /// The newest push, or comment or review of a person who is not a bot.
+    pub activity_ms: u64,
+    /// The ticket keys that the head and the title name, such as `ENG-31`.
+    pub tickets: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct ReviewList {
+    pub available: bool,
+    pub reason: Option<String>,
+    /// The most urgent first. In each `why`, a draft comes after the others, then the newest activity comes first.
+    pub prs: Vec<ReviewPr>,
+    pub fetched_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct ReviewOpened {
+    pub worktree_id: Id,
+    pub created: bool,
+}

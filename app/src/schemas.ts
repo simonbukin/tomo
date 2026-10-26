@@ -104,6 +104,8 @@ export const branchSchema = z.object({
     committed_at_ms: z.number()
 });
 
+export const checkStateSchema = z.union([z.literal("success"), z.literal("failure"), z.literal("pending"), z.literal("error"), z.literal("expected")]);
+
 export const checkpointModeSchema = z.union([z.literal("checkpoint"), z.literal("require_clean"), z.literal("discard")]);
 
 export const checkpointSpecSchema = z.object({
@@ -460,6 +462,15 @@ export const processInfoSchema = z.object({
     depth: z.number()
 });
 
+export const reviewDecisionSchema = z.union([z.literal("approved"), z.literal("changes_requested"), z.literal("review_required")]);
+
+export const reviewOpenedSchema = z.object({
+    worktree_id: z.string(),
+    created: z.boolean()
+});
+
+export const reviewWhySchema = z.union([z.literal("requested"), z.literal("new_commits"), z.literal("team_requested"), z.literal("approved"), z.literal("reviewed"), z.literal("other")]);
+
 export const rpcErrorSchema = z.object({
     code: errorCodeSchema,
     message: z.string()
@@ -627,6 +638,25 @@ export const paneResultSchema = z.object({
     tab: tabSchema
 });
 
+export const reviewPrSchema = z.object({
+    repo_id: z.string(),
+    number: z.number(),
+    title: z.string(),
+    url: z.string(),
+    author: z.string(),
+    draft: z.boolean(),
+    why: reviewWhySchema,
+    cross_repo: z.boolean(),
+    branch: z.string(),
+    head_oid: z.string(),
+    review_decision: reviewDecisionSchema.nullable(),
+    checks: checkStateSchema.nullable(),
+    additions: z.number(),
+    deletions: z.number(),
+    activity_ms: z.number(),
+    tickets: z.array(z.string())
+});
+
 export const snapshotSchema = z.object({
     actions: z.array(actionSetSchema),
     endpoints: z.array(runtimeEndpointSchema),
@@ -640,6 +670,13 @@ export const snapshotSchema = z.object({
     attention: z.array(attentionItemSchema),
     resources: z.array(worktreeResourcesSchema),
     ui_state: z.unknown()
+});
+
+export const reviewListSchema = z.object({
+    available: z.boolean(),
+    reason: z.string().nullable(),
+    prs: z.array(reviewPrSchema),
+    fetched_at_ms: z.number()
 });
 
 export const eventSchema = z.union([z.object({
@@ -754,6 +791,11 @@ export const eventSchema = z.union([z.object({
             worktree_id: z.string(),
             pr: pullRequestSchema.nullable(),
             prs: z.array(pullRequestSchema)
+        })
+    }), z.object({
+        "event": z.literal("reviews_changed"),
+        "data": z.object({
+            reviews: reviewListSchema
         })
     }), z.object({
         "event": z.literal("hook_ran"),

@@ -67,6 +67,13 @@ enum Cmd {
     Kill { pid: u32 },
     #[command(about = "Show the GitHub pull request for a worktree's branch (needs gh)")]
     Pr { worktree: Option<String> },
+    #[command(about = "List the open pull requests of other people in the GitHub repos of Tomo, the most urgent first (needs gh)")]
+    Reviews {
+        #[arg(long, help = "Ask GitHub now, not the list of the last minute")]
+        refresh: bool,
+    },
+    #[command(about = "Make or update the worktree of a pull request in the review list")]
+    ReviewOpen { repo: String, number: u64 },
     #[command(subcommand, about = "Configuration")]
     Config(ConfigCmd),
     #[command(subcommand, about = "Workflow hooks")]
@@ -776,6 +783,15 @@ async fn run() -> Result<()> {
             let id = resolve_worktree_id(&c, worktree).await?;
             let r: PrStatusResult = c.call(Call::PrStatus { worktree_id: id }).await?;
             print::pr(&r, json);
+        }
+        Cmd::Reviews { refresh } => {
+            let list: ReviewList = c.call(Call::ReviewList { refresh }).await?;
+            print::reviews(&list, json);
+        }
+        Cmd::ReviewOpen { repo, number } => {
+            let repo_id = resolve_repo_id(&c, &repo).await?;
+            let opened: ReviewOpened = c.call(Call::ReviewOpen { repo_id, number }).await?;
+            print::review_opened(&opened, json);
         }
         Cmd::Kill { pid } => {
             let _: Value = c.call(Call::ProcessKillTree { pid }).await?;

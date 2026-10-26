@@ -271,6 +271,27 @@ pub fn pr(r: &PrStatusResult, json: bool) {
 
 
 
+pub fn reviews(list: &ReviewList, json: bool) {
+    if json {
+        return emit_json(list);
+    }
+    if let Some(reason) = &list.reason {
+        println!("{}{reason}", if list.available { "warning: " } else { "unavailable: " });
+    }
+    for pr in &list.prs {
+        let why = serde_json::to_value(pr.why).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
+        let draft = if pr.draft { " (draft)" } else { "" };
+        println!("{why:<15} #{:<6} {}{draft}  @{}  +{} -{}  {}", pr.number, pr.title, pr.author, pr.additions, pr.deletions, pr.review_decision.and_then(|d| serde_json::to_value(d).ok()).and_then(|v| v.as_str().map(str::to_string)).unwrap_or("-".into()));
+    }
+}
+
+pub fn review_opened(opened: &ReviewOpened, json: bool) {
+    match json {
+        true => emit_json(opened),
+        false => println!("{}{}", opened.worktree_id, if opened.created { "  created" } else { "" }),
+    }
+}
+
 pub fn main_sync(r: &MainSync, json: bool) {
     if json {
         return emit_json(r);

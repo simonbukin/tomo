@@ -1,9 +1,11 @@
 //! GitHub: the pull requests of a worktree's branches, read with the `gh` CLI. See docs/features/github.md.
-//! No poller: `gh` runs only inside a `pr_status` call, and a young pull request comes from the cache.
+//! `gh` runs inside a `pr_status` or `review_list` call, and in the review poll (`reviews.rs`). A young answer comes from the cache.
 //! The branches are the one that the worktree has now and the others of its trail (`crate::trail`).
 //! A pull request that becomes merged fires the `github.pr_merged` hook.
 
 mod model;
+mod review_model;
+pub mod reviews;
 
 pub use model::KnownPr;
 
@@ -18,8 +20,11 @@ use std::path::Path;
 use std::sync::Arc;
 use tomo_proto::*;
 
-/// The last `pr_status` answer of each worktree, in `addons::State`.
-pub type Cache = BTreeMap<Id, PrStatusResult>;
+#[derive(Default)]
+pub struct Cache {
+    pub prs: BTreeMap<Id, PrStatusResult>,
+    pub reviews: Option<ReviewList>,
+}
 
 pub const HOOK_EVENTS: &[&str] = &["github.pr_merged"];
 
@@ -65,7 +70,7 @@ pub async fn pr_status(daemon: &Arc<Daemon>, worktree_id: Id) -> Result<Value, R
         let inner = daemon.lock();
         let w = inner.worktrees.get(&worktree_id).ok_or_else(|| err(ErrorCode::NotFound, "worktree not found"))?;
         let own = inner.repos.iter().find(|r| r.id == w.repo_id).and_then(|r| r.remote_url.as_deref()).and_then(model::remote_owner);
-        (w.path.clone(), own, addons::state(&inner).github.get(&worktree_id).cloned())
+        (w.path.clone(), own, addons::state(&inner).github.prs.get(&worktree_id).cloned())
     };
     if model::fresh(cached.as_ref(), now_ms()) {
         return ok(cached);
@@ -86,7 +91,7 @@ pub async fn pr_status(daemon: &Arc<Daemon>, worktree_id: Id) -> Result<Value, R
 
 /// Keeps a new answer under the Core lock. A newly merged pull request records `pr_merged` and fires `github.pr_merged`.
 pub fn remember(inner: &mut Inner, worktree_id: Id, result: PrStatusResult) {
-    let before = addons::state_mut(inner).github.insert(worktree_id.clone(), result.clone());
+    let before = addons::state_mut(inner).github.prs.insert(worktree_id.clone(), result.clone());
     let update = model::update(before.as_ref(), &result);
     let seen = |pr: &PullRequest| {
         Daemon::recorded_recently(inner, GitHubActivity::PrMerged, MERGE_LOOKBACK_MS, |a| a.worktree_id.as_deref() == Some(worktree_id.as_str()) && a.payload["number"] == pr.number)
@@ -103,7 +108,7 @@ pub fn remember(inner: &mut Inner, worktree_id: Id, result: PrStatusResult) {
 
 /// The pull request that this addon knows for a worktree: the cached one, or the newest `pr_merged` event in `events`.
 pub fn known_pr(inner: &Inner, worktree_id: &str, events: &[ActivityEvent]) -> Option<KnownPr> {
-    model::known_pr(addons::state(inner).github.get(worktree_id), events)
+    model::known_pr(addons::state(inner).github.prs.get(worktree_id), events)
 }
 
 #[cfg(test)]

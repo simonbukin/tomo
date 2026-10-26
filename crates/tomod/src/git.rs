@@ -330,6 +330,14 @@ pub async fn fast_forward(worktree: &Path) -> Result<()> {
     git(worktree, &["merge", "--ff-only", "--quiet", "@{u}"]).await.map(|_| ())
 }
 
+pub async fn fast_forward_to(worktree: &Path, rev: &str) -> Result<()> {
+    git(worktree, &["merge", "--ff-only", "--quiet", rev]).await.map(|_| ())
+}
+
+pub async fn fetch_refspec(repo: &Path, refspec: &str) -> Result<()> {
+    git(repo, &["-c", "gc.auto=0", "-c", "maintenance.auto=false", "fetch", "--quiet", "origin", refspec]).await.map(|_| ())
+}
+
 /// Commits every non-ignored change as one checkpoint. Returns the new commit id,
 /// or `None` when the tree was already clean.
 pub async fn checkpoint(worktree: &Path, message: &str) -> Result<Option<String>> {
