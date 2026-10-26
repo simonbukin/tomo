@@ -53,6 +53,8 @@ export function BrowserPane({ paneId, active }: { paneId: Id; active: boolean })
   const hostRef = useRef<HTMLDivElement>(null);
   const lastBounds = useRef<Bounds | null>(null);
   const urlRef = useRef(pane?.url ?? "about:blank");
+  // The daemon echoes each reported URL in order, after the page has moved on, so an echo must not navigate back to it.
+  const unechoed = useRef<string[]>([]);
   const [url, setUrlState] = useState(urlRef.current);
   const [draft, setDraft] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -93,6 +95,7 @@ export function BrowserPane({ paneId, active }: { paneId: Id; active: boolean })
       if (st.title !== undefined) setTitle(st.title);
       if (st.url !== undefined && st.url !== urlRef.current) {
         setUrl(st.url);
+        unechoed.current = [...unechoed.current, st.url];
         rpc("browser_navigate", { pane_id: paneId, url: st.url }).catch(failQuietly("browser_navigate"));
       }
     });
@@ -110,6 +113,11 @@ export function BrowserPane({ paneId, active }: { paneId: Id; active: boolean })
   }, [paneId, covered, itemCovering]);
 
   useEffect(() => {
+    const echo = pane?.url ? unechoed.current.indexOf(pane.url) : -1;
+    if (echo >= 0) {
+      unechoed.current = unechoed.current.slice(echo + 1);
+      return;
+    }
     if (pane?.url && pane.url !== urlRef.current) {
       setUrl(pane.url);
       invoke("browser_navigate", { paneId, url: pane.url }).catch(browserHostFailed("browser_navigate"));

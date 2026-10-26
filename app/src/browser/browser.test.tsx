@@ -111,6 +111,21 @@ describe("BrowserPane", () => {
     expect(vi.mocked(rpc).mock.calls).toEqual([["browser_navigate", { pane_id: "b1", url: "http://localhost:1420/next" }]]);
   });
 
+  it("does not go back to a redirect step when the daemon echoes it late", () => {
+    render(<BrowserPane paneId="b1" active />);
+    const report = (url: string) => act(() => handlers["browser://state"]({ payload: { pane_id: "b1", url } }));
+    const echo = (url: string) => act(() => store.setState({ panes: { b1: { ...browser, url } } }));
+    report("http://localhost:1420/login");
+    report("https://auth.example.com/authorize");
+    report("http://localhost:1420/callback");
+    echo("http://localhost:1420/login");
+    echo("https://auth.example.com/authorize");
+    echo("http://localhost:1420/callback");
+    expect(calls("browser_navigate")).toEqual([]);
+    echo("http://localhost:1420/other");
+    expect(calls("browser_navigate")).toEqual([{ paneId: "b1", url: "http://localhost:1420/other" }]);
+  });
+
   it("stops following and hides the webview on unmount, and never closes it", () => {
     const { unmount } = render(<BrowserPane paneId="b1" active />);
     unmount();
