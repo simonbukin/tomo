@@ -56,7 +56,11 @@ export const browserHostFailed =
 
 type Imported = { browser: string; profile: string; count: number };
 
-/** The Keychain asks for the password of the browser, and the page reloads with the new cookies. */
+export function consumeEcho(pendingEchoes: readonly string[], url: string): string[] | null {
+  const at = pendingEchoes.indexOf(url);
+  return at < 0 ? null : pendingEchoes.slice(at + 1);
+}
+
 export async function importCookies(paneId: Id): Promise<void> {
   try {
     const r = await invoke<Imported>("browser_import_cookies", { paneId });

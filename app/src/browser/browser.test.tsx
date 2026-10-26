@@ -1,4 +1,4 @@
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Pane, Tab } from "../types";
 
@@ -20,7 +20,7 @@ const { invoke } = await import("@tauri-apps/api/core");
 const { openUrl } = await import("@tauri-apps/plugin-opener");
 const { rpc } = await import("../api");
 const { BrowserHost, BrowserPane } = await import("./BrowserPane");
-const { browserPaneIds, importCookies, normalizeUrl, openInBrowser } = await import("./browser");
+const { consumeEcho, browserPaneIds, importCookies, normalizeUrl, openInBrowser } = await import("./browser");
 const { TabLayout } = await import("../Layout");
 const { LayoutDnd } = await import("../LayoutDnd");
 const { TabBar } = await import("../Tabs");
@@ -59,6 +59,14 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe("consumeEcho", () => {
+  it("drops the echoed url and every url before it, and knows no other url", () => {
+    expect(consumeEcho(["a", "b", "a"], "a")).toEqual(["b", "a"]);
+    expect(consumeEcho(["a", "b", "c"], "b")).toEqual(["c"]);
+    expect(consumeEcho(["a"], "x")).toBeNull();
+  });
 });
 
 describe("normalizeUrl", () => {
@@ -124,6 +132,29 @@ describe("BrowserPane", () => {
     expect(calls("browser_navigate")).toEqual([]);
     echo("http://localhost:1420/other");
     expect(calls("browser_navigate")).toEqual([{ paneId: "b1", url: "http://localhost:1420/other" }]);
+  });
+
+  it("does not go back to a typed URL when its page redirects first", () => {
+    const { container } = render(<BrowserPane paneId="b1" active />);
+    const bar = container.querySelector(".browser-url") as HTMLInputElement;
+    fireEvent.change(bar, { target: { value: "localhost:1420/admin" } });
+    fireEvent.keyDown(bar, { key: "Enter" });
+    act(() => handlers["browser://state"]({ payload: { pane_id: "b1", url: "http://localhost:1420/login" } }));
+    act(() => store.setState({ panes: { b1: { ...browser, url: "http://localhost:1420/admin" } } }));
+    expect(calls("browser_navigate")).toEqual([{ paneId: "b1", url: "http://localhost:1420/admin" }]);
+  });
+
+  it("forgets a url that never got an echo once another url navigates the pane", () => {
+    const { container } = render(<BrowserPane paneId="b1" active />);
+    const bar = container.querySelector(".browser-url") as HTMLInputElement;
+    fireEvent.change(bar, { target: { value: "http://localhost:1420/" } });
+    fireEvent.keyDown(bar, { key: "Enter" });
+    act(() => store.setState({ panes: { b1: { ...browser, url: "http://localhost:1420/c" } } }));
+    act(() => store.setState({ panes: { b1: { ...browser, url: "http://localhost:1420/" } } }));
+    expect(calls("browser_navigate").slice(-2)).toEqual([
+      { paneId: "b1", url: "http://localhost:1420/c" },
+      { paneId: "b1", url: "http://localhost:1420/" },
+    ]);
   });
 
   it("stops following and hides the webview on unmount, and never closes it", () => {
