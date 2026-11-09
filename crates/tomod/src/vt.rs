@@ -99,7 +99,34 @@ pub struct GhosttyScreen {
 #[cfg(feature = "ghostty")]
 impl GhosttyScreen {
     pub fn new(cols: u16, rows: u16, scrollback: usize) -> Option<Self> {
-        libghostty_vt::Terminal::new(libghostty_vt::TerminalOptions { cols, rows, max_scrollback: scrollback }).ok().map(|term| GhosttyScreen { term })
+        let mut term = libghostty_vt::Terminal::new(cols, rows).ok()?;
+        term.set_scrollback_max_lines(Some(scrollback)).ok()?;
+        Some(GhosttyScreen { term })
+    }
+
+    fn visible(&self) -> libghostty_vt::error::Result<Vec<String>> {
+        use libghostty_vt::render::{CellIterator, RenderState, RowIterator};
+        use libghostty_vt::screen::CellWide;
+        let mut state = RenderState::new()?;
+        let snapshot = state.update(&self.term)?;
+        let mut rows = RowIterator::new()?;
+        let mut cells = CellIterator::new()?;
+        let mut row_iter = rows.update(&snapshot)?;
+        let mut lines = Vec::new();
+        let mut grapheme = String::new();
+        while let Some(row) = row_iter.next() {
+            let mut line = String::new();
+            let mut cell_iter = cells.update(row)?;
+            while let Some(cell) = cell_iter.next() {
+                if matches!(cell.raw_cell()?.wide()?, CellWide::SpacerTail | CellWide::SpacerHead) {
+                    continue;
+                }
+                cell.graphemes_utf8(&mut grapheme)?;
+                line.push_str(if grapheme.is_empty() { " " } else { &grapheme });
+            }
+            lines.push(line.trim_end().to_string());
+        }
+        Ok(lines)
     }
 }
 
@@ -112,16 +139,16 @@ unsafe impl Send for GhosttyScreen {}
 #[cfg(feature = "ghostty")]
 impl Screen for GhosttyScreen {
     fn write(&mut self, bytes: &[u8]) {
-        let _ = self.term.vt_write(bytes);
+        self.term.vt_write(bytes);
     }
 
-    /// libghostty reads a screen through a render state, which this does not hold yet.
     fn rows(&self) -> Vec<String> {
-        Vec::new()
+        self.visible().unwrap_or_default()
     }
 
-    /// Not wired: like `rows`, this engine waits for a render state before Tomo reads it.
-    fn resize(&mut self, _cols: u16, _rows: u16) {}
+    fn resize(&mut self, cols: u16, rows: u16) {
+        let _ = self.term.resize(cols.max(2), rows.max(2), 0, 0);
+    }
 }
 
 pub fn screen_for(engine: VtEngine, cols: u16, rows: u16, scrollback: usize) -> Option<Box<dyn Screen>> {
@@ -181,6 +208,19 @@ mod tests {
         assert_eq!(s.visible().len(), 6);
         s.write(b"\x1b[6;25Hend");
         assert_eq!(s.visible()[5], format!("{}end", " ".repeat(24)));
+    }
+
+    #[cfg(feature = "ghostty")]
+    #[test]
+    fn ghostty_reads_the_screen_as_rio_does() {
+        let mut s = GhosttyScreen::new(20, 4, 100).unwrap();
+        s.write(b"hello\r\n\x1b[31mred\x1b[0m \xe6\x97\xa5\xe6\x9c\xac!");
+        s.write(b"\x1b[4;5Hthere");
+        assert_eq!(s.rows(), ["hello", "red \u{65e5}\u{672c}!", "", "    there"]);
+        s.resize(30, 6);
+        s.write(b"\x1b[6;25Hend");
+        assert_eq!(s.rows().len(), 6);
+        assert_eq!(s.rows()[5], format!("{}end", " ".repeat(24)));
     }
 
     #[test]
