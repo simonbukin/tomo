@@ -1,7 +1,8 @@
 #!/bin/bash
-# Reattach of a full-screen program: a client that opens the pane after a long session and a resize gets the alternate
-# screen and the mouse modes, and the program draws itself at the current size. A shell gets its modes back too, and
-# a program that dies without cleanup leaves no mouse reporting behind.
+# Reattach of a full-screen program: a client that opens the pane after a long session and a resize gets the program's
+# current frame on the alternate screen, painted from the daemon's Ghostty screen with the mouse modes, and the program
+# is not asked to draw again. After a daemon restart the program draws itself once into the rebuilt screen. A shell
+# gets its modes back too, and a program that dies without cleanup leaves no mouse reporting behind.
 set -u
 . "$(dirname "$0")/lib.sh"
 
@@ -23,17 +24,17 @@ size "$P" 160 45
 wait_for "attach $P 0.5 | grep -q 'row 45 of 160x45'" 10
 BEFORE=$(attach "$P" 0.5 | last_draw)
 OUT=$(attach "$P" 1.5)
-case "$OUT" in $'\e[?2026l\e[0m\e[?1049h\e[2J\e[H'*) check 0 "a new client gets the alternate screen first, empty" ;; *) check 1 "alt frame first" "$(printf %q "${OUT:0:40}")" ;; esac
+case "$OUT" in *$'\e[?1049h'*'row 45 of 160x45'*) check 0 "a new client gets the program's current frame on the alternate screen" ;; *) check 1 "current frame" "$(printf %q "${OUT:0:60}")" ;; esac
 printf %s "$OUT" | grep -qF $'\e[?1003h' && printf %s "$OUT" | grep -qF $'\e[?1006h' && check 0 "it gets the mouse modes that the cut front had set" || check 1 "mouse modes"
 printf %s "$OUT" | grep -q 'tick ' && check 1 "old frames" "the replay carries frames from before the resize" || check 0 "it gets none of the old frames"
 AFTER=$(printf %s "$OUT" | last_draw)
-[ "${AFTER:-0}" -gt "${BEFORE:-0}" ] && printf %s "$OUT" | grep -q 'row 45 of 160x45' && check 0 "the nudge makes the program draw itself again, at the current size" || check 1 "repaint" "draw before=$BEFORE after=$AFTER"
+[ "${AFTER:-0}" = "${BEFORE:-0}" ] && check 0 "the program is not asked to draw again" || check 1 "no redraw" "draw before=$BEFORE after=$AFTER"
 size_now=$($T pane list --json | jq_ "print([(p['cols'],p['rows']) for p in d if p['id']=='$P'][0])")
-[ "$size_now" = "(160, 45)" ] && check 0 "the pane keeps its size after the nudge" || check 1 "size after nudge" "$size_now"
+[ "$size_now" = "(160, 45)" ] && check 0 "the pane keeps its size" || check 1 "size after attach" "$size_now"
 
-# 2. a resize during the nudge wins
+# 2. a resize right after a new client is the size that stays
 $RPC raw "$P" 0.01 >/dev/null; size "$P" 120 40
-wait_for "attach $P 0.5 | grep -q 'row 40 of 120x40'" 10 && check 0 "a resize during the nudge is the size that stays" || check 1 "resize during nudge"
+wait_for "attach $P 0.5 | grep -q 'row 40 of 120x40'" 10 && check 0 "a resize right after a new client is the size that stays" || check 1 "resize after attach"
 
 # 3. a program that dies without cleanup: the shell gets no mouse reporting
 Q=$($T pane create --worktree "$WT"); sleep 1.5
@@ -61,7 +62,8 @@ $RPC send "$R" "$TUI --spam 3000000\r"
 wait_for "attach $R 0.3 | grep -q 'draw#1#'" 40
 daemon_restart
 OUT=$(attach "$R" 1.5)
-case "$OUT" in $'\e[?2026l\e[0m\e[?1049h\e[2J\e[H'*) check 0 "after a restart, the program still gets the alternate screen" ;; *) check 1 "alt frame after restart" "$(printf %q "${OUT:0:40}")" ;; esac
+DRAW=$(printf %s "$OUT" | last_draw)
+case "$OUT" in *$'\e[?1049h'*) [ "${DRAW:-0}" -gt 1 ] && check 0 "after a restart, the program drew itself again into the rebuilt alternate screen" || check 1 "frame after restart" "last draw $DRAW" ;; *) check 1 "frame after restart" "$(printf %q "${OUT:0:60}")" ;; esac
 [ "$(printf %s "$OUT" | mouse_after)" = 1 ] && check 0 "and its mouse reporting" || check 1 "mouse after restart"
 
 # 7. a cold restart ends the program: the new shell gets no alternate screen and no mouse

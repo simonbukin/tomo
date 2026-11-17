@@ -389,8 +389,8 @@ Error codes: `bad_request`, `not_found`, `conflict`, `git`, `io`,
 A client sends `hello` with `protocol: 3`. The daemon rejects other versions.
 A client sends `subscribe` to receive events and gets a full snapshot back.
 Pane output flows only to clients that sent `pane_attach` for that pane. The
-first output after attach is the stored scrollback, or a fresh frame for a
-full-screen program. See "Reattach" below.
+first output after attach is a paint of the pane's Ghostty screen. See
+"Reattach" below.
 
 ### Reattach
 
@@ -401,10 +401,21 @@ A raw replay of the tail shows scattered words, and the wheel does not
 scroll. `term_modes.rs` reads every byte before the cut, so the daemon knows
 the modes as they are now.
 
-| The program in the pane | What `pane_attach` sends |
+The daemon feeds every byte into a Ghostty screen per pane, at the pane's
+size. A live pane is painted from that screen
+(`crates/tomod/src/vt.rs`, `paint`): the history (up to
+`scrollback_lines`), the screen, the cursor, the style, and every mode except
+the palette, which belongs to the client's theme. A full-screen program gets
+the shell behind it first, then its own frame on the alternate screen. A
+paint taken in the middle of an escape sequence ends with the start of that
+sequence, so the next output completes it. The program is not asked to draw
+again.
+
+| The pane | What `pane_attach` sends |
 |---|---|
-| uses the alternate screen | an empty alternate screen in the program's modes, then a size nudge |
-| does not | the scrollback without terminal queries, then the modes |
+| live, with a Ghostty screen | the paint |
+| live, `rio` or `xterm` engine, alternate screen | an empty alternate screen in the program's modes, then a size nudge |
+| live, `rio` or `xterm` engine, no alternate screen | the scrollback without terminal queries, then the modes |
 | ended | the scrollback without terminal queries, with the mouse off |
 
 The nudge makes the PTY one row smaller, then sets the size again after
@@ -412,6 +423,13 @@ The nudge makes the PTY one row smaller, then sets the size again after
 size. A `pane_resize` in those 50 ms wins, and the nudge does not restore the
 old size. A program that ignores SIGWINCH shows an empty screen until its
 next output.
+
+After a daemon restart, the new daemon rebuilds each screen at the pane's
+size: first the saved modes (so a cut setup, such as the switch to the
+alternate screen, is not lost), then the holder's replay. A full-screen
+program then gets one nudge, so it draws itself into the rebuilt screen
+before a client attaches. A pane restored after a cold restart gets the saved
+scrollback in its screen, with the separator line.
 
 When the shell is back with no child, and the alternate screen or the mouse
 is still on, the monitor sends the sequence that turns them off. This

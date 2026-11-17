@@ -27,8 +27,8 @@ The Tauri window is a client. Closing it drops one socket connection. The
 daemon removes that client from its list and keeps every PTY, buffer, and
 timer. When the window opens again, the bridge reconnects, the frontend sends
 `subscribe`, receives a full snapshot, and each visible pane sends
-`pane_attach`. The daemon answers with the stored scrollback, then streams new
-output. A running agent notices nothing.
+`pane_attach`. The daemon answers with a paint of the pane's screen, then
+streams new output. A running agent notices nothing.
 
 ### Daemon restart
 
@@ -79,9 +79,12 @@ Same as a daemon restart. The GUI or the CLI starts `tomod` on first use.
 
 ## Scrollback replay
 
-Each pane keeps the last 1 MB of raw output in daemon memory. On attach, the
-daemon sends this buffer as the first `pane_output` frame. xterm.js parses it
-like live output, so colors, the alternate screen, and cursor state come back.
+Each pane keeps the last 1 MB of raw output in daemon memory, and a Ghostty
+screen of the pane. On attach, the daemon sends a paint of that screen as the
+first `pane_output` frame: history, screen, cursor and modes (see "Reattach"
+in [architecture.md](architecture.md)). A paint holds no terminal queries.
+With the `rio` or `xterm` engine, the daemon sends the raw buffer instead,
+and xterm.js parses it like live output.
 
 Raw output can contain terminal queries: device attributes (`ESC[c`), cursor
 position (`ESC[6n`), mode reports (`ESC[?…$p`), color queries

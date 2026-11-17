@@ -954,14 +954,20 @@ impl Daemon {
         let (sink, on_exit) = self.pty_sinks(pane_id);
         let (session, replay) = PtySession::attach(&crate::holder::socket_path(&self.paths.pty_dir, pane_id), sink, on_exit)?;
         let pane = inner.panes.get_mut(pane_id).ok_or_else(|| anyhow!("pane missing"))?;
-        Self::take_replay(pane, &replay);
         let (cols, rows) = (pane.row.cols.max(2), pane.row.rows.max(2));
-        let _ = session.resize(cols, rows);
+        // The replay was drawn at the pane's size and may have lost its setup, such as the switch to the alternate
+        // screen, to the holder's cut: the saved modes come first.
         if let Some(screen) = pane.screen.as_mut() {
             screen.resize(cols, rows);
+            screen.write(&pane.scrollback.setup());
         }
+        Self::take_replay(pane, &replay);
+        let _ = session.resize(cols, rows);
         pane.pty = Some(Arc::new(session));
         pane.exit_code = None;
+        if pane.scrollback.modes().alt_screen() {
+            self.repaint(inner, pane_id);
+        }
         Ok(())
     }
 
@@ -1420,6 +1426,11 @@ impl Daemon {
             if let Some(pane) = inner.panes.get_mut(&row.id) {
                 pane.origin = origin;
                 pane.pending_line = pending;
+                if let Some(screen) = pane.screen.as_mut() {
+                    screen.resize(row.cols.max(2), row.rows.max(2));
+                    screen.write(&scrollback.snapshot());
+                    screen.take_signals();
+                }
                 pane.scrollback = scrollback;
             }
             if let Err(e) = self.start_pty(&mut inner, &row.id, None) {
@@ -2082,18 +2093,20 @@ impl Daemon {
         Ok(Value::Null)
     }
 
-    /// Gives a new client the pane as it is now. A full-screen program on the alternate screen gets an empty alternate
-    /// screen in its modes, and a size nudge that makes it draw itself at the real size: its old frames were drawn for
-    /// other sizes and would land at the wrong places. Any other pane gets its output, then the modes as they are now,
-    /// which the front that was cut from the output may have set. A pane whose program ended cannot draw again, so it
-    /// keeps its last frames, with the mouse off so that the wheel scrolls.
+    /// Gives a new client the pane as it is now. A live pane with a Ghostty screen is painted from that screen: its
+    /// history, the screen, the cursor and the modes, exactly. Without one, a full-screen program on the alternate
+    /// screen gets an empty alternate screen in its modes, and a size nudge that makes it draw itself at the real size:
+    /// its old frames were drawn for other sizes and would land at the wrong places. Any other pane gets its output,
+    /// then the modes as they are now, which the front that was cut from the output may have set. A pane whose program
+    /// ended cannot draw again, so it keeps its last frames, with the mouse off so that the wheel scrolls.
     async fn pane_attach(self: &Arc<Self>, client_id: u64, pane_id: Id) -> Result<Value, RpcError> {
         let mut inner = self.lock();
         Self::terminal_only(&inner, &pane_id)?;
-        let pane = inner.panes.get(&pane_id).ok_or_else(|| err(ErrorCode::NotFound, "pane not found"))?;
+        let pane = inner.panes.get_mut(&pane_id).ok_or_else(|| err(ErrorCode::NotFound, "pane not found"))?;
         let live = pane.exit_code.is_none() && pane.pty.is_some();
-        let full_screen = live && pane.scrollback.modes().alt_screen();
-        let snapshot = pane.scrollback.attach_bytes(live);
+        let painted = if live { pane.screen.as_mut().and_then(|s| s.paint()) } else { None };
+        let full_screen = live && painted.is_none() && pane.scrollback.modes().alt_screen();
+        let snapshot = painted.unwrap_or_else(|| pane.scrollback.attach_bytes(live));
         let view = Self::pane_view(&inner, &pane_id);
         if let Some(c) = inner.clients.get_mut(&client_id) {
             c.attached.insert(pane_id.clone());

@@ -39,7 +39,12 @@ impl Scrollback {
     /// The bytes to keep on disk across a daemon restart: the modes first, so `from_bytes` reads them back even when
     /// the setup was cut from the bytes long ago.
     pub fn persisted(&self) -> Vec<u8> {
-        [self.screen(), &self.modes.restore(), &self.bytes].concat()
+        [self.setup(), self.bytes.clone()].concat()
+    }
+
+    /// The screen and the modes that the program set, without its output.
+    pub fn setup(&self) -> Vec<u8> {
+        [self.screen(), &self.modes.restore()].concat()
     }
 
     /// The bytes for a read-only view at the size the pane had: the frames land on the alternate screen when the

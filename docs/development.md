@@ -96,8 +96,9 @@ into `simon-main`. Every commit is signed; do not skip signing.
 
 The daemon builds libghostty-vt from source, so `zig` 0.17 must be on your
 PATH (`brew install zig`). To build without it, use
-`cargo build --no-default-features`; the daemon then keeps its screens with
-Rio.
+`cargo build --no-default-features --features rio`; the daemon then keeps
+its screens with Rio, and reads no OSC 7501 reports. Do not build both
+features: each links its own copy of simdutf.
 
 ```bash
 cargo test                       # Rust unit tests (proto, daemon); fails if app/src/generated is stale
