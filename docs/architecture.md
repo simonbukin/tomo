@@ -136,7 +136,7 @@ wrong thing.
 Each agent presence records the authority of its current state:
 
 ```text
-1 lifecycle   hook or extension event, or process exit
+1 lifecycle   hook or extension event, OSC 7501 report, or process exit
 2 report      explicit tomo CLI report
 3 screen      reserved, not implemented
 4 heuristic   process tree and CPU activity

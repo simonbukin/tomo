@@ -23,6 +23,7 @@ pub static PROVIDER: Provider = Provider {
     transcript_text,
     transcript_messages: None,
     sleep_safe_children: &[],
+    status_app: "pi",
     session_saved,
     argv_session: super::no_argv_session,
 };

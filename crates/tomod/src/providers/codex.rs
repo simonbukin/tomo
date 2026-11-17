@@ -25,6 +25,7 @@ pub static PROVIDER: Provider = Provider {
     transcript_text,
     transcript_messages: None,
     sleep_safe_children: &["codex-code-mode-host"],
+    status_app: "codex",
     session_saved,
     argv_session: resumed_session,
 };

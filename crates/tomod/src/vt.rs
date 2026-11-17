@@ -51,6 +51,16 @@ pub trait Screen: Send {
     fn rows(&self) -> Vec<String>;
     /// Follows the size of the pane, so the screen matches what the program draws for.
     fn resize(&mut self, cols: u16, rows: u16);
+    /// The status reports and the probe answers in the output written since the last call.
+    fn take_signals(&mut self) -> Signals {
+        Signals::default()
+    }
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Signals {
+    pub replies: Vec<u8>,
+    pub reports: Vec<crate::program_status::Report>,
 }
 
 pub struct RioScreen {
@@ -103,6 +113,27 @@ impl Screen for RioScreen {
 #[cfg(feature = "ghostty")]
 pub struct GhosttyScreen {
     term: libghostty_vt::Terminal<'static, 'static>,
+    signals: std::sync::Arc<std::sync::Mutex<Signals>>,
+}
+
+#[cfg(feature = "ghostty")]
+fn report_of(status: libghostty_vt::terminal::ProgramStatus<'_>) -> Option<crate::program_status::Report> {
+    use crate::program_status::{Report, Word};
+    use libghostty_vt::terminal::ProgramStatusState as S;
+    if !status.id().is_empty() {
+        return None;
+    }
+    let word = match status.state().ok()? {
+        S::Idle => Word::Idle,
+        S::Working => Word::Working,
+        S::Done => Word::Done,
+        S::Blocked => Word::Blocked,
+        S::Error => Word::Error,
+        S::Clear => Word::Clear,
+        _ => return None,
+    };
+    let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+    Some(Report { word, app: text(status.app()), message: text(status.message()) })
 }
 
 #[cfg(feature = "ghostty")]
@@ -110,7 +141,21 @@ impl GhosttyScreen {
     pub fn new(cols: u16, rows: u16, scrollback: usize) -> Option<Self> {
         let mut term = libghostty_vt::Terminal::new(cols, rows).ok()?;
         term.set_scrollback_max_lines(Some(scrollback)).ok()?;
-        Some(GhosttyScreen { term })
+        let signals = std::sync::Arc::new(std::sync::Mutex::new(Signals::default()));
+        let (replies, reports) = (signals.clone(), signals.clone());
+        term.on_pty_write(move |_, bytes| {
+            if crate::program_status::is_probe_reply(bytes) {
+                replies.lock().unwrap_or_else(|p| p.into_inner()).replies.extend_from_slice(bytes);
+            }
+        })
+        .ok()?
+        .on_program_status(move |_, status| {
+            if let Some(report) = report_of(status) {
+                reports.lock().unwrap_or_else(|p| p.into_inner()).reports.push(report);
+            }
+        })
+        .ok()?;
+        Some(GhosttyScreen { term, signals })
     }
 
     fn visible(&self) -> libghostty_vt::error::Result<Vec<String>> {
@@ -157,6 +202,10 @@ impl Screen for GhosttyScreen {
 
     fn resize(&mut self, cols: u16, rows: u16) {
         let _ = self.term.resize(cols.max(2), rows.max(2), 0, 0);
+    }
+
+    fn take_signals(&mut self) -> Signals {
+        std::mem::take(&mut *self.signals.lock().unwrap_or_else(|p| p.into_inner()))
     }
 }
 
@@ -230,6 +279,21 @@ mod tests {
         s.write(b"\x1b[6;25Hend");
         assert_eq!(s.rows().len(), 6);
         assert_eq!(s.rows()[5], format!("{}end", " ".repeat(24)));
+    }
+
+    #[cfg(feature = "ghostty")]
+    #[test]
+    fn ghostty_answers_the_status_probe_and_keeps_the_reports() {
+        use crate::program_status::{Report, Word};
+        let mut s = GhosttyScreen::new(80, 24, 100).unwrap();
+        s.write(b"\x1b]7501;?\x1b\\\x1b[c\x1b[6n");
+        s.write(b"\x1b]7501;state=working:app=claude-code:msg=QnVpbGRpbmc=\x1b\\");
+        s.write(b"\x1b]7501;state=blocked:id=build/test\x1b\\");
+        let signals = s.take_signals();
+        assert!(signals.replies.starts_with(b"\x1b]7501;?:states="), "{:?}", String::from_utf8_lossy(&signals.replies));
+        assert!(!signals.replies.windows(2).any(|w| w == b"\x1b["), "only the probe is answered");
+        assert_eq!(signals.reports, [Report { word: Word::Working, app: "claude-code".into(), message: "Building".into() }]);
+        assert_eq!(s.take_signals(), Signals::default());
     }
 
     #[test]

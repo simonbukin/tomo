@@ -14,6 +14,7 @@ mod login_env;
 mod monitor;
 mod moves;
 mod procs;
+mod program_status;
 mod providers;
 mod pty;
 mod server;

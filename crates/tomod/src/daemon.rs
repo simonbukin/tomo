@@ -943,6 +943,8 @@ impl Daemon {
         pane.scrollback.push(replay);
         if let Some(screen) = pane.screen.as_mut() {
             screen.write(replay);
+            // Old output: its probes were answered or missed long ago, and an answer now would reach the program as typed text.
+            screen.take_signals();
         }
         pane.last_output_ms = now_ms();
     }
@@ -966,14 +968,38 @@ impl Daemon {
     fn show_output(inner: &mut Inner, pane_id: &str, bytes: &[u8]) {
         let Some(pane) = inner.panes.get_mut(pane_id) else { return };
         pane.scrollback.push(bytes);
-        if let Some(screen) = pane.screen.as_mut() {
+        let signals = pane.screen.as_mut().map(|screen| {
             screen.write(bytes);
-        }
+            screen.take_signals()
+        });
         let frame = Frame::Event { seq: 0, event: Event::PaneOutput { pane_id: pane_id.to_string(), data_base64: B64.encode(bytes) } };
         if let Ok(text) = serde_json::to_string(&frame) {
             for client in inner.clients.values().filter(|c| c.attached.contains(pane_id)) {
                 let _ = client.tx.send(text.clone());
             }
+        }
+        if let Some(signals) = signals {
+            Self::apply_signals(inner, pane_id, signals);
+        }
+    }
+
+    /// The pane's program asked whether the terminal speaks OSC 7501, or said what it is doing. A report counts as a
+    /// lifecycle event: the program says it of itself, as a hook does. See docs/agent-states.md.
+    fn apply_signals(inner: &mut Inner, pane_id: &str, signals: crate::vt::Signals) {
+        if let Some(pty) = inner.panes.get(pane_id).and_then(|p| p.pty.clone()).filter(|_| !signals.replies.is_empty()) {
+            let _ = pty.write(&signals.replies);
+        }
+        for report in &signals.reports {
+            let Some(status) = crate::program_status::status(report, inner.agents.get(pane_id).map(|a| a.kind)) else { continue };
+            let message = status.message.as_deref();
+            let (question, activity) = match status.state {
+                AgentState::Waiting => (message, None),
+                AgentState::Working => (None, message),
+                _ => (None, None),
+            };
+            let at_ms = now_ms();
+            let report = AgentReport { pane_id: pane_id.to_string(), kind: status.kind, state: Some(status.state), session_ref: None, authority: Authority::Lifecycle, at_ms };
+            Self::apply_report(inner, &report, None, question, activity);
         }
     }
 
@@ -3226,6 +3252,26 @@ pub(crate) mod tests {
         daemon.handle_inner(0, Call::PaneKillTree { pane_id: created.pane.id }).await.unwrap();
 
         wait_for(|| (unsafe { libc::kill(child, 0) } != 0).then_some(())).await;
+        daemon.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(feature = "ghostty")]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_program_that_speaks_osc_7501_gets_its_probe_answered_and_sets_its_agent_state() {
+        let (dir, repo) = repo_fixture("program-status");
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.handle_inner(0, Call::RepoAdd { path: repo.clone() }).await.unwrap();
+        let worktree_id = daemon.lock().worktrees.keys().next().unwrap().clone();
+        let script = r"stty raw -echo; printf '\033]7501;?\033\\'; head -c 8 > probe.reply; printf '\033]7501;state=working:app=claude-code:msg=QnVpbGRpbmc=\033\\'; sleep 30";
+        let spec = PaneCreate { worktree_id: Some(worktree_id), tab_id: None, cwd: None, command: Some(vec!["/bin/sh".into(), "-c".into(), script.into()]), title: None };
+        let created: PaneResult = serde_json::from_value(daemon.handle_inner(0, Call::PaneCreate(spec)).await.unwrap()).unwrap();
+
+        let reply = wait_for(|| std::fs::read(repo.join("probe.reply")).ok().filter(|r| r.len() == 8)).await;
+        assert_eq!(reply, b"\x1b]7501;?");
+        let agent = wait_for(|| daemon.lock().agents.get(&created.pane.id).cloned()).await;
+        assert_eq!((agent.kind, agent.state, agent.authority), (AgentKind::Claude, AgentState::Working, Authority::Lifecycle));
+        assert_eq!(agent.activity.map(|a| a.to_string()), Some("Building".to_string()));
         daemon.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
     }

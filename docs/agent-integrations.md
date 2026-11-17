@@ -328,10 +328,36 @@ is no file to read line by line.
 | Session list and search | yes | yes | yes | yes |
 | Spool while the daemon is down | yes | yes | yes | yes |
 
+## OSC 7501 status reports
+
+A program can say what it is doing with OSC 7501, the Program Status
+Protocol: `ESC ] 7501 ; state=working:app=claude-code:msg=<base64> ST`. The
+daemon's Ghostty screen of each pane reads these reports
+(`crates/tomod/src/program_status.rs`):
+
+- It answers the support probe `OSC 7501 ; ?`. Claude Code 2.1 sends the
+  probe and reports only when a terminal answers. Codex and OpenCode send no
+  reports yet, so their hooks stay.
+- A report about the whole program (no `id`) sets the agent state with
+  authority `lifecycle`, as a hook does: `idle` and `clear` → idle, `working`
+  → working, `done` → done, `blocked` and `error` → waiting. The message is
+  the activity of a working agent and the question of a waiting one. The
+  daemon removes control and text-direction characters from it and keeps 200
+  characters.
+- The `app` field names the agent through `status_app` in the provider table.
+  A report with an unknown `app` counts only in a pane that already has an
+  agent.
+- Output that the holder replays after a daemon restart is read, but its
+  probes get no answer and its reports are dropped: an answer now would reach
+  the program as typed text.
+- A program that starts while the daemon is down gets no probe answer, so it
+  reports through its hooks only. The `xterm` and `rio` engines keep no
+  Ghostty screen and read no reports.
+
 ## Authority and merging
 
 ```text
-1 lifecycle   hooks, extension events, process exit
+1 lifecycle   hooks, extension events, OSC 7501 reports, process exit
 2 report      explicit `agent_report` over the socket
 3 screen      reserved
 4 heuristic   process monitor

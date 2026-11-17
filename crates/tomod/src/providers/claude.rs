@@ -24,6 +24,7 @@ pub static PROVIDER: Provider = Provider {
     transcript_text,
     transcript_messages: None,
     sleep_safe_children: &["caffeinate"],
+    status_app: "claude-code",
     session_saved,
     argv_session: super::no_argv_session,
 };
