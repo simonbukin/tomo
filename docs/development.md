@@ -94,6 +94,11 @@ into `simon-main`. Every commit is signed; do not skip signing.
 
 ## Build, run, test
 
+The daemon builds libghostty-vt from source, so `zig` 0.17 must be on your
+PATH (`brew install zig`). To build without it, use
+`cargo build --no-default-features`; the daemon then keeps its screens with
+Rio.
+
 ```bash
 cargo test                       # Rust unit tests (proto, daemon); fails if app/src/generated is stale
 TOMO_WRITE_TYPES=1 cargo test -p tomo-proto   # regenerate app/src/generated from tomo-proto
@@ -257,7 +262,6 @@ daemon numbers listed in `architecture.md`.
   This is fast but not free. A full-screen program gets no replay. It
   draws itself again after a size nudge, so its pane is empty for about
   50 ms.
-- The Ghostty screen does not follow a resize yet. Only Rio does.
 - zsh may print a stray inverse `%` on the first prompt. The shell starts
   at the stored size before the GUI reports its real size.
 - Some desktop automation tools deliver keyboard input to the webview but

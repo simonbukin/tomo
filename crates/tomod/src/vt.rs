@@ -4,13 +4,22 @@ use rio_vt::event::{VoidListener, WindowId};
 use rio_vt::performer::handler::Processor;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum VtEngine {
-    #[default]
     Rio,
     Ghostty,
     Xterm,
+}
+
+impl Default for VtEngine {
+    fn default() -> Self {
+        if cfg!(feature = "ghostty") {
+            VtEngine::Ghostty
+        } else {
+            VtEngine::Rio
+        }
+    }
 }
 
 impl VtEngine {
@@ -175,7 +184,7 @@ mod tests {
         for e in [VtEngine::Rio, VtEngine::Ghostty, VtEngine::Xterm] {
             assert_eq!(VtEngine::parse(e.name()), Some(e));
         }
-        assert_eq!(VtEngine::default(), VtEngine::Rio);
+        assert_eq!(VtEngine::default(), if cfg!(feature = "ghostty") { VtEngine::Ghostty } else { VtEngine::Rio });
     }
 
     #[test]
