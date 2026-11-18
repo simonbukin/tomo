@@ -23,6 +23,24 @@ pub fn default_data_dir() -> PathBuf {
     dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("tomo")
 }
 
+pub fn default_shell() -> String {
+    std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or_else(shell_without_env)
+}
+
+/// launchd gives a Mac app no `$SHELL`. zsh is the default shell of macOS.
+#[cfg(target_os = "macos")]
+fn shell_without_env() -> String {
+    "/bin/zsh".into()
+}
+
+/// The login shell of the user in the password database. A Linux server can have no zsh.
+#[cfg(not(target_os = "macos"))]
+fn shell_without_env() -> String {
+    let entry = unsafe { libc::getpwuid(libc::getuid()) };
+    let shell = unsafe { entry.as_ref() }.map(|e| e.pw_shell).filter(|p| !p.is_null());
+    shell.map(|p| unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy().into_owned()).filter(|s| !s.is_empty()).unwrap_or_else(|| "/bin/sh".into())
+}
+
 pub fn socket_path_for(data_dir: &Path) -> PathBuf {
     if let Ok(p) = std::env::var("TOMO_SOCKET") {
         return PathBuf::from(p);
@@ -339,7 +357,7 @@ fn merge(file: FileConfig, themes: &[String]) -> (Config, Vec<ConfigIssue>) {
     let (theme, theme_issues) = parse_theme(file.theme.as_ref(), themes);
     let (font_family, font_size, vt_engine, terminal_issues) = parse_terminal(file.terminal.as_ref(), file.font_family, file.font_size);
     let cfg = Config {
-        shell: file.shell.or_else(|| std::env::var("SHELL").ok()).unwrap_or_else(|| "/bin/zsh".into()),
+        shell: file.shell.unwrap_or_else(default_shell),
         editor_command: file.editor_command.unwrap_or_else(|| vec!["zed".into(), "{path}".into()]),
         worktree_parent_dir: file.worktree_parent_dir.map(|p| expand_tilde(&p)),
         branch_prefix: file.branch_prefix.unwrap_or_default(),

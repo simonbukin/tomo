@@ -75,7 +75,7 @@ pub fn login_path(shell: &str) -> Option<String> {
     path.filter(|p| !p.is_empty())
 }
 
-/// Adopts the login shell PATH when the daemon started with a bare one, as launchd gives a GUI app.
+/// Adopts the login shell PATH when the daemon started with a bare one, as launchd gives a GUI app and systemd gives a user service.
 /// Call it before any thread exists: it changes the process environment.
 pub fn apply() {
     let current = std::env::var("PATH").unwrap_or_default();
@@ -83,7 +83,7 @@ pub fn apply() {
     if !lacks_tool_dirs(&current, &home) {
         return;
     }
-    let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/bin/zsh".to_string());
+    let shell = crate::config::default_shell();
     match login_path(&shell) {
         Some(login) => {
             let merged = merge_paths(&login, &current);
