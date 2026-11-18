@@ -1,3 +1,4 @@
+import { SpaceAvatar } from "./SpaceAvatar";
 import { isOpenSpace, LOOSE_GROUP } from "./spaces";
 import { AppWindow, ArrowDownUp, Bot, ChevronDown, ChevronRight, Ellipsis, History, House, Layers, Pin, Plus, Star, type LucideIcon } from "lucide-react";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
@@ -262,7 +263,7 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId
           openMenu(e, sel.size > 1 && sel.has(w.id) ? bulkMenu([...sel]) : worktreeMenu(w), sel.size > 1 && sel.has(w.id) ? "worktrees" : "worktree");
         }}
       >
-        <span className="wt-mcell"><RowMark w={w} input={input} groups={groups} /></span>
+        <span className="wt-mcell"><SpaceAvatar w={w} badge={<RowMark w={w} input={input} groups={groups} />} /></span>
         <span className="wt-name">
           <span className="wt-name-text">{w.name}</span>
           {w.is_main && <Star className="wt-main-star" aria-label="main worktree" />}

@@ -18,3 +18,9 @@ export function tabLabel(tab: Pick<Tab, "title">, lead: Pick<Pane, "user_title" 
   const running = lead?.user_title || (lead?.agent && lead.agent.state !== "exited" ? lead.agent.kind : null) || lead?.title;
   return running || lead?.cwd.split("/").filter(Boolean).pop() || tab.title;
 }
+
+/** The letter on a space's avatar: the first letter or digit of its name. */
+export const avatarLetter = (name: string): string => (name.match(/[\p{L}\p{N}]/u)?.[0] ?? "·").toUpperCase();
+
+/** One of 8 hues for a space's avatar, stable for its id. A theme decides what each hue looks like. */
+export const avatarHue = (id: string): number => ([...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 8) + 1;

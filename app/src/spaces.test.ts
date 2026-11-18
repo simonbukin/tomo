@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closedSpaces, isOpenSpace, tabLabel } from "./spaces";
+import { avatarHue, avatarLetter, closedSpaces, isOpenSpace, tabLabel } from "./spaces";
 import { aWorktree as worktree } from "./test-fixtures";
 
 describe("open spaces", () => {
@@ -33,5 +33,21 @@ describe("a tab's label", () => {
     expect(tabLabel({ title: "Tab 2" }, { ...pane, agent: { kind: "claude", state: "working" } as never })).toBe("claude");
     expect(tabLabel({ title: "Tab 2" }, { ...pane, title: "" })).toBe("blog");
     expect(tabLabel({ title: "Tab 2" }, undefined)).toBe("Tab 2");
+  });
+});
+
+describe("a space's avatar", () => {
+  it("shows the first letter or digit of the name", () => {
+    expect(avatarLetter("blog redesign")).toBe("B");
+    expect(avatarLetter("~/code")).toBe("C");
+    expect(avatarLetter("2025 taxes")).toBe("2");
+    expect(avatarLetter("ünicode")).toBe("Ü");
+    expect(avatarLetter("--")).toBe("·");
+  });
+  it("keeps one hue from 1 to 8 for an id", () => {
+    const hues = ["a", "b", "c", "dotfiles", "83e941b72a98"].map(avatarHue);
+    expect(hues.every((h) => h >= 1 && h <= 8)).toBe(true);
+    expect(avatarHue("83e941b72a98")).toBe(avatarHue("83e941b72a98"));
+    expect(new Set(["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"].map(avatarHue)).size).toBeGreaterThan(3);
   });
 });
