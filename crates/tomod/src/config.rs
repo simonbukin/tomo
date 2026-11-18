@@ -307,7 +307,7 @@ pub fn themes_dir(config: &Path) -> PathBuf {
 }
 
 pub fn parse(text: &str) -> (Config, Vec<ConfigIssue>) {
-    parse_with(text, &crate::themes::names(Path::new("")))
+    parse_with(text, &crate::themes::builtin_names())
 }
 
 /// `themes` names every theme the config may pick.

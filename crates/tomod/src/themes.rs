@@ -44,6 +44,10 @@ pub fn names(dir: &Path) -> Vec<String> {
     list(dir).into_iter().map(|t| t.name).collect()
 }
 
+pub fn builtin_names() -> Vec<String> {
+    BUILTIN.iter().map(|(name, _)| name.to_string()).collect()
+}
+
 /// Sends every theme to the clients when a file in the themes folder changes, then checks the config again: the
 /// theme it names can have appeared or gone.
 pub async fn watch(daemon: Arc<Daemon>) {
