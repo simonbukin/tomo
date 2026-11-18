@@ -1,4 +1,5 @@
 import { machineOf } from "./spaces";
+import { ProcessIcon } from "./ProcessIcon";
 import { ChevronRight, Search } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { playMask } from "./glyphMaskPlay";
@@ -189,6 +190,7 @@ export function Palette() {
                     onMouseEnter={() => setSelected(it.key)}
                     onClick={() => choose(rows.find((r) => r.key === it.key))}
                   >
+                    {it.agent && <ProcessIcon agent={it.agent} size={12} className="palette-icon" />}
                     <span className="palette-label">{searching ? <Marked text={it.label} query={text} /> : it.label}</span>
                     <span className="palette-side">
                       {(side || it.hint) && <span className="palette-hint">{side || it.hint}</span>}

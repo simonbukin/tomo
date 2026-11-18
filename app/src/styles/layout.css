@@ -172,5 +172,11 @@ body.resizing-h .xterm, body.resizing-v .xterm { pointer-events: none; }
 .proc-icon { flex: none; color: var(--fg-2); opacity: 0.9; }
 .pane-active .pane-legend .proc-icon { color: inherit; }
 .tab .proc-icon { color: inherit; }
+.agent-mark-claude path { fill: var(--agent-claude, currentColor); }
+.agent-mark-codex path { fill: var(--agent-codex, currentColor); }
+.agent-mark-pi-1 { fill: var(--agent-pi-1, currentColor); }
+.agent-mark-pi-2 { fill: var(--agent-pi-2, currentColor); }
+.agent-mark-pi-3 { fill: var(--agent-pi-3, currentColor); }
+.wt-line-icon, .palette-icon, .seg-icon { display: none; }
 
 .bottom-strip { grid-area: bottom; min-width: 0; background: var(--chrome); color: var(--fg-2); }

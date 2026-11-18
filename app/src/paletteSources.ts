@@ -51,7 +51,7 @@ function commandEntries(s: State): PaletteEntry[] {
       if (asleep) wakePane(a.pane_id);
     };
     const label = `${asleep ? "wake" : "focus"} ${KIND_LABEL[a.kind]} · ${w.name}`;
-    return [{ key: `agent:${a.pane_id}`, label, hint: a.sleep ? "sleeping" : a.state, context: w.id === here?.id, run: () => void run() }];
+    return [{ key: `agent:${a.pane_id}`, label, agent: a.kind, hint: a.sleep ? "sleeping" : a.state, context: w.id === here?.id, run: () => void run() }];
   });
   const contextual = here ? addonEntries(s, here, true) : [];
   const commands: PaletteEntry[] = allActions()

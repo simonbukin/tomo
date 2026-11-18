@@ -1,5 +1,5 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { useGlide } from "./glide";
 import { rpc, rpcParsed } from "./api";
@@ -31,7 +31,7 @@ const STARTS: readonly { kind: AgentKind | null; label: string }[] = [
   { kind: "pi", label: "Pi" },
 ];
 
-function Segmented<T>({ label, role, options, value, onPick, className }: { label: string; role: "tablist" | "radiogroup"; options: readonly { value: T; label: string }[]; value: T; onPick: (v: T) => void; className?: string }) {
+function Segmented<T>({ label, role, options, value, onPick, className }: { label: string; role: "tablist" | "radiogroup"; options: readonly { value: T; label: string; icon?: ReactNode }[]; value: T; onPick: (v: T) => void; className?: string }) {
   const ref = useGlide<HTMLSpanElement>(".seg-active");
   return (
     <span ref={ref} className={`segmented choice-row${className ? ` ${className}` : ""}`} role={role} aria-label={label}>
@@ -40,6 +40,7 @@ function Segmented<T>({ label, role, options, value, onPick, className }: { labe
         const on = o.value === value;
         return (
           <button key={o.label} type="button" role={role === "tablist" ? "tab" : "radio"} aria-selected={role === "tablist" ? on : undefined} aria-checked={role === "radiogroup" ? on : undefined} className={`seg${on ? " seg-active" : ""}`} onClick={() => onPick(o.value)}>
+            {o.icon}
             {o.label}
           </button>
         );
@@ -127,7 +128,7 @@ function LooseSpace({ close, machine }: { close: () => void; machine: string | n
         {machine ? `A full path on ${machine}, or empty for its home folder. ` : ""}Each tab starts here and can go anywhere. With no name, the space is named after the folder.
       </p>
       <label>Start with</label>
-      <Segmented label="Start with" role="radiogroup" options={STARTS.map((s) => ({ value: s.kind, label: s.label }))} value={agent} onPick={setAgent} />
+      <Segmented label="Start with" role="radiogroup" options={STARTS.map((s) => ({ value: s.kind, label: s.label, icon: <ProcessIcon agent={s.kind} size={12} className="seg-icon" /> }))} value={agent} onPick={setAgent} />
       {agent && (
         <textarea aria-label="First message" rows={3} value={task} placeholder="What should it do first? (optional)" onChange={(e) => setTask(e.target.value)} onKeyDown={onEnter} />
       )}

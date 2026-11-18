@@ -1,6 +1,7 @@
 import { worktreeLinks } from "./addons";
 import { cx } from "./components/ui";
 import { GlyphText } from "./GlyphText";
+import { ProcessIcon } from "./ProcessIcon";
 import { linkGroups } from "./linkGroups";
 import { leadLine, rowGroups, type Line, type RowGroups, type RowInput } from "./rowModel";
 import { StateMark, WorktreeMark } from "./StateMark";
@@ -11,6 +12,7 @@ import { useRowInput } from "./rowInput";
 function LineText({ line }: { line: Line }) {
   return (
     <>
+      {line.agent && <ProcessIcon agent={line.agent} size={11} className="wt-line-icon" />}
       {line.label && <b className="wt-line-label">{line.label}</b>}
       {line.kind && <span className="wt-line-kind">{line.kind}</span>}
       {line.text && line.ticker && (

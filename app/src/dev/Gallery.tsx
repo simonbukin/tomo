@@ -1,11 +1,18 @@
 import { Dialogs } from "../Dialogs";
 import { DndContext } from "@dnd-kit/core";
 import { SortableContext } from "@dnd-kit/sortable";
-import { useEffect, useState } from "react";
-import { getState, setState, setUi } from "../store";
+import { useEffect, useState, type ReactNode } from "react";
+import { getState, setState, setUi, toast, useStore } from "../store";
 import { applyFrame } from "../daemonSync";
 import { defaultUi } from "../uiState";
 import { Home, WorktreeCard } from "../Home";
+import { Activity } from "../Activity";
+import { Agents } from "../Agents";
+import { Apps } from "../Apps";
+import { Settings } from "../Settings";
+import { addonViews } from "../addons";
+import { Palette } from "../Palette";
+import { ToastDock } from "../shell/ToastDock";
 import { RightSidebar } from "../RightSidebar";
 import { Sidebar, WorktreeRow } from "../Sidebar";
 import { WorktreePreview } from "../WorktreePreview";
@@ -149,7 +156,7 @@ const MACHINES = [
   { name: "nas", target: "you@nas", state: "connected", problem: null, host_name: "nas", version: "0.1.0" },
 ] as const;
 
-/** The tabs and panes of the workspace scene: an agent split beside a shell, and three more tabs. */
+/** The tabs and panes of the workspace scene: one pane in each tab, as in the app. */
 const WORKSPACE_ID = "crowd";
 const WORKSPACE_CWD = "/Users/you/tomo/worktrees/tomo/crowd";
 const WORKSPACE_PANES: Pane[] = [
@@ -161,17 +168,19 @@ const WORKSPACE_PANES: Pane[] = [
 ];
 const leaf = (pane_id: string) => ({ type: "leaf", pane_id }) as const;
 const WORKSPACE_TABS: Tab[] = [
-  { id: "ws-1", worktree_id: WORKSPACE_ID, title: "claude", position: 0, layout: { type: "split", id: "ws-split", direction: "horizontal", ratio: 0.58, first: leaf("crowd-p0"), second: leaf("ws-shell") }, active_pane_id: "crowd-p0", is_active: true, pinned: false },
+  { id: "ws-1", worktree_id: WORKSPACE_ID, title: "claude", position: 0, layout: leaf("crowd-p0"), active_pane_id: "crowd-p0", is_active: true, pinned: false },
   { id: "ws-2", worktree_id: WORKSPACE_ID, title: "codex", position: 1, layout: leaf("crowd-p1"), active_pane_id: "crowd-p1", is_active: false, pinned: false },
   { id: "ws-3", worktree_id: WORKSPACE_ID, title: "pi", position: 2, layout: leaf("crowd-p2"), active_pane_id: "crowd-p2", is_active: false, pinned: false },
   { id: "ws-4", worktree_id: WORKSPACE_ID, title: "pnpm dev", position: 3, layout: leaf("ws-dev"), active_pane_id: "ws-dev", is_active: false, pinned: false },
+  { id: "ws-5", worktree_id: WORKSPACE_ID, title: "zsh", position: 4, layout: leaf("ws-shell"), active_pane_id: "ws-shell", is_active: false, pinned: false },
 ];
 const WORKSPACE_TEXT: Record<string, string> = {
   "crowd-p0": "\x1b[90m> \x1b[0mfind the hook table and check the reduced-motion guard\r\n\r\n\x1b[35m*\x1b[0m Read app/src/styles/tokens.css\r\n\x1b[35m*\x1b[0m Read app/src/theme.ts\r\n\x1b[33m*\x1b[0m Thinking...\r\n",
   "ws-shell": "\x1b[32m~/tomo/crowd\x1b[0m \x1b[34mfeat/thing\x1b[0m $ git status --short\r\n \x1b[31mM\x1b[0m app/src/styles/tokens.css\r\n \x1b[31mM\x1b[0m app/src/theme.ts\r\n\x1b[32m~/tomo/crowd\x1b[0m \x1b[34mfeat/thing\x1b[0m $ ",
 };
 
-const GALLERY_CONFIG = { font_family: "Menlo, monospace", font_size: 12, scrollback_lines: 1000, editor_command: [], keybindings: {}, theme: { name: "slab-dark", light: "slab-light", dark: "slab-dark", colors: {} } } as unknown as Config;
+const GALLERY_AGENTS = { claude: { command: "claude", args: [] }, codex: { command: "codex", args: [] }, pi: { command: "pi", args: [] } };
+const GALLERY_CONFIG = { shell: "/bin/zsh", font_family: "Menlo, monospace", font_size: 12, scrollback_lines: 1000, editor_command: [], branch_prefix: "you/", keybindings: {}, agents: GALLERY_AGENTS, hooks: [], notifications: { desktop: true, sounds: false }, sleep_after_minutes: 30, predictive_echo: "auto", theme: { name: "slab-dark", light: "slab-light", dark: "slab-dark", colors: {} } } as unknown as Config;
 
 declare global {
   interface Window {
@@ -196,9 +205,26 @@ function useGalleryTheme(): void {
   }, []);
 }
 
-/** The whole window around one worktree: sidebar, head, tab bar, a split of two panes, and the bottom strip. */
+const CENTER_VIEWS: Record<string, () => ReactNode> = {
+  home: () => <Home />,
+  activity: () => <Activity />,
+  agents: () => <Agents />,
+  apps: () => <Apps />,
+  settings: () => <Settings />,
+};
+
+/** The centre of a global view, the way the app picks it: a core view, an addon view, or Home. */
+function ViewCenter({ view }: { view: string }) {
+  const addon = addonViews().find((v) => v.id === view);
+  if (addon) return <addon.component />;
+  return <>{(CENTER_VIEWS[view] ?? CENTER_VIEWS.home)()}</>;
+}
+
+/** The whole window: sidebar, head, the tab bar and the pane of the active tab or a global view, and the bottom strip. */
 function Workspace() {
   const worktree = getState().worktrees.find((w) => w.id === WORKSPACE_ID)!;
+  const view = useStore((s) => s.ui.view);
+  const active = useStore((s) => s.tabs[WORKSPACE_ID]?.find((t) => t.is_active)) ?? WORKSPACE_TABS[0];
   useEffect(() => {
     const timer = window.setTimeout(() => Object.entries(WORKSPACE_TEXT).forEach(([id, text]) => getTerminal(id)?.term?.write(text)), 600);
     return () => window.clearTimeout(timer);
@@ -209,13 +235,19 @@ function Workspace() {
         <Sidebar />
       </div>
       <main className="center">
-        <CenterHead worktree={worktree} layout={{ left: "open", right: "closed", leftCol: 268, rightCol: 0 }} />
-        <LayoutDnd>
-          <TabBar worktreeId={WORKSPACE_ID} />
-          <LayoutStack active={WORKSPACE_TABS[0]} />
-        </LayoutDnd>
+        <CenterHead worktree={view === "worktree" ? worktree : null} layout={{ left: "open", right: "closed", leftCol: 268, rightCol: 0 }} />
+        {view === "worktree" ? (
+          <LayoutDnd>
+            <TabBar worktreeId={WORKSPACE_ID} />
+            <LayoutStack active={active} />
+          </LayoutDnd>
+        ) : (
+          <ViewCenter view={view} />
+        )}
       </main>
       <BottomStrip left="open" />
+      <Palette />
+      <ToastDock />
     </div>
   );
 }
@@ -239,7 +271,7 @@ function seed(): void {
     panes: Object.fromEntries([...panes, ...WORKSPACE_PANES.map((p) => ({ ...p, agent: agents.find((a) => a.pane_id === p.id) ?? null }))].map((p) => [p.id, p])),
     rowErrors: board.rowErrors,
     resources: Object.fromEntries(Object.entries(board.rssBytes).map(([id, rss]) => [id, { worktree_id: id, rss_bytes: rss, cpu_percent: 0, process_count: 1 }])),
-    ui: { ...defaultUi, view: "home", activeWorktreeId: worktrees[0].id, collapsedRepos: [BOARD_REPO.id] },
+    ui: { ...defaultUi, view: "worktree", activeWorktreeId: WORKSPACE_ID, collapsedRepos: [BOARD_REPO.id] },
   });
   SCENES.forEach((s) => s.frame && applyFrame(s.frame));
   board.frames.forEach(applyFrame);
@@ -272,6 +304,12 @@ function RowBoard() {
 }
 
 const nowMs = Date.now();
+
+const SAMPLE_TOASTS = [
+  { level: "info", title: "Copied the branch name", sticky: true },
+  { level: "warning", title: "studio is slow to answer", detail: "The last reply took 4 s.", sticky: true },
+  { level: "error", title: "Could not start pi", detail: "spawn pi ENOENT", sticky: true },
+] as const;
 
 /** Store changes that the daemon would send, so the motion of the sidebar can be seen and filmed. */
 const MOTION: { label: string; run: () => void }[] = [
@@ -335,6 +373,19 @@ export function Gallery() {
         <WorktreeHeader worktree={SCENES.find((sc) => sc.worktree.id === "storybook")!.worktree} />
       </div>
       <h2 className="gallery-head">workspace</h2>
+      <div className="gallery-picker">
+        {["worktree", "home", "activity", "agents", "apps", "reviews", "settings"].map((view) => (
+          <button key={view} type="button" className="seg" data-view={view} onClick={() => setUi({ view })}>
+            {view}
+          </button>
+        ))}
+        <button type="button" className="seg" data-open="palette" onClick={() => setState({ paletteOpen: true })}>
+          palette
+        </button>
+        <button type="button" className="seg" data-open="toasts" onClick={() => SAMPLE_TOASTS.forEach(toast)}>
+          toasts
+        </button>
+      </div>
       <Workspace />
       <h2 className="gallery-head">sidebar</h2>
       <div className="gallery-picker">
