@@ -12,16 +12,19 @@ pub struct Scrollback {
     bytes: Vec<u8>,
     /// Read from every byte before the front is cut, so it outlives the setup that the cut drops.
     modes: crate::term_modes::Modes,
+    /// The count of all bytes that came in, so the offset after the last one.
+    end: u64,
 }
 
 impl Scrollback {
     /// No output yet, but the modes of a saved session. A holder's replay can start after the setup of its program.
     pub fn with_modes_of(saved: &[u8]) -> Self {
-        Scrollback { modes: crate::term_modes::Modes::from_bytes(saved), bytes: Vec::new() }
+        Scrollback { modes: crate::term_modes::Modes::from_bytes(saved), bytes: Vec::new(), end: 0 }
     }
 
     pub fn from_bytes(bytes: Vec<u8>) -> Self {
-        let mut s = Scrollback { modes: crate::term_modes::Modes::from_bytes(&bytes), bytes };
+        let end = bytes.len() as u64;
+        let mut s = Scrollback { modes: crate::term_modes::Modes::from_bytes(&bytes), bytes, end };
         s.trim();
         s
     }
@@ -29,7 +32,18 @@ impl Scrollback {
     pub fn push(&mut self, chunk: &[u8]) {
         self.modes.feed(chunk);
         self.bytes.extend_from_slice(chunk);
+        self.end += chunk.len() as u64;
         self.trim();
+    }
+
+    pub fn end(&self) -> u64 {
+        self.end
+    }
+
+    /// The bytes after `offset`, while the cut did not drop them.
+    pub fn since(&self, offset: u64) -> Option<&[u8]> {
+        let start = self.end - self.bytes.len() as u64;
+        (start..=self.end).contains(&offset).then(|| &self.bytes[(offset - start) as usize..])
     }
 
     pub fn modes(&self) -> &crate::term_modes::Modes {
@@ -428,6 +442,19 @@ mod tests {
         let snap = sb.snapshot();
         assert!(snap.len() <= SCROLLBACK_CAP + SCROLLBACK_CAP / 4);
         assert_eq!(*snap.last().unwrap(), 2);
+    }
+
+    #[test]
+    fn the_bytes_after_an_offset_come_back_until_the_cut_drops_them() {
+        let mut sb = Scrollback::from_bytes(b"abc".to_vec());
+        sb.push(b"def");
+        assert_eq!(sb.end(), 6);
+        assert_eq!(sb.since(2), Some(&b"cdef"[..]));
+        assert_eq!(sb.since(6), Some(&b""[..]));
+        assert_eq!(sb.since(7), None, "an offset that this session never had");
+        sb.push(&vec![b'x'; SCROLLBACK_CAP * 2]);
+        assert_eq!(sb.since(6), None, "the cut dropped those bytes");
+        assert_eq!(sb.since(sb.end() - 3), Some(&b"xxx"[..]));
     }
 
     #[test]

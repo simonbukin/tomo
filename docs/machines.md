@@ -39,6 +39,10 @@ A machine name has 1 to 32 lowercase letters, digits or dashes.
   session ids, subagent ids and action ids keep their values.
 - This side sends a heartbeat every 15 s. A daemon drops a peer that sends nothing for 60 s: its line died without a
   close.
+- The heartbeat is a `status` call with an id. Its answer gives the round trip of the line. The first one goes right
+  after the hello. The machine has the smoothed value in `rtt_ms` (a new sample has a weight of 1/4). The clients
+  get `machines_changed` only when the value changes by more than 20 % and more than 1 ms. The machine head in the
+  sidebar shows the round trip above 30 ms, in the waiting color above 150 ms.
 
 ## States
 
@@ -56,6 +60,31 @@ later.
 
 This Tomo refuses a daemon there that answers with another id than at the first hello: a clone, or another host at
 that address. Remove the machine and add it again if the change is correct.
+
+## The line
+
+- The hello of this side has `features`. The daemon there answers with the features that it also has. An older
+  Tomo on either side sends or answers none, and the line works as before.
+- `resume`: this side keeps the offset of the last output that it relayed for each attached pane, and the session
+  id from the hello. A redial to the same session attaches each pane again with `resume`, and gets only the bytes
+  that it missed: no reset, and no flicker. After a restart of the daemon there (a new session), when the 1 MB of
+  the pane no longer holds the offset, or when a client here attached the pane while the line was down, the pane
+  gets a reset and a paint, as before. See docs/architecture.md, "Reattach".
+- `binary_output`: pane output from the daemon there comes as a binary frame, not as base64 in a JSON line. A frame
+  is `tag | u32 length | body`, big-endian. The body is `u8 id length | pane id | u64 offset | output bytes`. A
+  JSON line never starts with a tag byte (0x00 or 0x01), so one reader takes both (`wire.rs`). All other traffic
+  stays JSON. `tomo connect` copies bytes, so the frames go through it as they are. The app connection stays JSON.
+  When the line falls behind, the output of one pane that waits in the queue goes as one frame (up to 256 KiB).
+- `zstd`: only with `binary_output`. The frames go through one zstd stream for each line (tag 0x01), flushed at the
+  end of each frame. The stream keeps its context across frames, so a prompt or a redraw that repeats costs little.
+- `TOMO_LINE_FEATURES` (a comma list, empty for none) sets the features of a daemon, so a test can act as an older
+  Tomo.
+- The line and `tomo machine update` share one SSH connection (`ControlMaster=auto`, `ControlPersist=60`). An
+  update, and the redial after it, do not dial again. The socket is `<data folder>/ssh/<hash of the target>`, because
+  the path of a socket on macOS has at most 103 bytes. A data folder with a longer path gets no sharing.
+- A master that died leaves a socket that refuses. ssh then deletes it and dials as before. A line that goes quiet
+  (no hello, or no answer for 45 s) deletes the socket before the redial, so a master that hangs on a dead network
+  cannot hold the next dial. That master ends on its own.
 
 ## Files, Finder and editors
 

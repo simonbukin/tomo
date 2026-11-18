@@ -13,12 +13,24 @@ pub fn is_slow(call: &Call) -> bool {
 }
 
 pub async fn handle(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<Value, RpcError> {
+    let view = machines::route_view(&daemon.lock(), client_id);
+    match machines::send_routed(daemon, client_id, machines::route(&view, &call)) {
+        Some(sent) => {
+            let tracked = crate::daemon::tracked_call(&call);
+            let result = machines::answer(sent).await;
+            if let Some(name) = tracked.filter(|_| result.is_ok()) {
+                daemon.record_call(client_id, name);
+            }
+            result
+        }
+        None => handle_here(daemon, client_id, call).await,
+    }
+}
+
+/// A call that `machines::route` kept on this machine. `server.rs` routes first and then calls this.
+pub async fn handle_here(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<Value, RpcError> {
     let tracked = crate::daemon::tracked_call(&call);
-    let route = machines::route(&daemon.lock(), client_id, &call);
-    let result = match machines::send_routed(daemon, client_id, route) {
-        Some(sent) => machines::answer(sent).await,
-        None => route_here(daemon, client_id, call).await,
-    };
+    let result = route_here(daemon, client_id, call).await;
     if let Some(name) = tracked.filter(|_| result.is_ok()) {
         daemon.record_call(client_id, name);
     }
@@ -29,16 +41,19 @@ async fn route_here(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<
     match call {
         Call::Subscribe => {
             let core = daemon.subscribe(client_id)?;
-            let inner = daemon.lock();
-            let snapshot = Snapshot { core, usage: usage::snapshots(&inner), actions: actions::snapshot(&inner), endpoints: runtime::snapshot(&inner), linear: linear::snapshot(&inner) };
-            match is_peer(&inner, client_id) {
-                true => ok(snapshot),
-                false => {
-                    let mut merged = machines::merge_snapshot(&inner, snapshot);
-                    machines::mirrored_addons(&inner).into_iter().for_each(|addons| crate::addons::merge_mirrored(&mut merged, addons));
-                    ok(merged)
+            let snapshot = {
+                let inner = daemon.lock();
+                let snapshot = Snapshot { core, usage: usage::snapshots(&inner), actions: actions::snapshot(&inner), endpoints: runtime::snapshot(&inner), linear: linear::snapshot(&inner) };
+                match is_peer(&inner, client_id) {
+                    true => snapshot,
+                    false => {
+                        let mut merged = machines::merge_snapshot(&inner, snapshot);
+                        machines::mirrored_addons(&inner).into_iter().for_each(|addons| crate::addons::merge_mirrored(&mut merged, addons));
+                        merged
+                    }
                 }
-            }
+            };
+            ok(snapshot)
         }
         Call::AttentionClear => {
             let cleared = daemon.handle(client_id, Call::AttentionClear).await?;

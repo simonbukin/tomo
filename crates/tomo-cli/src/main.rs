@@ -5,6 +5,7 @@ use anyhow::{anyhow, Context, Result};
 use base64::Engine;
 use clap::{Parser, Subcommand};
 use serde_json::{json, Value};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::PathBuf;
 use tomo_proto::*;
 
@@ -549,8 +550,18 @@ async fn resolve_repo_id(c: &client::Client, arg: &str) -> Result<String> {
         .ok_or_else(|| anyhow!("repo {arg} not known; add it with `tomo repo add <path>`"))
 }
 
+/// The SSH options of `tomo machine update`. They share the connection of the line of the daemon, when it has one.
+/// A master that an update starts serves the next line too, so it gets the keepalives of the line.
+fn ssh_options(target: &str) -> Vec<String> {
+    let data_dir = client::data_dir();
+    let made = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(data_dir.join("ssh"));
+    let shared = made.map(|()| ssh_share_options(&data_dir, target)).unwrap_or_default();
+    let own = ["BatchMode=yes", "ServerAliveInterval=15", "ServerAliveCountMax=3"].into_iter().flat_map(|o| ["-o".to_string(), o.to_string()]);
+    own.chain(shared).collect()
+}
+
 fn ssh_out(target: &str, command: &str) -> Result<String> {
-    let out = std::process::Command::new("ssh").args(["-o", "BatchMode=yes", target, command]).output().context("run ssh")?;
+    let out = std::process::Command::new("ssh").args(ssh_options(target)).args([target, command]).output().context("run ssh")?;
     if !out.status.success() {
         anyhow::bail!("ssh {target}: {}", String::from_utf8_lossy(&out.stderr).trim());
     }
@@ -577,7 +588,7 @@ fn update_machine(target: &str, from: Option<&std::path::Path>) -> Result<String
         None => (std::env::current_exe()?, client::daemon_binary()),
     };
     for (bin, name) in [(&tomo, "tomo"), (&tomod, "tomod")] {
-        let status = std::process::Command::new("scp").arg("-q").arg(bin).arg(format!("{target}:{dir}/{name}.new")).status().context("run scp")?;
+        let status = std::process::Command::new("scp").arg("-q").args(ssh_options(target)).arg(bin).arg(format!("{target}:{dir}/{name}.new")).status().context("run scp")?;
         if !status.success() {
             anyhow::bail!("copy {name} to {target} failed");
         }

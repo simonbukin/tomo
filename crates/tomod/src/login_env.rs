@@ -9,9 +9,9 @@ const MARK: &str = "__TOMO_PATH__";
 const LOGIN_SHELL_TIMEOUT: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::from_millis(20);
 
-pub fn between_marks(output: &str) -> Option<&str> {
-    let (_, rest) = output.split_once(MARK)?;
-    rest.split_once(MARK).map(|(path, _)| path)
+/// The `n` fields between the marks of `printf MARK a MARK b MARK`, once every mark has come.
+pub fn marked_fields(output: &str, n: usize) -> Option<Vec<&str>> {
+    (output.matches(MARK).count() > n).then(|| output.split(MARK).skip(1).take(n).collect())
 }
 
 pub fn merge_paths(login: &str, current: &str) -> String {
@@ -38,14 +38,14 @@ fn drain(stdout: &mut ChildStdout, output: &mut Vec<u8>) -> bool {
     }
 }
 
-fn read_marked(child: &mut Child, stdout: &mut ChildStdout) -> Option<String> {
+fn read_marked(child: &mut Child, stdout: &mut ChildStdout) -> Option<LoginVars> {
     let deadline = Instant::now() + LOGIN_SHELL_TIMEOUT;
     let mut output = Vec::new();
     loop {
         let exited = !matches!(child.try_wait(), Ok(None));
         let open = drain(stdout, &mut output);
-        if let Some(path) = between_marks(&String::from_utf8_lossy(&output)) {
-            return Some(path.to_string());
+        if let Some([path, agent]) = marked_fields(&String::from_utf8_lossy(&output), 2).as_deref() {
+            return Some(LoginVars { path: path.to_string(), ssh_auth_sock: Some(agent.to_string()).filter(|a| !a.is_empty()) });
         }
         if exited || !open || Instant::now() >= deadline {
             return None;
@@ -54,9 +54,14 @@ fn read_marked(child: &mut Child, stdout: &mut ChildStdout) -> Option<String> {
     }
 }
 
-pub fn login_path(shell: &str) -> Option<String> {
+pub struct LoginVars {
+    pub path: String,
+    pub ssh_auth_sock: Option<String>,
+}
+
+pub fn login_vars(shell: &str) -> Option<LoginVars> {
     let mut command = Command::new(shell);
-    command.args(["-l", "-i", "-c", &format!(r#"printf "{MARK}%s{MARK}" "$PATH""#)]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    command.args(["-l", "-i", "-c", &format!(r#"printf "{MARK}%s{MARK}%s{MARK}" "$PATH" "$SSH_AUTH_SOCK""#)]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     // An interactive shell that shares a terminal with a background daemon stops on SIGTTOU; a new session has no terminal.
     unsafe {
         command.pre_exec(|| {
@@ -68,15 +73,20 @@ pub fn login_path(shell: &str) -> Option<String> {
     let mut stdout = child.stdout.take()?;
     let fd = stdout.as_raw_fd();
     unsafe { libc::fcntl(fd, libc::F_SETFL, libc::fcntl(fd, libc::F_GETFL) | libc::O_NONBLOCK) };
-    let path = read_marked(&mut child, &mut stdout);
+    let vars = read_marked(&mut child, &mut stdout);
     // rc files can start helpers in the shell's process group that outlive it; the group dies with the shell.
     unsafe { libc::killpg(child.id() as libc::pid_t, libc::SIGKILL) };
     let _ = child.wait();
-    path.filter(|p| !p.is_empty())
+    vars.filter(|v| !v.path.is_empty())
+}
+
+pub fn login_path(shell: &str) -> Option<String> {
+    login_vars(shell).map(|v| v.path)
 }
 
 /// Adopts the login shell PATH when the daemon started with a bare one, as launchd gives a GUI app and systemd gives a user service.
-/// Call it before any thread exists: it changes the process environment.
+/// Also the login shell's SSH agent, when a profile sets one: the SSH line to a machine uses it, as `ssh` in a
+/// terminal does. Call it before any thread exists: it changes the process environment.
 pub fn apply() {
     let current = std::env::var("PATH").unwrap_or_default();
     let home = std::env::var("HOME").unwrap_or_default();
@@ -84,11 +94,16 @@ pub fn apply() {
         return;
     }
     let shell = crate::config::default_shell();
-    match login_path(&shell) {
+    match login_vars(&shell) {
         Some(login) => {
-            let merged = merge_paths(&login, &current);
+            let merged = merge_paths(&login.path, &current);
             tracing::info!("adopted the login PATH from {shell}: {} bytes, {} entries", merged.len(), merged.split(':').count());
             std::env::set_var("PATH", merged);
+            let agent = login.ssh_auth_sock.filter(|a| std::path::Path::new(a).exists() && std::env::var("SSH_AUTH_SOCK").ok().as_deref() != Some(a));
+            if let Some(agent) = agent {
+                tracing::info!("adopted the SSH agent of the login shell: {agent}");
+                std::env::set_var("SSH_AUTH_SOCK", agent);
+            }
         }
         None => tracing::warn!("could not read the login PATH from {shell}; keeping {current}"),
     }
@@ -99,11 +114,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn marks_cut_the_path_out_of_shell_noise() {
-        assert_eq!(between_marks("motd\n__TOMO_PATH__/a:/b__TOMO_PATH__\x1b]7;x\x07"), Some("/a:/b"));
-        assert_eq!(between_marks("__TOMO_PATH____TOMO_PATH__"), Some(""));
-        assert_eq!(between_marks("__TOMO_PATH__/a:/b"), None);
-        assert_eq!(between_marks("no marks"), None);
+    fn marks_cut_the_fields_out_of_shell_noise() {
+        assert_eq!(marked_fields("motd\n__TOMO_PATH__/a:/b__TOMO_PATH__/s.sock__TOMO_PATH__\x1b]7;x\x07", 2), Some(vec!["/a:/b", "/s.sock"]));
+        assert_eq!(marked_fields("__TOMO_PATH____TOMO_PATH____TOMO_PATH__", 2), Some(vec!["", ""]));
+        assert_eq!(marked_fields("__TOMO_PATH__/a:/b__TOMO_PATH__/s.so", 2), None, "the last field is not complete yet");
+        assert_eq!(marked_fields("no marks", 2), None);
     }
 
     #[test]

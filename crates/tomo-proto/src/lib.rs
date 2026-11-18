@@ -90,6 +90,10 @@ pub enum Call {
     Hello {
         protocol: u32,
         client: String,
+        /// What the caller can take beyond the plain protocol. The answer names the ones that the daemon uses. See
+        /// docs/machines.md, "The line".
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        features: Vec<String>,
     },
     Status,
     Subscribe,
@@ -284,6 +288,10 @@ pub enum Call {
     },
     PaneAttach {
         pane_id: Id,
+        /// The caller still shows the output of the pane up to this point. When the daemon still has the bytes after
+        /// it, it sends only those, and no paint.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resume: Option<Resume>,
     },
     PaneDetach {
         pane_id: Id,
@@ -658,6 +666,11 @@ pub enum Event {
     PaneOutput {
         pane_id: Id,
         data_base64: String,
+        /// The output offset of the pane after these bytes, counted in this daemon session. A `pane_attach` with
+        /// `resume` takes it back.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        offset: Option<u64>,
     },
     PaneChanged {
         pane: Pane,
@@ -839,6 +852,11 @@ pub struct Machine {
     /// The host name and the Tomo version that the machine gave in its hello.
     pub host_name: Option<String>,
     pub version: Option<String>,
+    /// The smoothed round trip of the line in milliseconds. Absent while the machine is not connected, and from a
+    /// daemon older than this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub rtt_ms: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -873,6 +891,29 @@ pub fn remote_tomo_command(args: &str) -> String {
     format!("exec /bin/sh -c '{tree}; {probe}; {pick}; {args}'")
 }
 
+/// ssh adds a dot and 16 characters to the control path for the temporary name of a new socket.
+const SSH_TEMP_SUFFIX: usize = 17;
+/// The longest path of a Unix socket on macOS: `sun_path` has 104 bytes, with the closing zero.
+const SOCKET_PATH_MAX: usize = 103;
+
+/// The socket of the shared SSH connection to `target`, in `<data dir>/ssh`. The name is a hash of the target, so
+/// the path stays short. `None` when the path is too long for a socket, or has a `"` that the option cannot quote.
+pub fn ssh_control_path(data_dir: &std::path::Path, target: &str) -> Option<PathBuf> {
+    let fnv1a = target.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    let path = data_dir.join("ssh").join(format!("{fnv1a:016x}"));
+    let text = path.to_str()?;
+    (text.len() + SSH_TEMP_SUFFIX <= SOCKET_PATH_MAX && !text.contains('"')).then_some(path)
+}
+
+/// The options that let the line to a machine and `tomo machine update` share one SSH connection. The first ssh
+/// becomes the master. The others go through it, and it stays 60 s after the last one ends. A master that died
+/// leaves a socket that refuses, and ssh then deletes it and dials as before. The quotes keep a space in the path.
+pub fn ssh_share_options(data_dir: &std::path::Path, target: &str) -> Vec<String> {
+    let Some(path) = ssh_control_path(data_dir, target) else { return vec![] };
+    let options = ["ControlMaster=auto".to_string(), format!("ControlPath=\"{}\"", path.display()), "ControlPersist=60".to_string()];
+    options.into_iter().flat_map(|o| ["-o".to_string(), o]).collect()
+}
+
 pub fn machine_of(id: &str) -> Option<&str> {
     id.split_once(MACHINE_SEP).map(|(m, _)| m)
 }
@@ -880,6 +921,19 @@ pub fn machine_of(id: &str) -> Option<&str> {
 pub fn valid_machine_name(name: &str) -> bool {
     (1..=32).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') && !name.starts_with('-')
 }
+
+/// A point in the output of a pane: the session of the daemon, and the offset in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Resume {
+    pub session_id: Id,
+    pub offset: u64,
+}
+
+pub const FEATURE_RESUME: &str = "resume";
+/// Pane output comes as binary frames, not as base64 in JSON.
+pub const FEATURE_BINARY_OUTPUT: &str = "binary_output";
+/// With `binary_output`: the frames go through one zstd stream for each line.
+pub const FEATURE_ZSTD: &str = "zstd";
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct Hello {
@@ -893,6 +947,10 @@ pub struct Hello {
     /// The host name of the machine that runs the daemon.
     #[serde(default)]
     pub machine_name: Option<String>,
+    /// The features of the hello call that this daemon uses on this connection.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub features: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -1698,7 +1756,9 @@ pub struct CoreSnapshot {
     pub agents: Vec<AgentPresence>,
     pub attention: Vec<AttentionItem>,
     pub resources: Vec<WorktreeResources>,
+    /// Absent from a daemon older than machines.
     #[serde(default)]
+    #[ts(as = "Option<Vec<Machine>>", optional)]
     pub machines: Vec<Machine>,
     #[ts(type = "unknown")]
     pub ui_state: Value,
@@ -1766,6 +1826,23 @@ pub fn utc_ms(text: &str) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_shared_ssh_connection_has_a_short_quoted_socket_path_or_none() {
+        let home = std::path::Path::new("/Users/someone/Library/Application Support/tomo");
+        let path = ssh_control_path(home, "me@studio").unwrap();
+        assert_eq!(path.parent(), Some(home.join("ssh").as_path()));
+        assert_eq!(path, ssh_control_path(home, "me@studio").unwrap(), "the same target has the same socket");
+        assert_ne!(path, ssh_control_path(home, "me@studio2").unwrap());
+        let options = ssh_share_options(home, "me@studio");
+        assert_eq!(options[..2], ["-o", "ControlMaster=auto"]);
+        assert_eq!(options[3], format!("ControlPath=\"{}\"", path.display()), "the quotes keep the space");
+        assert_eq!(options[4..], ["-o", "ControlPersist=60"]);
+        let deep = std::path::PathBuf::from(format!("/Users/{}/tomo", "x".repeat(60)));
+        assert_eq!(ssh_control_path(&deep, "me@studio"), None, "a socket path has at most 103 bytes");
+        assert!(ssh_share_options(&deep, "me@studio").is_empty(), "no sharing, but the line still works");
+        assert_eq!(ssh_control_path(std::path::Path::new("/tmp/a\"b"), "me@studio"), None);
+    }
 
     #[test]
     fn utc_ms_reads_github_and_linear_times() {

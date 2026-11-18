@@ -11,4 +11,8 @@ machine_id: string | null,
 /**
  * The host name of the machine that runs the daemon.
  */
-machine_name: string | null, };
+machine_name: string | null, 
+/**
+ * The features of the hello call that this daemon uses on this connection.
+ */
+features?: Array<string>, };

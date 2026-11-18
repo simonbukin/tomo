@@ -118,6 +118,7 @@ async fn a_pane_listener_is_labelled_from_its_source_recorded_once_and_removed_a
         snapshot["endpoints"]
     );
     let sent: Vec<Value> = std::iter::from_fn(|| frames.try_recv().ok())
+        .filter_map(crate::daemon::Out::into_line)
         .filter_map(|t| serde_json::from_str::<Value>(&t).ok())
         .filter(|v| v["event"] == "endpoints_changed")
         .collect();

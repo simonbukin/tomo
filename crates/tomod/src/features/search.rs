@@ -251,7 +251,7 @@ struct Search {
     query: String,
     limit: usize,
     here: Option<Id>,
-    tx: UnboundedSender<String>,
+    tx: UnboundedSender<crate::daemon::Out>,
 }
 
 impl Search {
@@ -265,7 +265,7 @@ impl Search {
         }
         let event = Event::SearchResults { query_id: self.id, source, hits, total: total as u32, done, machine: None };
         if let Ok(text) = serde_json::to_string(&Frame::Event { seq: 0, event }) {
-            let _ = self.tx.send(text);
+            let _ = self.tx.send(crate::daemon::Out::Line(text));
         }
         true
     }
@@ -770,8 +770,8 @@ mod tests {
         assert_eq!(codex(r#"{"type":"event_msg","payload":{"type":"exec_command_end","stdout":"event_msg"}}"#), None);
     }
 
-    fn frames(rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>) -> Vec<Value> {
-        std::iter::from_fn(|| rx.try_recv().ok()).map(|t| serde_json::from_str(&t).unwrap()).collect()
+    fn frames(rx: &mut tokio::sync::mpsc::UnboundedReceiver<crate::daemon::Out>) -> Vec<Value> {
+        std::iter::from_fn(|| rx.try_recv().ok()).filter_map(crate::daemon::Out::into_line).map(|t| serde_json::from_str(&t).unwrap()).collect()
     }
 
     #[test]
@@ -796,7 +796,7 @@ mod tests {
         assert!(std::process::Command::new("git").current_dir(dir).args(args).output().unwrap().status.success(), "{args:?}");
     }
 
-    async fn file_hits(daemon: &Arc<Daemon>, rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>, id: u64, query: &str) -> Vec<String> {
+    async fn file_hits(daemon: &Arc<Daemon>, rx: &mut tokio::sync::mpsc::UnboundedReceiver<crate::daemon::Out>, id: u64, query: &str) -> Vec<String> {
         start(daemon, 1, Request { query_id: id, query: query.into(), sources: Some(vec![SearchSource::File]), limit: None, worktree_id: None }).unwrap();
         for _ in 0..200 {
             if let Some(f) = frames(rx).into_iter().find(|f| f["data"]["query_id"] == id) {

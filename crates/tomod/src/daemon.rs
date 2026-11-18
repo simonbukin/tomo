@@ -22,14 +22,38 @@ use tomo_proto::*;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
+/// A paint for a client that still shows an older screen of the pane starts on a clean terminal, so the old screen
+/// and history do not show twice.
+pub const CLEAR_BEFORE_REPAINT: &[u8] = b"\x1bc";
+
+/// What goes to a client: a JSON line, or the output of a pane for a line that takes binary frames.
+#[derive(Debug)]
+pub enum Out {
+    Line(String),
+    Pane(Arc<crate::wire::PaneBytes>),
+    /// From the hello: pane output goes as binary frames from now on.
+    Packing(crate::wire::Packing),
+}
+
+impl Out {
+    #[cfg(test)]
+    pub fn into_line(self) -> Option<String> {
+        match self {
+            Out::Line(line) => Some(line),
+            _ => None,
+        }
+    }
+}
 
 pub struct Client {
-    pub tx: mpsc::UnboundedSender<String>,
+    pub tx: mpsc::UnboundedSender<Out>,
     pub subscribed: bool,
     pub attached: HashSet<Id>,
     /// Who called, from the hello, and the pane a CLI runs in.
     pub source: Source,
     pub pane: Option<Id>,
+    /// Set when the hello of a peer agreed on binary pane frames.
+    pub packing: Option<crate::wire::Packing>,
 }
 
 /// A peer is the daemon of another machine, on its line to this one (`machines.rs`).
@@ -53,8 +77,12 @@ impl Source {
 }
 
 impl Client {
-    pub fn new(tx: mpsc::UnboundedSender<String>) -> Self {
-        Self { tx, subscribed: false, attached: HashSet::new(), source: Source::Unknown, pane: None }
+    pub fn new(tx: mpsc::UnboundedSender<Out>) -> Self {
+        Self { tx, subscribed: false, attached: HashSet::new(), source: Source::Unknown, pane: None, packing: None }
+    }
+
+    pub fn send(&self, line: String) {
+        let _ = self.tx.send(Out::Line(line));
     }
 
     pub fn is_peer(&self) -> bool {
@@ -400,7 +428,7 @@ impl Daemon {
         let Ok(text) = serde_json::to_string(&frame) else { return };
         let merged = merged.and_then(|f| serde_json::to_string(&f).ok()).unwrap_or_else(|| text.clone());
         for client in inner.clients.values().filter(|c| c.subscribed) {
-            let _ = client.tx.send(if client.is_peer() { text.clone() } else { merged.clone() });
+            client.send(if client.is_peer() { text.clone() } else { merged.clone() });
         }
     }
 
@@ -1073,12 +1101,8 @@ impl Daemon {
             screen.write(bytes);
             screen.take_signals()
         });
-        let frame = Frame::Event { seq: 0, event: Event::PaneOutput { pane_id: pane_id.to_string(), data_base64: B64.encode(bytes) } };
-        if let Ok(text) = serde_json::to_string(&frame) {
-            for client in inner.clients.values().filter(|c| c.attached.contains(pane_id)) {
-                let _ = client.tx.send(text.clone());
-            }
-        }
+        let offset = pane.scrollback.end();
+        send_output(inner.clients.values().filter(|c| c.attached.contains(pane_id)), pane_id, bytes, offset);
         if let Some(signals) = signals {
             Self::apply_signals(inner, pane_id, signals);
         }
@@ -2232,19 +2256,34 @@ impl Daemon {
 
     /// A live pane with a Ghostty screen gets an exact paint and no nudge. The other cases keep the replay rules of
     /// docs/architecture.md, "Reattach": old frames of a full-screen program were drawn for other sizes.
-    async fn pane_attach(self: &Arc<Self>, client_id: u64, pane_id: Id) -> Result<Value, RpcError> {
+    ///
+    /// A `resume` that this session can serve gets only the bytes after its offset: the screen of the client is
+    /// right up to that point, also for a full-screen program. A `resume` that it cannot serve gets a paint on a
+    /// clean terminal.
+    async fn pane_attach(self: &Arc<Self>, client_id: u64, pane_id: Id, resume: Option<Resume>) -> Result<Value, RpcError> {
         let mut inner = self.lock();
         Self::terminal_only(&inner, &pane_id)?;
         let pane = inner.panes.get_mut(&pane_id).ok_or_else(|| err(ErrorCode::NotFound, "pane not found"))?;
-        let live = pane.exit_code.is_none() && pane.pty.is_some();
-        let painted = if live { pane.screen.as_mut().and_then(|s| s.paint()) } else { None };
-        let full_screen = live && painted.is_none() && pane.scrollback.modes().alt_screen();
-        let snapshot = painted.unwrap_or_else(|| pane.scrollback.attach_bytes(live));
+        let offset = pane.scrollback.end();
+        let missed = resume.as_ref().filter(|r| r.session_id == self.session_id).and_then(|r| pane.scrollback.since(r.offset)).map(<[u8]>::to_vec);
+        let resumed = missed.is_some();
+        let (bytes, full_screen) = match missed {
+            Some(missed) => (missed, false),
+            None => {
+                let live = pane.exit_code.is_none() && pane.pty.is_some();
+                let painted = if live { pane.screen.as_mut().and_then(|s| s.paint()) } else { None };
+                let full_screen = live && painted.is_none() && pane.scrollback.modes().alt_screen();
+                let snapshot = painted.unwrap_or_else(|| pane.scrollback.attach_bytes(live));
+                let clear: &[u8] = if resume.is_some() { CLEAR_BEFORE_REPAINT } else { b"" };
+                ([clear, &snapshot].concat(), full_screen)
+            }
+        };
         let view = Self::pane_view(&inner, &pane_id);
         if let Some(c) = inner.clients.get_mut(&client_id) {
             c.attached.insert(pane_id.clone());
-            let frame = Frame::Event { seq: 0, event: Event::PaneOutput { pane_id: pane_id.clone(), data_base64: B64.encode(snapshot) } };
-            let _ = c.tx.send(serde_json::to_string(&frame).unwrap_or_default());
+            if !(resumed && bytes.is_empty()) {
+                send_output(std::iter::once(&*c), &pane_id, &bytes, offset);
+            }
         }
         if full_screen {
             self.repaint(&mut inner, &pane_id);
@@ -2655,13 +2694,18 @@ impl Daemon {
 
     async fn handle_inner(self: &Arc<Self>, client_id: u64, call: Call) -> Result<Value, RpcError> {
         match call {
-            Call::Hello { protocol, client } => {
+            Call::Hello { protocol, client, features } => {
                 if protocol != PROTOCOL_VERSION {
                     return Err(err(ErrorCode::Unsupported, format!("protocol {protocol} unsupported; daemon speaks {PROTOCOL_VERSION}")));
                 }
                 tracing::info!("client {client_id} hello from {client}");
+                let features = crate::machines::agreed_features(&features);
                 if let Some(c) = self.lock().clients.get_mut(&client_id) {
                     (c.source, c.pane) = client_identity(&client);
+                    c.packing = crate::machines::packing(&features);
+                    if let Some(packing) = c.packing {
+                        let _ = c.tx.send(Out::Packing(packing));
+                    }
                 }
                 ok(Hello {
                     protocol: PROTOCOL_VERSION,
@@ -2670,6 +2714,7 @@ impl Daemon {
                     session_id: self.session_id.clone(),
                     machine_id: Some(self.machine_id.clone()),
                     machine_name: Some(crate::machines::host_name()),
+                    features,
                 })
             }
             Call::Status => {
@@ -2891,7 +2936,7 @@ impl Daemon {
             }
             Call::PaneSnapshot { pane_id } => ok(crate::sleep::read_snapshot(self, &pane_id)?),
             Call::PaneResize { pane_id, cols, rows } => self.pane_resize(pane_id, cols, rows).await,
-            Call::PaneAttach { pane_id } => self.pane_attach(client_id, pane_id).await,
+            Call::PaneAttach { pane_id, resume } => self.pane_attach(client_id, pane_id, resume).await,
             Call::PaneDetach { pane_id } => {
                 if let Some(c) = self.lock().clients.get_mut(&client_id) {
                     c.attached.remove(&pane_id);
@@ -3120,6 +3165,23 @@ pub(crate) fn tracked_call(call: &Call) -> Option<String> {
 }
 
 /// `tomo-app/<version>` is the app; `tomo-cli/<version> pane=<id>` is the CLI, run in that pane.
+pub fn pane_output_json(pane_id: &str, bytes: &[u8], offset: Option<u64>) -> String {
+    let frame = Frame::Event { seq: 0, event: Event::PaneOutput { pane_id: pane_id.to_string(), data_base64: B64.encode(bytes), offset } };
+    serde_json::to_string(&frame).unwrap_or_default()
+}
+
+/// A line that agreed on binary frames gets one, and every other client gets JSON. Each form is built once.
+fn send_output<'a>(clients: impl Iterator<Item = &'a Client>, pane_id: &str, bytes: &[u8], offset: u64) {
+    let (mut json, mut frame) = (None, None);
+    for c in clients {
+        let out = match c.packing {
+            Some(_) => Out::Pane(frame.get_or_insert_with(|| Arc::new(crate::wire::PaneBytes { pane_id: pane_id.to_string(), offset, bytes: bytes.into() })).clone()),
+            None => Out::Line(json.get_or_insert_with(|| pane_output_json(pane_id, bytes, Some(offset))).clone()),
+        };
+        let _ = c.tx.send(out);
+    }
+}
+
 fn client_identity(hello: &str) -> (Source, Option<Id>) {
     let source = match hello.split('/').next() {
         Some("tomo-app") => Source::App,
@@ -3677,6 +3739,89 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The (bytes, offset) of each pane output that a client got.
+    fn outputs(rx: &mut mpsc::UnboundedReceiver<Out>) -> Vec<(Vec<u8>, Option<u64>)> {
+        std::iter::from_fn(|| rx.try_recv().ok())
+            .filter_map(Out::into_line)
+            .filter_map(|text| match serde_json::from_str::<Frame>(&text) {
+                Ok(Frame::Event { event: Event::PaneOutput { data_base64, offset, .. }, .. }) => Some((B64.decode(data_base64).unwrap(), offset)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_peer_that_agreed_on_binary_frames_gets_pane_output_as_bytes_and_the_app_keeps_json() {
+        let (dir, repo) = repo_fixture("binary");
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.handle_inner(0, Call::RepoAdd { path: repo.clone() }).await.unwrap();
+        let worktree_id = daemon.lock().worktrees.keys().next().unwrap().clone();
+        let spec = PaneCreate { worktree_id: Some(worktree_id), tab_id: None, cwd: None, command: Some(vec!["/bin/sleep".into(), "300".into()]), title: None };
+        let pane: PaneResult = serde_json::from_value(daemon.handle_inner(0, Call::PaneCreate(spec)).await.unwrap()).unwrap();
+        let pane_id = pane.pane.id;
+        let (app_tx, mut app) = mpsc::unbounded_channel();
+        let (peer_tx, mut peer) = mpsc::unbounded_channel();
+        daemon.lock().clients.insert(1, Client::new(app_tx));
+        daemon.lock().clients.insert(2, Client::new(peer_tx));
+        let features = vec!["binary_output".into(), "zstd".into()];
+        let hello: Hello = serde_json::from_value(daemon.handle_inner(2, Call::Hello { protocol: PROTOCOL_VERSION, client: "tomo-peer/1".into(), features }).await.unwrap()).unwrap();
+        assert_eq!(hello.features, ["binary_output", "zstd"]);
+        assert!(matches!(peer.try_recv(), Ok(Out::Packing(crate::wire::Packing::Zstd))));
+        for client in [1, 2] {
+            daemon.handle_inner(client, Call::PaneAttach { pane_id: pane_id.clone(), resume: None }).await.unwrap();
+        }
+        outputs(&mut app);
+        while peer.try_recv().is_ok() {}
+
+        Daemon::show_output(&mut daemon.lock(), &pane_id, b"\x00raw\xff");
+        let end = daemon.lock().panes[&pane_id].scrollback.end();
+        assert_eq!(outputs(&mut app), [(b"\x00raw\xff".to_vec(), Some(end))]);
+        match peer.try_recv() {
+            Ok(Out::Pane(p)) => assert_eq!((p.pane_id.as_str(), p.offset, &p.bytes[..]), (pane_id.as_str(), end, &b"\x00raw\xff"[..])),
+            other => panic!("{other:?}"),
+        }
+        daemon.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_attach_that_resumes_gets_only_the_missed_bytes_and_else_a_paint_on_a_clean_terminal() {
+        let (dir, repo) = repo_fixture("resume");
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.handle_inner(0, Call::RepoAdd { path: repo.clone() }).await.unwrap();
+        let worktree_id = daemon.lock().worktrees.keys().next().unwrap().clone();
+        let spec = PaneCreate { worktree_id: Some(worktree_id), tab_id: None, cwd: None, command: Some(vec!["/bin/sleep".into(), "300".into()]), title: None };
+        let pane: PaneResult = serde_json::from_value(daemon.handle_inner(0, Call::PaneCreate(spec)).await.unwrap()).unwrap();
+        let pane_id = pane.pane.id;
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        daemon.lock().clients.insert(1, Client::new(tx));
+        let attach = |resume: Option<Resume>| daemon.handle_inner(1, Call::PaneAttach { pane_id: pane_id.clone(), resume });
+
+        Daemon::show_output(&mut daemon.lock(), &pane_id, b"one ");
+        attach(None).await.unwrap();
+        let painted = outputs(&mut rx);
+        let seen = daemon.lock().panes[&pane_id].scrollback.end();
+        assert!(matches!(painted.as_slice(), [(bytes, Some(at))] if !bytes.starts_with(CLEAR_BEFORE_REPAINT) && *at == seen), "{painted:?}");
+
+        Daemon::show_output(&mut daemon.lock(), &pane_id, b"two ");
+        assert_eq!(outputs(&mut rx), [(b"two ".to_vec(), Some(seen + 4))], "live output carries its offset");
+        Daemon::show_output(&mut daemon.lock(), &pane_id, b"three");
+        outputs(&mut rx);
+        let session_id = daemon.session_id.clone();
+        attach(Some(Resume { session_id: session_id.clone(), offset: seen })).await.unwrap();
+        assert_eq!(outputs(&mut rx), [(b"two three".to_vec(), Some(seen + 9))], "a resume gets the missed bytes and no paint");
+        attach(Some(Resume { session_id: session_id.clone(), offset: seen + 9 })).await.unwrap();
+        assert!(outputs(&mut rx).is_empty(), "nothing was missed");
+
+        for (resume, why) in [(Resume { session_id: "other".into(), offset: seen }, "another session"), (Resume { session_id, offset: seen + 100 }, "an offset that this session never had")] {
+            attach(Some(resume)).await.unwrap();
+            let got = outputs(&mut rx);
+            assert!(matches!(got.as_slice(), [(bytes, Some(_))] if bytes.starts_with(CLEAR_BEFORE_REPAINT)), "{why}: {got:?}");
+        }
+        daemon.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn kill_tree_kills_a_child_that_the_monitor_has_not_seen() {
         let (dir, repo) = repo_fixture("kill-new-child");
@@ -3706,7 +3851,7 @@ pub(crate) mod tests {
         [1, 2, 3].iter().for_each(|id| {
             daemon.lock().clients.insert(*id, Client::new(tx.clone()));
         });
-        let hello = |client: &str| Call::Hello { protocol: PROTOCOL_VERSION, client: client.into() };
+        let hello = |client: &str| Call::Hello { protocol: PROTOCOL_VERSION, client: client.into(), features: vec![] };
         crate::dispatch::handle(&daemon, 1, hello("tomo-app/1.0")).await.unwrap();
         crate::dispatch::handle(&daemon, 2, hello("tomo-cli/1.0 pane=")).await.unwrap();
         crate::dispatch::handle(&daemon, 3, hello("tomo-cli/1.0 pane=p-agent")).await.unwrap();
