@@ -148,13 +148,13 @@ so a branch name from a pull request works with one paste.
 
 ## Tabs, panes, and dividers
 
-- The `+` after the last tab opens a new tab (terminal, browser, claude,
-  codex, pi) or splits the focused pane of the current tab (`split right`,
-  `split down`, `split with` a browser or an agent). Each pane header also
+- The `+` after the last tab opens a new tab (terminal, claude, codex, pi)
+  or splits the focused pane of the current tab (`split right`,
+  `split down`, `split with` an agent). Each pane header also
   has split right and split down buttons.
 - A tab chip shows what leads the tab: the process icon of the agent or the
-  command, the globe of the pane legend when the lead pane is a browser, or
-  the amber dot when an agent waits.
+  command, the file icon when the lead pane is an editor, or the amber dot
+  when an agent waits.
 - Drag a tab to reorder it. The other tabs stay in place; an accent line
   shows where the tab lands. The strip changes at once, then the
   `tabs_changed` snapshot from `tab_move` wins. The order persists.
@@ -203,16 +203,9 @@ so a branch name from a pull request works with one paste.
   the region that holds at a boundary, the box of each pane, the boxes
   after a move, tab reorder) with unit tests. The preview calls the same
   `movePane` as the drop, so the picture cannot disagree with the result.
-- Known limit: a browser pane has no drag handle and is not a drop
-  target. Its body is a native webview that does not get pointer events
-  from the Tomo window.
 - An editor pane keeps its buffer, its undo history, and its scroll when
   the tab switches away or the pane moves. The legend and the tab show `●`
   before the file name while the buffer has edits. See [editor.md](editor.md).
-- A browser pane keeps its page when the tab switches away. The webview
-  sleeps: it stays in memory with its page and its session, and it stops
-  drawing. It comes back at the new size, and it closes with the pane. So
-  a login survives a tab switch. See [browser.md](browser.md).
 - Dividers are invisible until hover. The grab area is 8 px wider than
   the line. Double-click a divider to set that split to 50/50.
 - Rest the pointer on a background terminal tab to see the last lines of
@@ -362,7 +355,7 @@ highlight). `app/src/search.ts` holds the daemon hook and what Enter does.
   line shows under it. Hold Cmd: the line is solid and the pointer changes.
   A plain click does nothing. xterm draws only a solid underline, so the
   dotted line is an element over the cells of the link (`.term-link-hint`).
-- Cmd-click a URL: the worktree browser pane opens it.
+- Cmd-click a URL: the system browser opens it.
 - Cmd-click `path`, `path:line`, or `path:line:col` inside the worktree:
   an editor pane opens the file at that place (see [editor.md](editor.md)).
   A pane that already shows the file takes the focus. A path outside the
@@ -372,8 +365,8 @@ highlight). `app/src/search.ts` holds the daemon hook and what Enter does.
 - A relative path resolves against the pane cwd first, then against the
   worktree root. A path is a link only when the daemon call `paths_exist`
   finds it on disk.
-- Right-click a URL: `open in pane`, `open in external browser` (the system browser),
-  and `copy link`. Right-click a file path: `open in pane` (only inside the
+- Right-click a URL: `open in browser` (the system browser) and
+  `copy link`. Right-click a file path: `open in pane` (only inside the
   worktree), `open in editor` (`editor_command`), `reveal in finder`, and
   `copy path`.
 - Drop Finder files on a terminal pane: Tomo types the shell-escaped
@@ -487,8 +480,7 @@ the GPU on; a warm frame takes 2 to 9 ms of script, and a cover takes 3 to
 
 A switch never draws a cover over blank ground. `LayoutStack` keeps the
 layouts of the active tab and of the tabs seen just before it mounted (at
-most eight panes, seen in the last 10 minutes, never a tab with a browser
-pane), hidden in place at their full size and in a fixed order, so a switch
+most eight panes, seen in the last 10 minutes), hidden in place at their full size and in a fixed order, so a switch
 moves nothing in the DOM. A layer that shows again focuses its active pane. A switch to a kept tab only shows a layer that is already
 drawn: no terminal is made again, nothing fits again, nothing replays. For
 the transition, the old layout shows on top for a moment and a glyph mask
@@ -537,8 +529,7 @@ would move the whole sidebar each time. Its full text is its tooltip.
 
 A cover paints at most 4.5 million device pixels, so a full-screen cover on
 a dense display draws its glyphs a little softer and every frame stays one
-raster. A browser pane is a native view above the window, so a cover passes
-under it.
+raster.
 
 Changing letters are hidden from assistive technology while they run; one
 visually hidden copy says the final text. Under `prefers-reduced-motion:
@@ -740,7 +731,6 @@ styles/
   home.css      list rows and board
   terminal.css  splits and panes
   ../WorktreeRow.css      the worktree row and its lines, beside Sidebar.tsx and WorktreeLines.tsx
-  ../browser/browser.css  browser pane toolbar and host box
   ../editor/editor.css    editor pane notice bar, compare view, error body
   palette.css   command palette
   activity.css  activity feed
@@ -756,7 +746,7 @@ styles/
   uses.
 - **Feature** (a plain `.css` file beside the component): the layout and the
   local states that one surface owns. Class names carry a feature namespace:
-  `.wt-*`, `.browser-*`, `.activity-*`, `.rail-*`.
+  `.wt-*`, `.editor-*`, `.activity-*`, `.rail-*`.
 - **The rule:** if a change must reach the whole app, it is a token or a
   shared class. If a change reaches one surface, it is local CSS.
 
