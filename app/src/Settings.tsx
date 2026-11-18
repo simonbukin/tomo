@@ -138,10 +138,10 @@ function ColorField({ token, value, overridden }: { token: Token; value: string;
   );
 }
 
-function ThemeCard({ theme, selected, onPick }: { theme: ThemeFile; selected: boolean; onPick: () => void }) {
+function ThemeCard({ theme, selected, focusable, onPick }: { theme: ThemeFile; selected: boolean; focusable: boolean; onPick: () => void }) {
   const { palette: p } = resolveTheme({ name: theme.name, light: theme.name, dark: theme.name, colors: {} }, theme.scheme === "dark", [theme]);
   return (
-    <Button variant="ghost" role="radio" aria-checked={selected} className="theme-card" onClick={onPick} data-insight={`Theme ${theme.name}`}>
+    <Button variant="ghost" role="radio" aria-checked={selected} className="theme-card" tabIndex={focusable ? 0 : -1} onClick={onPick} data-theme-name={theme.name} data-insight={`Theme ${theme.name}`}>
       <span className="theme-swatch" style={{ background: p.bg, color: p.fg, boxShadow: `inset 0 0 0 1px ${p.border}` }} aria-hidden>
         <span className="theme-swatch-chrome" style={{ background: p.surface }}>
           <i style={{ background: p.working }} />
@@ -165,13 +165,14 @@ function ThemePicker({ label, themes, value, onPick }: { label: string; themes: 
     e.preventDefault();
     const at = Math.max(0, themes.findIndex((t) => t.name === value));
     const next = themes[(at + step + themes.length) % themes.length];
+    const group = e.currentTarget;
     onPick(next.name);
-    requestAnimationFrame(() => (e.currentTarget.querySelector<HTMLElement>(`[aria-checked="true"]`) ?? e.currentTarget).focus());
+    group.querySelector<HTMLElement>(`[data-theme-name="${next.name}"]`)?.focus();
   };
   return (
     <div className="theme-grid" role="radiogroup" aria-label={label} onKeyDown={move}>
-      {themes.map((t) => (
-        <ThemeCard key={t.name} theme={t} selected={t.name === value} onPick={() => onPick(t.name)} />
+      {themes.map((t, i) => (
+        <ThemeCard key={t.name} theme={t} selected={t.name === value} focusable={i === Math.max(0, themes.findIndex((x) => x.name === value))} onPick={() => onPick(t.name)} />
       ))}
     </div>
   );
