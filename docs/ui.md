@@ -416,16 +416,20 @@ as a submenu opens.
 
 `app/src/styles/tokens.css` holds every token, in the groups `DESIGN.md`
 names: surfaces, text, borders, identity, semantic state, floating, type,
-space, shape, and motion. Sofia Sans is the interface font, Sofia Sans Extra
-Condensed is the display face, and Red Hat Mono is for terminal-adjacent
-text: branches, paths, ids, commands, process rows, and shortcuts. Tomo
-bundles all three. Selection is inversion: `--accent` is the text color.
+space, shape, look, and motion. Sofia Sans is the interface font of slab,
+Geist the interface font of herdr, Sofia Sans Extra Condensed is the
+display face, and Red Hat Mono is for terminal-adjacent text: branches,
+paths, ids, commands, process rows, and shortcuts. Tomo bundles all four.
+The look group holds the shape of the chrome: grounds, selection, heights,
+rules, radii, and pane cards. The selection colors are `--select-bg` and
+`--select-fg`. See "Looks" in [theming.md](theming.md#looks).
 Semantic colors (`--working`, `--waiting`, `--danger`, `--success`) keep their
 meaning everywhere.
 
 Rows and cells are one unit, `--u` (28 px), or two, `--u2`. Text sits
-`--inset` (14 px) in. Spacing inside a cell uses 4, 8, 12, 16, 24. Every
-radius is 0. Motion is 120 or 240 ms on one curve. `--traffic-inset` lives
+`--inset` (14 px) in. Spacing inside a cell uses 4, 8, 12, 16, 24. A
+radius is a token: 0 in slab, 5 to 10 px in herdr. Motion is 120 or
+240 ms on one curve. `--traffic-inset` lives
 in `layout.css`, not in `tokens.css`. Do not add a component token such as
 `--sidebar-row-active-hover-background`. Write local CSS instead.
 

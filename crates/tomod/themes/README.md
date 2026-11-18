@@ -6,14 +6,20 @@ Save the file and Tomo shows the change at once. To use a theme, set
 `[theme] name = "<name>"` in config.toml, or pick it in Settings or in the
 command palette ("Theme: ...").
 
-The first comment of the file names the theme and its scheme:
+The first comment of the file names the theme, its scheme, and its look:
 
 ```css
-/* label: Night Owl · scheme: dark */
+/* label: Night Owl · scheme: dark · look: herdr */
 ```
 
 `scheme` is `dark` or `light`. Tomo uses it for the splash and for the slab
 colors that a theme does not set.
+
+`look` is `slab` (the default) or `herdr`. The look is the shape and the
+density of the app, apart from color. Slab is square cells edge to edge,
+with selection by inversion. Herdr is pill tabs and rows, panes as rounded
+cards on a darker ground, and a tint for the selection. Any colors work
+with either look.
 
 ## Colors
 
@@ -48,11 +54,15 @@ none, terminals use xterm's colors.
 
 ## Shape
 
-Any other rule in the file applies to the whole app, after Tomo's own CSS. The
-built-in graphite theme uses this for rounded panes on a darker ground. Use
-the tokens of `app/src/styles/tokens.css`, for example `--radius`,
-`--radius-sm`, `--u` (the row unit, 28px), and `--font-ui`. Keep rows on the
-28px grid, and do not hide controls: a theme changes how Tomo looks, not what
+Any other rule in the file applies to the whole app, after Tomo's own CSS. To
+change one part of a look, set its token on `:root`, for example
+`--pane-radius: 4px;`, `--tab-radius: 0;`, `--row-gap: 0;`, or
+`--font-ui: "Inter", sans-serif;`. The look tokens are in the look group of
+`app/src/styles/tokens.css`: `--chrome` and `--canvas` (the grounds),
+`--select-bg` and `--select-fg`, `--head-h`, `--tabbar-h`, `--tab-h`, the
+`--row-*`, `--tab-*`, and `--pane-*` tokens, `--term-pad`,
+`--control-radius`, `--float-radius`, `--font-meta`, and `--fw-body`. Keep a row
+or a control at least 28px tall, and do not hide controls: a theme changes how Tomo looks, not what
 it does.
 
 The built-in themes are slab-dark, slab-light, graphite, porcelain, moss,
