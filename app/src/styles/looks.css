@@ -276,5 +276,37 @@
 [data-look="herdr"] :is(.card-sub, .card-branch) { font-family: var(--font-ui); }
 [data-look="herdr"] .card-new { border-radius: var(--pane-radius); box-shadow: inset 0 0 0 1px var(--line); }
 [data-look="herdr"] .card-new:hover { background: var(--tint-hover); color: var(--fg); }
+/* ---- Settings: a card on the canvas like the other views. The sections are pill rows like the sidebar. A setting
+   is a row of at least 52px: its name on the left in the text color, its control on the right, a hairline above. */
+[data-look="herdr"] .settings-page { margin: var(--pane-pad); border-radius: var(--pane-radius); background: var(--bg); box-shadow: var(--pane-frame); overflow: hidden; }
+[data-look="herdr"] .settings-file { align-items: center; gap: 8px; height: 44px; padding: 0 8px 0 18px; color: var(--fg-3); }
+[data-look="herdr"] .settings-file > * + * { padding: 0; box-shadow: none; }
+[data-look="herdr"] .settings-file .btn:not(.btn-icon) { height: 28px; padding: 0 10px; border-radius: var(--control-radius); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+[data-look="herdr"] .settings-file .btn-icon { width: 28px; height: 28px; border-radius: var(--control-radius); }
+[data-look="herdr"] .settings { grid-template-columns: 184px minmax(0, 1fr); }
+[data-look="herdr"] .settings-nav { gap: 2px; padding: 8px; }
+[data-look="herdr"] .settings-tab { height: 30px; padding: 0 10px; border-radius: var(--row-radius); box-shadow: none; color: var(--fg-2); }
+[data-look="herdr"] .settings-tab:hover { background: var(--tint-hover); }
+[data-look="herdr"] .settings-tab[aria-current="page"], [data-look="herdr"] .settings-tab[aria-current="page"]:hover { background: var(--tint); color: var(--fg); }
+[data-look="herdr"] .settings-body { max-width: 820px; padding: 8px 28px 28px; }
+[data-look="herdr"] .settings-grid { grid-template-columns: 176px minmax(0, 1fr); row-gap: 0; column-gap: 0; }
+[data-look="herdr"] .settings-grid > :is(label, .settings-control) { min-height: 52px; box-shadow: inset 0 1px 0 var(--line); }
+[data-look="herdr"] .settings-grid > :is(label:first-child, label:first-child + .settings-control) { box-shadow: none; }
+[data-look="herdr"] .settings-grid > label { justify-self: stretch; align-self: stretch; padding-right: 16px; color: var(--fg); font-size: 13.5px; }
+[data-look="herdr"] .settings-grid > .settings-control { padding: 10px 0; }
+[data-look="herdr"] :is(.settings-grid > .settings-note, .settings-stack > .settings-note) { margin: -6px 0 12px; font-size: 12px; line-height: 17px; color: var(--fg-3); }
+[data-look="herdr"] .settings-stack > .settings-note { margin: 12px 0 4px; }
+[data-look="herdr"] :is(.mod-list-row, .addon-row) { padding: 12px 0; }
+[data-look="herdr"] .machine-row { grid-template-columns: minmax(0, 1fr) auto; }
+[data-look="herdr"] .machine-row > .mod-list-about { grid-column: 1 / -1; }
+[data-look="herdr"] :is(.mod-list-where, .addon-slots) { font-family: var(--font-ui); font-size: 11.5px; }
+[data-look="herdr"] .settings-key { height: 40px; }
+[data-look="herdr"] .key-capture { height: 24px; border-radius: var(--control-radius); background: var(--chrome); }
+[data-look="herdr"] .token { font-family: var(--font-ui); }
+[data-look="herdr"] .token input[type="color"] { border-radius: 50%; overflow: hidden; }
+[data-look="herdr"] .stepper { gap: 0; border-radius: var(--control-radius); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+[data-look="herdr"] .stepper .btn-icon { width: 28px; height: 28px; border-radius: var(--control-radius); }
+[data-look="herdr"] .stepper .value { min-width: 54px; font-family: var(--font-ui); font-size: 13px; }
+[data-look="herdr"] .theme-swatch { border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); }
 [data-look="herdr"] .empty-state { gap: 6px; }
 [data-look="herdr"] .empty-state > :first-child { color: var(--fg); font-weight: 500; }
