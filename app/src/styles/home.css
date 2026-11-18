@@ -123,3 +123,4 @@
 .gallery-shell[data-shell="minimal"] { --left-col: 48px; width: 360px; }
 .gallery-home { display: flex; width: 900px; height: 700px; border: 1px solid var(--line); overflow: hidden; }
 .gallery-inspector { width: 300px; height: 520px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.repo-avatar-cell { display: flex; align-items: center; }

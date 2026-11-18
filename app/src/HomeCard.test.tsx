@@ -30,3 +30,16 @@ describe("the amber edge of a worktree card", () => {
     expect(card()?.classList.contains("card-attention")).toBe(true);
   });
 });
+
+describe("the repository list on Home", () => {
+  it("keeps every cell in its column when a repository has no avatar", async () => {
+    const { Home } = await import("./Home");
+    setState({ repos: [{ id: "r1", path: "/src/acme", name: "acme", exists: true, remote_url: null }] as never });
+    render(<Home />);
+    const head = document.querySelector(".repo-list-head");
+    const rows = [...document.querySelectorAll(".repo-list-row")];
+    expect(rows.length).toBeGreaterThan(0);
+    rows.forEach((row) => expect(row.children.length).toBe(head?.children.length));
+    expect(rows[0].querySelector(".name")?.textContent).toContain("acme");
+  });
+});
