@@ -144,9 +144,14 @@ struct Shared {
     state: Mutex<State>,
     changed: Condvar,
     master: Mutex<Option<Box<dyn MasterPty + Send>>>,
-    writer: Mutex<Option<Box<dyn Write + Send>>>,
+    input: Mutex<Option<std::sync::mpsc::Sender<Vec<u8>>>>,
+    queued: std::sync::atomic::AtomicUsize,
     pid: u32,
 }
+
+/// Input that waits for a program that does not read. Past it, the holder drops new input: the frame loop must
+/// stay free to read a resize, a signal, or a close.
+const INPUT_QUEUE_LIMIT: usize = 16 << 20;
 
 impl Shared {
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
@@ -162,8 +167,19 @@ impl Shared {
     }
 
     fn close_terminal(&self) {
-        self.writer.lock().unwrap_or_else(|p| p.into_inner()).take();
+        self.input.lock().unwrap_or_else(|p| p.into_inner()).take();
         self.master.lock().unwrap_or_else(|p| p.into_inner()).take();
+    }
+
+    fn type_input(&self, bytes: Vec<u8>) {
+        use std::sync::atomic::Ordering::SeqCst;
+        if self.queued.load(SeqCst) + bytes.len() > INPUT_QUEUE_LIMIT {
+            return;
+        }
+        if let Some(input) = self.input.lock().unwrap_or_else(|p| p.into_inner()).as_ref() {
+            self.queued.fetch_add(bytes.len(), SeqCst);
+            let _ = input.send(bytes);
+        }
     }
 
     /// The reader thread keeps its own copy of the master, so closing ours does not hang up the session.
@@ -223,12 +239,7 @@ fn serve_client(shared: &Shared, mut stream: UnixStream) -> Result<()> {
     }
     while let Some(frame) = read_frame(&mut stream)? {
         match frame {
-            Frame::Input(bytes) => {
-                if let Some(w) = shared.writer.lock().unwrap_or_else(|p| p.into_inner()).as_mut() {
-                    w.write_all(&bytes)?;
-                    w.flush()?;
-                }
-            }
+            Frame::Input(bytes) => shared.type_input(bytes),
             Frame::Resize { cols, rows } => {
                 if let Some(m) = shared.master.lock().unwrap_or_else(|p| p.into_inner()).as_ref() {
                     m.resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })?;
@@ -264,8 +275,27 @@ pub fn run(spec: &HolderSpec, ready: impl FnOnce(u32)) -> Result<()> {
     let (master, mut child) = spawn_child(spec)?;
     let pid = child.process_id().context("child pid")?;
     let mut reader = master.try_clone_reader()?;
-    let writer = master.take_writer()?;
-    let shared = Arc::new(Shared { state: Mutex::default(), changed: Condvar::new(), master: Mutex::new(Some(master)), writer: Mutex::new(Some(writer)), pid });
+    let mut writer = master.take_writer()?;
+    let (input, typed) = std::sync::mpsc::channel::<Vec<u8>>();
+    let shared = Arc::new(Shared {
+        state: Mutex::default(),
+        changed: Condvar::new(),
+        master: Mutex::new(Some(master)),
+        input: Mutex::new(Some(input)),
+        queued: std::sync::atomic::AtomicUsize::new(0),
+        pid,
+    });
+
+    let typing = shared.clone();
+    std::thread::spawn(move || {
+        for bytes in typed {
+            let written = writer.write_all(&bytes).and_then(|()| writer.flush());
+            typing.queued.fetch_sub(bytes.len(), std::sync::atomic::Ordering::SeqCst);
+            if written.is_err() {
+                break;
+            }
+        }
+    });
 
     let output = shared.clone();
     std::thread::spawn(move || {
