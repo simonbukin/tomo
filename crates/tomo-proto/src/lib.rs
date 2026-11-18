@@ -414,6 +414,23 @@ pub enum Call {
         #[serde(default)]
         limit: Option<usize>,
     },
+    /// The agent sessions that this machine keeps and that no pane of Tomo runs, newest first. See docs/machines.md,
+    /// "Import sessions".
+    SessionScan {
+        /// The most sessions. The default is 200, the most is 1000.
+        #[serde(default)]
+        limit: Option<usize>,
+        /// Only sessions with activity at or after this time.
+        #[serde(default)]
+        since_ms: Option<u64>,
+    },
+    /// Resumes an agent session in a new tab of the space at its folder. A worktree that holds the folder, or a loose
+    /// space at the folder, is the space; else a new loose space at the folder.
+    SpaceImport {
+        kind: AgentKind,
+        session_id: String,
+        folder: PathBuf,
+    },
     /// Starts a search and returns at once. Results arrive as `search_results` events with the same `query_id`,
     /// only on this connection. A new search on the connection cancels the one before it; an empty query only cancels.
     Search {
@@ -1448,6 +1465,31 @@ pub struct AgentSession {
     pub path: PathBuf,
 }
 
+/// An agent session that `session_scan` found, with the folder that it ran in.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct ScannedSession {
+    pub kind: AgentKind,
+    /// The id of the agent, not of Tomo. It is not under the key `id`, so the id rewrite of a machine leaves it.
+    pub session_id: String,
+    pub folder: PathBuf,
+    pub folder_exists: bool,
+    pub title: Option<String>,
+    pub branch: Option<String>,
+    pub updated_at_ms: u64,
+    pub turns: u32,
+    /// The space that `space_import` uses: a worktree that holds the folder, or a loose space at the folder.
+    pub worktree_id: Option<Id>,
+}
+
+/// The reply of `space_import`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct SpaceImported {
+    pub worktree: Worktree,
+    /// The import made a new loose space.
+    pub created: bool,
+    pub spawn: SpawnResult,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentKind {
@@ -1895,6 +1937,8 @@ mod bindings {
         Machine::export_all(&cfg).unwrap();
         ArchiveResult::export_all(&cfg).unwrap();
         AgentSession::export_all(&cfg).unwrap();
+        ScannedSession::export_all(&cfg).unwrap();
+        SpaceImported::export_all(&cfg).unwrap();
         DropPlace::export_all(&cfg).unwrap();
         NotificationSettings::export_all(&cfg).unwrap();
         ThemeConfig::export_all(&cfg).unwrap();

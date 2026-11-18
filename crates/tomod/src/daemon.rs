@@ -272,6 +272,8 @@ pub struct Daemon {
     pub rt: tokio::runtime::Handle,
     pub seams: Seams,
     pub search: crate::features::search::Index,
+    /// The parses of `session_scan`. It has its own lock, so a scan never holds the Core lock.
+    pub session_scan: Mutex<crate::providers::ScanCache>,
 }
 
 pub fn err(code: ErrorCode, msg: impl Into<String>) -> RpcError {
@@ -333,7 +335,7 @@ pub fn path_id(path: &Path) -> Id {
     uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_URL, path.to_string_lossy().as_bytes()).simple().to_string()[..12].to_string()
 }
 
-fn canonical(path: &Path) -> PathBuf {
+pub(crate) fn canonical(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
@@ -406,6 +408,7 @@ impl Daemon {
             seams,
             paths,
             search: Default::default(),
+            session_scan: Default::default(),
         });
         providers::write_launch_files(&daemon.paths.integrations_dir, &daemon.tomo_bin)?;
         Ok(daemon)
@@ -2542,6 +2545,44 @@ impl Daemon {
         ok(Self::worktree_view(&inner, w))
     }
 
+    /// Resumes an agent session in a new tab of the space that holds its folder, or of a new loose space there.
+    async fn space_import(self: &Arc<Self>, kind: AgentKind, session_id: String, folder: PathBuf) -> Result<Value, RpcError> {
+        crate::features::import::check_session_id(&session_id)?;
+        let session_id = session_id.trim().to_string();
+        let folder = config::expand_tilde(&folder);
+        if !folder.is_dir() {
+            return Err(err(ErrorCode::BadRequest, format!("{} is not a folder", folder.display())));
+        }
+        let existing = {
+            let inner = self.lock();
+            if crate::features::import::live_sessions(&inner).contains(&session_id) {
+                return Err(err(ErrorCode::Conflict, "a pane runs this session already"));
+            }
+            crate::features::import::covering(&crate::features::import::spaces(&inner), &canonical(&folder))
+        };
+        let (worktree_id, created) = match existing {
+            Some(id) => (id, false),
+            None => {
+                let made: Worktree = serde_json::from_value(self.space_create(None, Some(folder.clone())).await?).map_err(|e| internal(e.into()))?;
+                (made.id, true)
+            }
+        };
+        let spec = AgentSpawn {
+            kind,
+            worktree_id: Some(worktree_id.clone()),
+            cwd: Some(folder),
+            tab_id: None,
+            split_from: None,
+            resume: Some(session_id),
+            new_tab: true,
+            extra_args: vec![],
+        };
+        let spawn: SpawnResult = serde_json::from_value(self.agent_spawn(spec).await?).map_err(|e| internal(e.into()))?;
+        let inner = self.lock();
+        let w = inner.worktrees.get(&worktree_id).ok_or_else(|| err(ErrorCode::NotFound, "the space is gone"))?;
+        ok(SpaceImported { worktree: Self::worktree_view(&inner, w), created, spawn })
+    }
+
     fn space_close(self: &Arc<Self>, worktree_id: &str) -> Result<Value, RpcError> {
         let mut inner = self.lock();
         if !inner.worktrees.contains_key(worktree_id) {
@@ -3038,6 +3079,8 @@ impl Daemon {
                     .map_err(|e| err(ErrorCode::Internal, e.to_string()))?;
                 ok(list)
             }
+            Call::SessionScan { limit, since_ms } => crate::features::import::scan(self, limit, since_ms).await,
+            Call::SpaceImport { kind, session_id, folder } => self.space_import(kind, session_id, folder).await,
             Call::Search { query_id, query, sources, limit, worktree_id } => {
                 crate::features::search::start(self, client_id, crate::features::search::Request { query_id, query, sources, limit, worktree_id })
             }
@@ -3144,6 +3187,7 @@ pub(crate) fn tracked_call(call: &Call) -> Option<String> {
             | Call::UiStateGet { .. }
             | Call::UiStateSet { .. }
             | Call::SessionList { .. }
+            | Call::SessionScan { .. }
             | Call::ActivityList { .. }
             | Call::InsightsTrack { .. }
             | Call::InsightsReport { .. }
@@ -3921,6 +3965,48 @@ pub(crate) mod tests {
         let missing = again.handle_inner(0, Call::SpaceCreate { name: None, folder: Some(dir.join("nope")) }).await.unwrap_err();
         assert!(missing.message.contains("is not a folder"));
         again.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_import_resumes_a_session_in_a_new_tab_of_the_space_of_its_folder() {
+        let (dir, repo) = repo_fixture("import");
+        let folder = dir.join("notes");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        {
+            let mut inner = daemon.lock();
+            inner.config.shell = "/bin/sh".into();
+            inner.config.agents.insert("claude".into(), AgentCommand { command: "true".into(), args: vec![] });
+        }
+        daemon.handle(0, Call::RepoAdd { path: repo.clone() }).await.unwrap();
+        let import = |folder: &Path, session: &str| Call::SpaceImport { kind: AgentKind::Claude, session_id: session.into(), folder: folder.to_path_buf() };
+        let imported = |v: Value| serde_json::from_value::<SpaceImported>(v).unwrap();
+
+        let first = imported(daemon.handle_inner(0, import(&folder, "s-1")).await.unwrap());
+        assert!(first.created);
+        assert_eq!((first.worktree.kind, first.worktree.path.clone()), (SpaceKind::Loose, canonical(&folder)));
+        assert_eq!(first.spawn.agent.as_ref().and_then(|a| a.session_ref.as_deref()), Some("s-1"));
+        assert_eq!(first.spawn.tab.title, "Claude", "the agent gets a tab of its own");
+
+        let second = imported(daemon.handle_inner(0, import(&folder, "s-2")).await.unwrap());
+        assert!(!second.created, "a loose space at the folder is used again");
+        assert_eq!(second.worktree.id, first.worktree.id);
+        assert_ne!(second.spawn.tab.id, first.spawn.tab.id);
+
+        let busy = daemon.handle_inner(0, import(&folder, "s-1")).await.unwrap_err();
+        assert_eq!(busy.code, ErrorCode::Conflict, "a pane runs s-1");
+        let flag = daemon.handle_inner(0, import(&folder, "--yolo")).await.unwrap_err();
+        assert_eq!(flag.code, ErrorCode::BadRequest);
+        let gone = daemon.handle_inner(0, import(&dir.join("gone"), "s-3")).await.unwrap_err();
+        assert!(gone.message.contains("is not a folder"), "{}", gone.message);
+
+        let in_repo = imported(daemon.handle_inner(0, import(&repo.join("src"), "s-4")).await.unwrap());
+        assert!(!in_repo.created, "the worktree that holds the folder is the space");
+        assert_eq!(in_repo.worktree.path, canonical(&repo));
+        assert_eq!(in_repo.spawn.pane.cwd, repo.join("src"), "the agent starts in the folder of the session");
+        daemon.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
     }
 
