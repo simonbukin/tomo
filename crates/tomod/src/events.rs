@@ -291,6 +291,7 @@ mod tests {
             hooks,
             notifications: Default::default(),
             sleep_after_minutes: 60,
+            predictive_echo: Default::default(),
         }
     }
 

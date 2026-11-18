@@ -47,6 +47,7 @@ export type {
   PaneCreate,
   PaneKind,
   PaneOrigin,
+  PredictiveEcho,
   Repo,
   RpcError,
   Snapshot,

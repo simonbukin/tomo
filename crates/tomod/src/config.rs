@@ -2,7 +2,7 @@ use anyhow::Result;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use tomo_proto::{AgentCommand, Config, ConfigIssue, HookDef, HookMode, IssueLevel, NotificationSettings, ThemeConfig, HOOK_EVENTS};
+use tomo_proto::{AgentCommand, Config, ConfigIssue, HookDef, HookMode, IssueLevel, NotificationSettings, PredictiveEcho, ThemeConfig, HOOK_EVENTS};
 
 pub struct Paths {
     pub data_dir: PathBuf,
@@ -210,6 +210,7 @@ command = "rm -rf node_modules target dist .next .turbo .venv build"
 # [terminal]
 # font_family = "CommitMono, Menlo, monospace"
 # font_size = 13
+# predictive_echo = "auto"   # off | auto | always: show typed keys on a slow remote pane before the echo
 
 # [notifications]
 # desktop = true
@@ -386,7 +387,8 @@ fn merge(file: FileConfig, themes: &[String]) -> (Config, Vec<ConfigIssue>) {
         })
         .collect();
     let (theme, theme_issues) = parse_theme(file.theme.as_ref(), themes);
-    let (font_family, font_size, vt_engine, terminal_issues) = parse_terminal(file.terminal.as_ref(), file.font_family, file.font_size);
+    let (TerminalSettings { font_family, font_size, vt_engine, predictive_echo }, terminal_issues) =
+        parse_terminal(file.terminal.as_ref(), file.font_family, file.font_size);
     let cfg = Config {
         shell: file.shell.unwrap_or_else(default_shell),
         editor_command: file.editor_command.unwrap_or_else(|| vec!["zed".into(), "{path}".into()]),
@@ -400,6 +402,7 @@ fn merge(file: FileConfig, themes: &[String]) -> (Config, Vec<ConfigIssue>) {
         theme,
         max_panes_per_tab: 1,
         sleep_after_minutes: file.sleep_after_minutes.unwrap_or(60),
+        predictive_echo,
         keybindings,
         agents,
         hooks,
@@ -497,15 +500,23 @@ fn parse_theme(value: Option<&toml::Value>, themes: &[String]) -> (ThemeConfig, 
     (ThemeConfig { name, light, dark, colors: colors.into_iter().filter_map(Result::ok).collect() }, issues)
 }
 
+struct TerminalSettings {
+    font_family: String,
+    font_size: u32,
+    vt_engine: String,
+    predictive_echo: PredictiveEcho,
+}
+
 /// `[terminal]` wins over the older top-level `font_family` and `font_size`.
-fn parse_terminal(value: Option<&toml::Value>, legacy_family: Option<String>, legacy_size: Option<u32>) -> (String, u32, String, Vec<ConfigIssue>) {
+fn parse_terminal(value: Option<&toml::Value>, legacy_family: Option<String>, legacy_size: Option<u32>) -> (TerminalSettings, Vec<ConfigIssue>) {
     let family = legacy_family.unwrap_or_else(|| DEFAULT_FONT_FAMILY.into());
     let size = legacy_size.unwrap_or(13);
     let default_engine = crate::vt::VtEngine::default().name().to_string();
+    let defaults = |font_family, font_size, vt_engine| TerminalSettings { font_family, font_size, vt_engine, predictive_echo: PredictiveEcho::default() };
     let table = match value {
-        None => return (family, size, default_engine, vec![]),
+        None => return (defaults(family, size, default_engine), vec![]),
         Some(toml::Value::Table(t)) => t,
-        Some(v) => return (family, size, default_engine, vec![issue(IssueLevel::Error, "terminal", format!("must be a [terminal] table, not {v}"))]),
+        Some(v) => return (defaults(family, size, default_engine), vec![issue(IssueLevel::Error, "terminal", format!("must be a [terminal] table, not {v}"))]),
     };
     let family: Checked<String> = match table.get("font_family") {
         None => Ok(family),
@@ -529,15 +540,26 @@ fn parse_terminal(value: Option<&toml::Value>, legacy_family: Option<String>, le
         },
         Some(v) => Err((default_engine.clone(), issue(IssueLevel::Error, "terminal.engine", format!("must be an engine name, not {v}")))),
     };
+    let echo: Checked<PredictiveEcho> = match table.get("predictive_echo") {
+        None => Ok(PredictiveEcho::default()),
+        Some(toml::Value::String(s)) => match s.trim() {
+            "off" => Ok(PredictiveEcho::Off),
+            "auto" => Ok(PredictiveEcho::Auto),
+            "always" => Ok(PredictiveEcho::Always),
+            _ => Err((PredictiveEcho::default(), issue(IssueLevel::Error, "terminal.predictive_echo", format!("{s:?} must be off, auto, or always")))),
+        },
+        Some(v) => Err((PredictiveEcho::default(), issue(IssueLevel::Error, "terminal.predictive_echo", format!("must be off, auto, or always, not {v}")))),
+    };
     let (family, family_issue) = settle(family);
     let (size, size_issue) = settle(size);
     let (engine, engine_issue) = settle(engine);
-    let issues = [family_issue, size_issue, engine_issue]
+    let (echo, echo_issue) = settle(echo);
+    let issues = [family_issue, size_issue, engine_issue, echo_issue]
         .into_iter()
         .flatten()
-        .chain(unknown_keys("terminal", table, &["font_family", "font_size", "engine"]))
+        .chain(unknown_keys("terminal", table, &["font_family", "font_size", "engine", "predictive_echo"]))
         .collect();
-    (family, size, engine, issues)
+    (TerminalSettings { font_family: family, font_size: size, vt_engine: engine, predictive_echo: echo }, issues)
 }
 
 fn json_to_toml(value: &serde_json::Value) -> std::result::Result<toml_edit::Value, String> {
@@ -837,6 +859,18 @@ mod tests {
             assert!(keys.contains(&k), "missing {k} in {keys:?}");
         }
         assert!(issues.iter().any(|i| i.key == "theme.sparkle" && i.level == IssueLevel::Warning));
+    }
+
+    #[test]
+    fn predictive_echo_reads_off_auto_and_always_and_refuses_other_values() {
+        assert_eq!(parse("").0.predictive_echo, PredictiveEcho::Auto);
+        assert_eq!(parse("[terminal]\npredictive_echo = \"off\"\n").0.predictive_echo, PredictiveEcho::Off);
+        assert_eq!(parse("[terminal]\npredictive_echo = \"always\"\n").0.predictive_echo, PredictiveEcho::Always);
+        let (cfg, issues) = parse("[terminal]\npredictive_echo = \"fast\"\nfont_size = 15\n");
+        assert_eq!((cfg.predictive_echo, cfg.font_size), (PredictiveEcho::Auto, 15));
+        assert_eq!(issue_keys(&issues), vec!["terminal.predictive_echo"]);
+        let (_, issues) = parse("[terminal]\npredictive_echo = true\n");
+        assert_eq!(issue_keys(&issues), vec!["terminal.predictive_echo"]);
     }
 
     #[test]

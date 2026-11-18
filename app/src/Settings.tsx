@@ -6,7 +6,7 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { addMachine, allActions, applyZoom } from "./actions";
 import { rpc, rpcParsed } from "./api";
 import { openConfigFile, setConfig } from "./commands/settings";
-import { Button, IconButton, SkeletonRows } from "./components/ui";
+import { Button, IconButton, Select, SkeletonRows } from "./components/ui";
 import { INSIGHTS_EMPTY, MACHINES_EMPTY } from "./emptyStates";
 import { track } from "./insights";
 import { EmptyState, InlineError } from "./states";
@@ -17,7 +17,7 @@ import { failToast, getState, setState, setUi, showStatus, toast, useStore } fro
 import { resolveTheme, TOKENS, useResolvedTheme, type Token } from "./theme";
 import { openModsFolder, openThemesFolder } from "./commands/settings";
 import { isOn, setModOn } from "./mods/state";
-import type { Config, ConfigIssue, InsightsReport, IntegrationStatus, ThemeFile } from "./types";
+import type { Config, ConfigIssue, InsightsReport, IntegrationStatus, PredictiveEcho, ThemeFile } from "./types";
 
 /** Settings reads and writes config.toml through the daemon; only zoom stays in UI state. */
 export function Settings() {
@@ -268,6 +268,19 @@ function TerminalSection({ config }: { config: Config }) {
       </Row>
       <Row label="shell" note="new terminals use this shell">
         <TextField label="Shell" value={config.shell} onCommit={(v) => setConfig("shell", v.trim() || null)} />
+      </Row>
+      <Row label="predictive echo" note="a terminal on another machine shows typed keys, underlined, before the echo comes back. auto does this when the round trip is slower than 60 ms">
+        <Select<PredictiveEcho>
+          aria-label="Predictive echo"
+          size="sm"
+          value={config.predictive_echo}
+          onValueChange={(v) => setConfig("terminal.predictive_echo", v)}
+          options={[
+            { value: "off", label: "off" },
+            { value: "auto", label: "auto" },
+            { value: "always", label: "always" },
+          ]}
+        />
       </Row>
     </div>
   );
