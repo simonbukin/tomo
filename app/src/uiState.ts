@@ -56,13 +56,13 @@ function sanitizeHome(v: unknown): HomeOptions {
   };
 }
 
+/** A mod's page or section. Mods load after the snapshot, so `dropGoneMods` checks these later. */
+const isModId = (v: unknown): v is string => typeof v === "string" && v.startsWith("mod-");
+
 /**
  * UI state read back from the daemon with every known field checked. Unknown keys pass through untouched.
  * A missing active worktree keeps its id: a snapshot taken before discovery finishes must not erase it.
  */
-/** A mod's page or section. Mods load after the snapshot, so `dropGoneMods` checks these later. */
-const isModId = (v: unknown): v is string => typeof v === "string" && v.startsWith("mod-");
-
 export function sanitizeUi(saved: unknown, worktreeIds: readonly Id[], addonViewIds: readonly string[] = [], addonSectionIds: readonly string[] = []): UiState {
   const { leftOpen, rightOpen, ...s } = record(saved);
   const activeWorktreeId = typeof s.activeWorktreeId === "string" ? s.activeWorktreeId : null;

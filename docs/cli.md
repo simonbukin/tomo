@@ -231,9 +231,9 @@ one. A trailing `-- cmd args` runs that program instead of a login shell.
 `split --right` (default) puts the new pane beside the target; `--down`
 puts it below (`--vertical` still works). `swap` exchanges two panes of the
 same tab. `zoom` asks the GUI to show one pane full size or to unzoom it;
-the saved layout does not change. `send` writes to the PTY as if typed; a
-newline is appended unless `--no-newline`. `kill-tree` sends SIGKILL to
-every process under the pane shell and keeps the shell.
+the saved layout does not change. `kill-tree` sends SIGTERM to every
+process under the pane shell, then SIGKILL 2 s later to each one that is
+still there, and keeps the shell.
 
 `sleep` ends the idle agent of the pane now and keeps its session; see
 [sleeping-agents.md](sleeping-agents.md). It refuses an agent that works,

@@ -144,13 +144,13 @@ export interface AppLine {
   url?: string;
 }
 
-/** One built-in addon. Every slot is optional. The order of `builtins` is the render order of every slot. */
 /** What an addon adds to a worktree as a mod sees it. `watch` names the store part those fields come from. */
 export interface ModWorktreeFields {
   fields: (s: State, w: Worktree) => Record<string, unknown>;
   watch: (s: State) => unknown;
 }
 
+/** One built-in addon. Every slot is optional. The order of `builtins` is the render order of every slot. */
 export interface Addon {
   id: string;
   /** For a person: the name Settings shows. */
