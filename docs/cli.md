@@ -134,6 +134,24 @@ alive. `tomo connect` joins stdin and
 stdout to the daemon, and starts it when it does not run. The other machine
 runs it over SSH.
 
+### port
+
+```bash
+tomo port forward <port> [--space S]
+tomo port list
+tomo port stop <port> [--space S]
+```
+
+`forward` forwards a port of a space on another machine to this Mac over SSH,
+and prints the address here, such as `http://localhost:5173`. When that port is
+in use here, the forward takes the next free port and says so. A space of this
+Mac needs no forward: it prints its own address. `list` prints each forward:
+the machine and its port, the port here, the state (`starting`, `on`,
+`waiting`, `failed`), the space, and the address or the problem. `stop` ends
+the forward. `--space` takes an id, a name, or a path; the default is the space
+of `TOMO_WORKTREE_ID`, else the space of the current folder. See
+[machines.md](machines.md#ports).
+
 ### worktree
 
 ```bash

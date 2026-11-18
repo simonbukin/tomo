@@ -86,6 +86,39 @@ that address. Remove the machine and add it again if the change is correct.
   (no hello, or no answer for 45 s) deletes the socket before the redial, so a master that hangs on a dead network
   cannot hold the next dial. That master ends on its own.
 
+## Ports
+
+A dev server in a space on another machine listens on that machine. The address `http://localhost:5173` on this
+Mac reaches this Mac, where nothing listens. A forward brings the port to this Mac over SSH (`ports.rs`).
+
+- `port_forward {worktree_id, port}` starts a forward and gives `{url, local_port}`. The call stays on this daemon:
+  the forward listens here. A space of this Mac needs no forward, and the answer is its own address.
+- The forward goes on the shared SSH connection of the line: `ssh -S <socket> -O forward -L <here>:localhost:<port>
+  <target>`. That needs no new login. `localhost` there reaches a server on `127.0.0.1` and one on `::1`.
+- When the line shares no connection (the data folder has a long path), the forward starts its own
+  `ssh -N -L`, with the options of the line and `ExitOnForwardFailure=yes`. When that ssh ends, the forward waits
+  3 s and starts again.
+- The port here is the same port when it is free. Else it is the next free port, and the forward says so in
+  `problem`. A port is free when a bind of `127.0.0.1` works and nothing answers on `127.0.0.1` or `::1`. On macOS,
+  a server on all addresses does not stop the bind, so the bind alone is not enough. Cookies and OAuth redirects
+  that name the port do not work on another port.
+- `port_unforward {worktree_id, port}` stops the forward: `ssh -O cancel`, or the end of its own ssh.
+  `port_list` gives the forwards. The snapshot has `forwards`, and `ports_changed` gives the whole list after a
+  change. A peer does not mirror the forwards of a machine: each daemon has its own.
+- When the line drops, each forward of the machine waits, its own ssh ends, and a shared forward gets a cancel. A
+  shared master can stay for `ControlPersist`, and its forward would hold the port. After the redial, each forward
+  starts again on its last port when that port is free.
+- The store keeps the forwards (`port_forwards`). After a restart of the daemon, they wait for the line of their
+  machine and then start again. A stop of the daemon ends all of them first. `tomo machine remove` ends the forwards
+  of the machine and forgets them.
+- States: `starting`, `on`, `waiting` (the line is down), `failed` (with `problem`).
+- In the app, a port of another machine has "open on this Mac" (forward, then open) as its main action, the state
+  of its forward, and "stop forward". The app never links to `localhost` of this Mac before the forward is on. A
+  server that listens on all addresses (`all_interfaces`) also has "copy > direct address", such as
+  `http://studio:5173`. That address is not a secure context (no service worker, no `crypto.subtle`), OAuth refuses
+  a raw IP, and Vite refuses a host name that is not in `server.allowedHosts`. So it is never the main link.
+- `TOMO_SSH` names the ssh binary of the forward too, so a test can use a fake ssh.
+
 ## Import sessions
 
 Agent sessions that you started outside Tomo stay on the machine where they ran. Import resumes one of them in a
