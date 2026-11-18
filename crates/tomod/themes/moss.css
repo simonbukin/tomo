@@ -1,16 +1,16 @@
 /* label: Moss · scheme: dark
  * Graphite with a green cast. */
 :root {
-  --bg: #151c19;
-  --surface: #212825;
-  --surface-hover: #2a302e;
-  --fg: #e6ece7;
-  --fg-muted: #979a99;
-  --fg-faint: #676c6a;
-  --border: #283029;
-  --border-strong: #343c37;
-  --accent: #99b9cd;
-  --accent-soft: #354a40;
+  --bg: #121a15;
+  --surface: #1d2620;
+  --surface-hover: #26302a;
+  --fg: #e4ebe5;
+  --fg-muted: #95a097;
+  --fg-faint: #67706a;
+  --border: #26302a;
+  --border-strong: #34403a;
+  --accent: #9cc4a4;
+  --accent-soft: #2f4636;
   --working: #e5c07b;
   --waiting: #f0705f;
   --danger: #f0705f;
