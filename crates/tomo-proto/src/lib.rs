@@ -414,17 +414,6 @@ pub enum Call {
     },
     /// Machine pressure now: CPU, memory, optional GPU, the daemon's own memory, and the heaviest worktree.
     SystemStats,
-    BrowserOpen {
-        worktree_id: Id,
-        #[serde(default)]
-        url: Option<String>,
-        #[serde(default)]
-        tab_id: Option<Id>,
-    },
-    BrowserNavigate {
-        pane_id: Id,
-        url: String,
-    },
     /// Opens a text file of a worktree in an editor pane. `path` is relative to the worktree, or absolute inside it.
     EditorOpen {
         worktree_id: Id,
@@ -713,7 +702,7 @@ pub enum NoticeLevel {
 pub struct Diagnostic {
     pub at_ms: u64,
     pub level: DiagnosticLevel,
-    /// Subsystem: `daemon`, `config`, `usage`, `hooks`, `runtime`, `browser`, or `integrations`.
+    /// Subsystem: `daemon`, `config`, `usage`, `hooks`, `runtime`, or `integrations`.
     pub source: String,
     pub message: String,
 }
@@ -1168,9 +1157,6 @@ pub struct Pane {
     pub process_cmd: Option<String>,
     #[serde(default)]
     pub kind: PaneKind,
-    /// Current URL of a browser surface.
-    #[serde(default)]
-    pub url: Option<String>,
     /// The file and cursor of an editor surface.
     #[serde(default)]
     pub editor: Option<EditorTarget>,
@@ -1219,12 +1205,13 @@ pub struct FileWritten {
 pub enum PaneKind {
     #[default]
     Terminal,
+    /// A pane of this kind comes from an older Tomo. The daemon removes it at restore.
     Browser,
     Editor,
 }
 
 impl PaneKind {
-    /// A browser or an editor is a surface in the GUI: it has no PTY, no shell, and no pid.
+    /// An editor is a surface in the GUI: it has no PTY, no shell, and no pid.
     pub fn has_pty(self) -> bool {
         self == PaneKind::Terminal
     }

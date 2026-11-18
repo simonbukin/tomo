@@ -43,8 +43,5 @@ accessible name of the control.
 - A failed call shows `unavailable` for its section. It never shows an empty
   section as if there were no issues.
 
-A `source` is one word: `daemon`, `config`, `hooks`, `runtime`,
-`browser`, or `integrations`.
-
-Known limit: there is no separate browser host health section. Browser host
-events show in the system events when that subsystem records them.
+A `source` is one word: `daemon`, `config`, `hooks`, `runtime`, or
+`integrations`.

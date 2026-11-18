@@ -1,6 +1,3 @@
-mod browser;
-#[cfg(target_os = "macos")]
-mod cookies;
 #[cfg(target_os = "macos")]
 mod splash;
 mod viewer;
@@ -12,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::utils::config::Color;
 use tauri::webview::WebviewBuilder;
-use tauri::{AppHandle, Emitter, LogicalPosition, Manager, State, Webview};
+use tauri::{AppHandle, Emitter, LogicalPosition, Manager, State};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::sync::{mpsc, oneshot};
@@ -191,10 +188,6 @@ async fn rpc(link: State<'_, Arc<Link>>, method: String, params: Option<Value>) 
     answer
 }
 
-/// What Browser runs for each addon when a page finishes loading (webview, pane id) and when a pane closes (app, pane id).
-pub(crate) const BROWSER_PAGE_LOADED: &[fn(&Webview, &str)] = &[];
-pub(crate) const BROWSER_CLOSED: &[fn(&AppHandle, &str)] = &[];
-
 #[tauri::command]
 fn daemon_connected(link: State<'_, Arc<Link>>) -> bool {
     link.tx.lock().unwrap().is_some()
@@ -354,7 +347,7 @@ fn open_main_window(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-// The main webview must be a child of the window, like the browser webviews. On macOS
+// The main webview must be a child of the window. On macOS
 // a webview created as the window content replaces the content view, and a child added
 // later lands in the old, detached view and never paints.
 fn attach_main_webview(window: &tauri::Window, config: &tauri::utils::config::WindowConfig) -> tauri::Result<()> {
@@ -401,16 +394,6 @@ pub fn run() {
             open_folder,
             splash_ready,
             remember_scheme,
-            browser::browser_create,
-            browser::browser_set_bounds,
-            browser::browser_set_visible,
-            browser::browser_navigate,
-            browser::browser_back,
-            browser::browser_forward,
-            browser::browser_reload,
-            browser::browser_close,
-            #[cfg(target_os = "macos")]
-            cookies::browser_import_cookies
         ])
         .setup(|app| {
             mark("tauri setup");
@@ -464,16 +447,5 @@ mod tests {
         let path = std::env::temp_dir().join(format!("{name}.png"));
         assert!(!super::save_pasteboard_png(&path, Some(&name)).await);
         release_private_pasteboard(&name);
-    }
-
-    #[test]
-    fn the_browser_host_does_not_name_agentation() {
-        let hits: Vec<(&str, &str)> = [("browser.rs", include_str!("browser.rs")), ("main.rs", include_str!("main.rs"))]
-            .into_iter()
-            .flat_map(|(file, text)| {
-                ["agentation", "annotat", "feedback"].into_iter().filter(move |noun| text.to_lowercase().contains(noun)).map(move |noun| (file, noun))
-            })
-            .collect();
-        assert!(hits.is_empty(), "the browser host names agentation: {hits:?}");
     }
 }

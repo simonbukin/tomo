@@ -1,4 +1,4 @@
-export type FileView = "text" | "image" | "video" | "audio" | "pdf";
+export type FileView = "text" | "image" | "video" | "audio";
 
 const media = (view: FileView, extensions: string) => extensions.split(" ").map((ext) => [ext, view] as const);
 
@@ -7,7 +7,6 @@ export const VIEWS: Readonly<Record<string, FileView>> = Object.fromEntries([
   ...media("image", "png jpg jpeg gif webp avif heic heif jxl svg bmp ico tif tiff"),
   ...media("video", "mp4 m4v mov webm"),
   ...media("audio", "mp3 m4a aac wav flac ogg oga opus"),
-  ...media("pdf", "pdf"),
 ]);
 
 const extension = (path: string): string => {

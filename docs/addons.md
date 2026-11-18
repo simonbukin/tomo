@@ -39,7 +39,7 @@ An addon joins Tomo in these files only.
 | Daemon | `crates/tomod/src/dispatch.rs` | one arm per `Call`, and your fields in the `Snapshot` |
 | GUI | `app/src/addons/index.ts` | your `Addon` in `builtins` |
 | GUI | `app/src/addons/activity.ts` | Activity row views for your activity kinds |
-| GUI host | `app/src-tauri/src/lib.rs` | browser hooks and Tauri commands, only if you need the webview |
+| GUI host | `app/src-tauri/src/lib.rs` | Tauri commands, only if you need the host |
 | CLI | `crates/tomo-cli/src/main.rs` | a subcommand, if you want one |
 
 After a change to the wire types, run `TOMO_WRITE_TYPES=1 cargo test -p
@@ -73,13 +73,12 @@ Addon state lives in `addons::State`, under the same lock as Core state. Use
 - `worktreeNameField`: a field in the create-worktree dialog.
 - `topbar`, `worktreeMenu`, `paletteEntries`, `commands`, `shortcuts`: actions.
 - `searchSources`: groups in the palette search. See [search.md](search.md).
-- `browserToolbar`: controls in the browser pane toolbar.
 - `bottomItem`, `diagnosticsSection`: the bottom strip and the diagnostics report.
 - `apps`, `appUrl`, `paneSource`, `sourceMark`, `sourceMenu`: running apps and panes that an addon starts. The Apps view shows only when an addon has `apps`.
 - `onSnapshot`, `onFrame`, `mount`: read daemon state and events.
 
 On `main`, no built-in addon fills `views`, `commands`, `inspectorSections`,
-`worktreeNameField`, `browserToolbar`, `bottomItem`, `diagnosticsSection`, or
+`worktreeNameField`, `bottomItem`, `diagnosticsSection`, or
 `mount`. They stay as extension points. On `main`, no addon fills the
 `worktree_namer` seam either, so a new worktree needs a branch or a path.
 

@@ -26,7 +26,4 @@ percent-encoding = "2"
 tauri-plugin-macos-fps = "0.1"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSBox", "NSColor", "NSControl", "NSGraphics", "NSImage", "NSImageView", "NSResponder", "NSUserInterfaceItemIdentification", "NSView", "NSWindow"] }
-rusqlite = { version = "0.40.2", features = ["bundled"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSData", "NSDate", "NSDictionary", "NSGeometry", "NSHTTPCookie", "NSString"] }
-objc2-web-kit = { version = "0.3", default-features = false, features = ["block2", "objc2-app-kit", "WKHTTPCookieStore", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore"] }
-block2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSData", "NSGeometry", "NSString"] }

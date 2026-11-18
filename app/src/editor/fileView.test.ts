@@ -10,7 +10,7 @@ describe("the view of a file", () => {
     expect(fileView("shots/a.PNG")).toBe("image");
     expect(fileView("/tmp/run.mov")).toBe("video");
     expect(fileView("voice.m4a")).toBe("audio");
-    expect(fileView("spec.pdf")).toBe("pdf");
+    expect(fileView("spec.pdf")).toBe("text");
     expect(fileView("src/main.rs")).toBe("text");
     expect(fileView("Makefile")).toBe("text");
     expect(fileView(".png")).toBe("text");

@@ -113,7 +113,6 @@ live without them.
 | Commands | `app/src/commands/*.ts`, `actions.ts`, addon `commands` | Palette names, shortcuts, and menus are not on the wire. A command there is one or more `Call`s plus UI steps. A second client makes its own list from `Call`, as the CLI does in its clap tree. |
 | Notifications | `attention.ts`, `notifyRoute.ts`, `sounds.ts` | Each client decides how to announce an `attention_added` event. |
 | Terminal rendering | `TerminalPane.tsx`, `terminals.ts` (xterm) | Decode `pane_output` (base64) into a terminal emulator. The daemon keeps one size for each PTY, so the last `pane_resize` sets it for all clients. |
-| Browser panes | `app/src/browser/`, `app/src-tauri/src/browser.rs` | The daemon keeps the pane, its `kind`, and its `url`. The page is a Tauri child webview. Another client can show the url or open it outside Tomo. |
 | Addon UI | `app/src/addons/` (React slots) | Addon data is on the wire: `Snapshot.actions`, `Snapshot.endpoints`, `pr_changed`, `actions_changed`, and the addon calls. The views are not. |
 
 ## Why this coupling is acceptable

@@ -24,7 +24,6 @@ const PANE: Pane = {
   source: null,
   process_cmd: null,
   kind: "terminal",
-  url: null,
   editor: null,
   hook_exit_code: null,
   keep_awake: false,

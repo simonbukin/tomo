@@ -217,7 +217,7 @@ its ratios, the active pane, and for each pane:
 | Terminal       | A new shell in the same cwd with the same title                 |
 | Agent          | A shell that runs the native resume command for the same session |
 | Agent without a session reference | A plain shell                                |
-| Browser        | A browser pane at the same URL                                  |
+| Editor         | An editor pane at the same file and cursor                      |
 | Action         | A plain shell in its cwd with the Action label; the command does not run |
 
 The stack does not survive a daemon restart. Archive closes panes without a

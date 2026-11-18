@@ -40,7 +40,7 @@ export function RuntimePopover({ worktree: w }: TopbarProps) {
             <span className="runtime-label">{endpointLabel(e)}</span>
             <span className="mono">:{e.port}</span>
             <span className={servesPage(e) ? "mono" : "mono muted"}>{endpointSummary(e)}</span>
-            {e.protocol === "tcp" ? <span /> : <Button size="sm" onClick={openIn(w.id, endpointUrl(e))}>open</Button>}
+            {e.protocol === "tcp" ? <span /> : <Button size="sm" onClick={openIn(endpointUrl(e))}>open</Button>}
           </div>
         ))}
       </PopoverContent>

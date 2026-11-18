@@ -1,6 +1,6 @@
 import { Star } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
-import { killPaneTree, openEndpoint } from "./actions";
+import { killPaneTree, openExternalUrl } from "./actions";
 import { worktreeLinks } from "./addons";
 import { cx } from "./components/ui";
 import { LinkList } from "./LinkList";
@@ -53,7 +53,7 @@ function Lines({ w, lines }: { w: Worktree; lines: Line[] }) {
             key={line.key}
             className={cx("wt-hover-line", !line.sub && i > 0 && "wt-hover-gap", paneId && "wt-hover-live", url && "wt-hover-url")}
             title={url && "click to open"}
-            onClick={url ? () => openEndpoint(url, w.id) : undefined}
+            onClick={url ? () => openExternalUrl(url) : undefined}
             onContextMenu={paneId || url ? (e) => openMenu(e, liveLineMenu(w.id, { url, paneId })) : undefined}
           >
             <LineView line={line} meta />
