@@ -27,6 +27,8 @@ enum Cmd {
     Daemon(DaemonCmd),
     #[command(subcommand, about = "Known repositories")]
     Repo(RepoCmd),
+    #[command(subcommand, about = "Spaces: a worktree of a project, or a loose space with a name and a folder")]
+    Space(SpaceCmd),
     #[command(subcommand, about = "Git worktrees and their metadata")]
     Worktree(WorktreeCmd),
     #[command(subcommand, about = "Terminal panes")]
@@ -91,9 +93,11 @@ enum Cmd {
     Action(ActionCmd),
     #[command(about = "Ports that processes in Tomo panes listen on")]
     Runtime { worktree: Option<String> },
-    #[command(about = "What you used in Tomo, and what you never used: local only")]
+    #[command(about = "What was used in Tomo, by whom, and what never was: local only")]
     Insights {
-        #[arg(long, default_value_t = 7)]
+        #[command(subcommand)]
+        cmd: Option<InsightsCmd>,
+        #[arg(long, default_value_t = 7, global = true)]
         days: u64,
     },
     #[command(about = "History of meaningful events, newest first")]
@@ -140,6 +144,46 @@ enum HooksCmd {
         #[arg(short = 'n', long, default_value_t = 20)]
         limit: usize,
     },
+}
+
+#[derive(Subcommand)]
+enum SpaceCmd {
+    #[command(about = "Open spaces: the ones with tabs. --all adds closed ones")]
+    List {
+        #[arg(long)]
+        all: bool,
+    },
+    #[command(about = "Make a space and open it: a loose space at a folder (default: here), or with --project a new worktree")]
+    New {
+        folder: Option<PathBuf>,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long, help = "Make a worktree of this project instead of a loose space")]
+        project: Option<String>,
+        #[arg(long, help = "The branch of the new worktree")]
+        branch: Option<String>,
+        #[arg(long, help = "Start this agent in the first tab: claude, codex, pi, opencode")]
+        agent: Option<String>,
+        #[arg(last = true, help = "The agent's first message, after --")]
+        task: Vec<String>,
+    },
+    #[command(about = "Open a space: its tabs, or a first terminal")]
+    Open { space: String },
+    #[command(about = "End the tabs of a space. The space stays, to open again")]
+    Close { space: String },
+}
+
+#[derive(Subcommand)]
+enum InsightsCmd {
+    #[command(about = "The newest events, newest first")]
+    Events {
+        #[arg(long, help = "Only events whose name matches this glob, such as 'menu.*'")]
+        name: Option<String>,
+        #[arg(long, default_value_t = 50)]
+        limit: u32,
+    },
+    #[command(about = "A read-only SQL query over the events table: at_ms, name, source, props (JSON)")]
+    Sql { query: String },
 }
 
 #[derive(Subcommand)]
@@ -431,6 +475,26 @@ async fn resolve_worktree_id(c: &client::Client, arg: Option<String>) -> Result<
     Ok(w.id)
 }
 
+/// The words after `--` as one first message, which is how an agent takes a task.
+fn first_message(words: &[String]) -> Vec<String> {
+    let task = words.join(" ");
+    if task.trim().is_empty() { vec![] } else { vec![task] }
+}
+
+/// A space by its id, then by its name (any case), then by a path inside it.
+async fn resolve_space_id(c: &client::Client, arg: String) -> Result<String> {
+    let spaces: Vec<Worktree> = c.call(Call::WorktreeList).await?;
+    if spaces.iter().any(|w| w.id == arg) {
+        return Ok(arg);
+    }
+    let named: Vec<&Worktree> = spaces.iter().filter(|w| w.archived_at_ms.is_none() && w.name.eq_ignore_ascii_case(&arg)).collect();
+    match named.as_slice() {
+        [one] => Ok(one.id.clone()),
+        [] => resolve_worktree_id(c, Some(arg)).await,
+        many => Err(anyhow!("{} spaces are named {arg}; use an id: {}", many.len(), many.iter().map(|w| w.id.as_str()).collect::<Vec<_>>().join(", "))),
+    }
+}
+
 async fn tab_ref(c: &client::Client, arg: Option<String>) -> Result<String> {
     if let Some(t) = arg.or_else(|| std::env::var("TOMO_TAB_ID").ok()) {
         return Ok(t);
@@ -558,6 +622,49 @@ async fn run() -> Result<()> {
             let repos: Vec<Repo> = c.call(Call::RepoList).await?;
             let w = ws.into_iter().find(|w| w.id == id).ok_or_else(|| anyhow!("worktree vanished"))?;
             print::worktrees(&[w], &repos, &[], json);
+        }
+        Cmd::Space(SpaceCmd::List { all }) => {
+            let spaces: Vec<Worktree> = c.call(Call::WorktreeList).await?;
+            let repos: Vec<Repo> = c.call(Call::RepoList).await?;
+            let shown: Vec<Worktree> =
+                spaces.into_iter().filter(|w| w.archived_at_ms.is_none() && (all || w.tab_count > 0)).collect();
+            print::spaces(&shown, &repos, json);
+        }
+        Cmd::Space(SpaceCmd::New { folder, name, project, branch, agent, task }) => {
+            let space: Worktree = match project {
+                Some(project) => {
+                    let repo_id = resolve_repo_id(&c, &project).await?;
+                    let spec = WorktreeCreate { repo_id, branch: branch.unwrap_or_default(), new_branch: true, start_ref: None, path: None, name_hint: name, metadata: None };
+                    c.call(Call::WorktreeCreate(spec)).await?
+                }
+                None => {
+                    let folder = folder.map(Ok).unwrap_or_else(std::env::current_dir)?;
+                    let folder = std::fs::canonicalize(&folder).unwrap_or(folder);
+                    c.call(Call::SpaceCreate { name, folder: Some(folder) }).await?
+                }
+            };
+            match agent {
+                Some(agent) => {
+                    let kind: AgentKind = agent.parse().map_err(|e: String| anyhow!(e))?;
+                    let spawn = AgentSpawn { kind, worktree_id: Some(space.id.clone()), cwd: None, tab_id: None, split_from: None, resume: None, new_tab: true, extra_args: first_message(&task) };
+                    let _: SpawnResult = c.call(Call::AgentSpawn(spawn)).await?;
+                }
+                None => {
+                    let _: Value = c.call(Call::WorktreeOpen { worktree_id: space.id.clone() }).await?;
+                }
+            }
+            let repos: Vec<Repo> = c.call(Call::RepoList).await?;
+            let opened: Vec<Worktree> = c.call(Call::WorktreeList).await?;
+            print::spaces(&opened.into_iter().filter(|w| w.id == space.id).collect::<Vec<_>>(), &repos, json);
+        }
+        Cmd::Space(SpaceCmd::Open { space }) => {
+            let id = resolve_space_id(&c, space).await?;
+            let v: Value = c.call(Call::WorktreeOpen { worktree_id: id }).await?;
+            print::value(&v, json);
+        }
+        Cmd::Space(SpaceCmd::Close { space }) => {
+            let id = resolve_space_id(&c, space).await?;
+            let _: Value = c.call(Call::SpaceClose { worktree_id: id }).await?;
         }
         Cmd::Worktree(WorktreeCmd::Create { repo, branch, new, from, path, town }) => {
             let repo_id = resolve_repo_id(&c, &repo).await?;
@@ -882,10 +989,23 @@ async fn run() -> Result<()> {
             let list: Vec<RuntimeEndpoint> = c.call(Call::RuntimeList { worktree_id }).await?;
             print::runtime(&list, json);
         }
-        Cmd::Insights { days } => {
+        Cmd::Insights { cmd, days } => {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
-            let report: InsightsReport = c.call(Call::InsightsReport { since_ms: now.saturating_sub(days.saturating_mul(24 * 3600 * 1000)) }).await?;
-            print::insights(&report, days, json);
+            let since_ms = now.saturating_sub(days.saturating_mul(24 * 3600 * 1000));
+            match cmd {
+                None => {
+                    let report: InsightsReport = c.call(Call::InsightsReport { since_ms }).await?;
+                    print::insights(&report, days, json);
+                }
+                Some(InsightsCmd::Events { name, limit }) => {
+                    let events: Vec<InsightEvent> = c.call(Call::InsightsEvents { since_ms, name, limit: Some(limit) }).await?;
+                    print::insight_events(&events, json);
+                }
+                Some(InsightsCmd::Sql { query }) => {
+                    let table: InsightsTable = c.call(Call::InsightsSql { sql: query }).await?;
+                    print::insights_table(&table, json);
+                }
+            }
         }
         Cmd::Activity { limit, needs_me, worktree } => {
             let worktree_id = match worktree {

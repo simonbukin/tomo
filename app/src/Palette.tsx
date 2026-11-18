@@ -1,3 +1,4 @@
+import { track } from "./insights";
 import { ChevronRight, Search } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { playMask } from "./glyphMaskPlay";
@@ -82,7 +83,7 @@ function commandEntries(s: State): PaletteEntry[] {
   const contextual = here ? addonEntries(s, here, true) : [];
   const commands: PaletteEntry[] = allActions()
     .filter((a) => (!a.whenWorktree || !!here) && (!a.when || a.when()))
-    .map((a) => ({ key: `cmd:${a.id}`, label: a.label, hint: a.group?.toLowerCase(), shortcut: chordFor(a.id, bindings), run: () => runAction(a.id) }));
+    .map((a) => ({ key: `cmd:${a.id}`, label: a.label, hint: a.group?.toLowerCase(), shortcut: chordFor(a.id, bindings), run: () => runAction(a.id, "palette") }));
   return [...tabs, ...panes, ...agents, ...contextual, ...commands];
 }
 
@@ -332,6 +333,7 @@ export function Palette() {
 }
 
 export function openPalette(start: true | "files" = true): void {
+  track("palette.opened");
   setUi({});
   setState({ paletteOpen: start });
 }

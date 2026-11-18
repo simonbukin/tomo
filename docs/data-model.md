@@ -26,7 +26,7 @@ No table stores a branch name.
 | Column           | Category | Meaning                                                 |
 |------------------|----------|---------------------------------------------------------|
 | `id`             | A        | Worktree id (see identity below)                        |
-| `repo_id`        | C        | Owning repository                                       |
+| `repo_id`        | C        | Owning repository; empty for a loose space              |
 | `path`           | C        | Last known canonical path                               |
 | `gitdir`         | C        | Name under `<common>/worktrees/`; NULL for the main worktree |
 | `display_name`   | A        | Optional; the path's last component is the fallback     |
@@ -49,6 +49,12 @@ old columns to NULL. There is no separate migration step.
 Discovery inserts a row for every worktree it sees, so metadata can attach
 to it later. Deleting a row loses organization only; the worktree stays
 usable.
+
+A loose space is a row with an empty `repo_id`, a random `id`, and the folder
+that its tabs start in as `path`; `display_name` is its name. Discovery adds
+these rows to the worktrees as they are, so tabs, panes, agents, attention,
+and restore work for a loose space as for a worktree. At restore, each pane
+of a stored split tab moves into a tab of its own.
 
 ## towns
 
@@ -135,18 +141,18 @@ The daemon keeps the newest 200 viewed items.
 The daemon keeps the newest 10 000 rows. It is a log for people, not a
 source of truth; delete it freely. See [activity.md](activity.md).
 
-## insights
+## events
 
 | Column   | Category | Meaning                                                        |
 |----------|----------|----------------------------------------------------------------|
-| `at_ms`  | R        | Time of the use; indexed                                       |
-| `kind`   | R        | `command`, `click`, or `ui` (a change to a view or a setting)  |
-| `name`   | R        | The command id, the setting, or the label of the control       |
-| `detail` | R        | Optional: the surface of a click, such as `right-sidebar`, or the new value of a `ui` change |
+| `at_ms`  | R        | Time of the event; indexed                                     |
+| `name`   | R        | A dotted event, such as `menu.opened`, or `call.<method>`; indexed |
+| `source` | R        | `app`, `cli`, `agent`, or `unknown`                            |
+| `props`  | R        | JSON object of short words, such as `{"menu": "terminal"}`     |
 
-The record of what a person uses, on this Mac only, for `tomo insights`. It
-holds no path, branch, or typed text. The daemon deletes rows that are older
-than 90 days. Safe to delete.
+The product events for `tomo insights`, on this Mac only. They hold no path,
+branch, or typed text. The daemon deletes rows that are older than 90 days.
+Safe to delete. It replaces the `insights` table, which the daemon drops.
 
 ## kv
 
@@ -225,7 +231,7 @@ commented copy when the file is missing.
 | `branch_prefix`       | empty                                     | A create that names no branch gets `<branch_prefix><worktree name>`, for example `simon/aogashima`. The daemon owns the rule and carries the prefix to a client on `Repo.branch_prefix`. The branch is always created; a name that a branch already has fails in `git worktree add` with its own message |
 | `resource_warning_gb` | `2.0`                                     | Memory above which the sidebar shows a total |
 | `scrollback_lines`    | `10000`                                   | xterm scrollback                        |
-| `max_panes_per_tab`   | `4`                                       | A split or spawn into a tab that holds this many panes opens a new tab. `1` means tabs only: the window offers no split and no pane drag |
+| `max_panes_per_tab`   | gone                                      | A tab holds one terminal, so a split or a spawn opens a new tab. A value above 1 gives a warning |
 | `sleep_after_minutes` | `60`                                      | An idle agent sleeps after this many minutes. `0` turns sleeping off. See [sleeping-agents.md](sleeping-agents.md) |
 | `[theme]`             | `name = "system"`, slab light and dark | Base theme, `light`/`dark` for system mode, and color overrides. See [theming.md](theming.md) |
 | `[terminal]`          | `font_family = "CommitMono, Menlo, monospace"`, `font_size = 13` | Terminal font. The older top-level `font_family`, `font_size`, and `theme = "dark"` still work |

@@ -11,6 +11,7 @@
 //! stores a branch name.
 
 use anyhow::{Context, Result};
+use itertools::Itertools;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::{Path, PathBuf};
 use tomo_proto::{
@@ -142,13 +143,15 @@ CREATE TABLE IF NOT EXISTS activity (
   attention_id TEXT
 );
 CREATE INDEX IF NOT EXISTS activity_occurred_at ON activity(occurred_at_ms);
-CREATE TABLE IF NOT EXISTS insights (
+DROP TABLE IF EXISTS insights;
+CREATE TABLE IF NOT EXISTS events (
   at_ms INTEGER NOT NULL,
-  kind TEXT NOT NULL,
   name TEXT NOT NULL,
-  detail TEXT
+  source TEXT NOT NULL,
+  props TEXT NOT NULL DEFAULT '{}'
 );
-CREATE INDEX IF NOT EXISTS insights_at ON insights(at_ms);
+CREATE INDEX IF NOT EXISTS events_at ON events(at_ms);
+CREATE INDEX IF NOT EXISTS events_name ON events(name, at_ms);
 "#;
 
 const INSIGHTS_KEEP_MS: u64 = 90 * 24 * 3600 * 1000;
@@ -662,37 +665,56 @@ impl Store {
     pub fn insights_add(&self, events: &[tomo_proto::InsightEvent], now_ms: u64) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
         {
-            let mut st = tx.prepare("INSERT INTO insights (at_ms, kind, name, detail) VALUES (?1, ?2, ?3, ?4)")?;
+            let mut st = tx.prepare("INSERT INTO events (at_ms, name, source, props) VALUES (?1, ?2, ?3, ?4)")?;
             for e in events {
-                st.execute(params![e.at_ms as i64, e.kind, e.name, e.detail])?;
+                st.execute(params![e.at_ms as i64, e.name, e.source, serde_json::to_string(&e.props)?])?;
             }
         }
-        tx.execute("DELETE FROM insights WHERE at_ms < ?1", params![now_ms.saturating_sub(INSIGHTS_KEEP_MS) as i64])?;
+        tx.execute("DELETE FROM events WHERE at_ms < ?1", params![now_ms.saturating_sub(INSIGHTS_KEEP_MS) as i64])?;
         tx.commit()?;
         Ok(())
     }
 
     pub fn insights_report(&self, since_ms: u64, catalog: &[String]) -> Result<tomo_proto::InsightsReport> {
-        let mut st = self.conn.prepare(
-            "SELECT kind, name, detail, COUNT(*), MAX(at_ms) FROM insights WHERE at_ms >= ?1
-             GROUP BY kind, name, detail ORDER BY COUNT(*) DESC, MAX(at_ms) DESC",
-        )?;
-        let counts: Vec<tomo_proto::InsightCount> = st
-            .query_map(params![since_ms as i64], |r| {
-                Ok(tomo_proto::InsightCount {
-                    kind: r.get(0)?,
-                    name: r.get(1)?,
-                    detail: r.get(2)?,
-                    count: r.get::<_, i64>(3)? as u64,
-                    last_ms: r.get::<_, i64>(4)? as u64,
-                })
-            })?
-            .filter_map(|r| r.ok())
-            .collect();
-        let first_ms: Option<i64> = self.conn.query_row("SELECT MIN(at_ms) FROM insights", [], |r| r.get(0))?;
-        let used = |entry: &String| counts.iter().any(|c| format!("{}:{}", c.kind, c.name) == *entry);
+        let mut st = self.conn.prepare("SELECT name, source, COUNT(*), MAX(at_ms) FROM events WHERE at_ms >= ?1 GROUP BY name, source")?;
+        let rows: Vec<(String, String, u64, u64)> = st
+            .query_map(params![since_ms as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? as u64, r.get::<_, i64>(3)? as u64)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let counts = rows
+            .into_iter()
+            .into_group_map_by(|(name, ..)| name.clone())
+            .into_iter()
+            .map(|(name, group)| tomo_proto::InsightCount {
+                count: group.iter().map(|g| g.2).sum(),
+                last_ms: group.iter().map(|g| g.3).max().unwrap_or(0),
+                by_source: group.iter().map(|g| (g.1.clone(), g.2)).collect(),
+                name,
+            })
+            .sorted_by(|a, b| b.count.cmp(&a.count).then(b.last_ms.cmp(&a.last_ms)).then(a.name.cmp(&b.name)))
+            .collect::<Vec<_>>();
+        let mut ran = self.conn.prepare("SELECT DISTINCT json_extract(props, '$.command') FROM events WHERE name = 'command.ran' AND at_ms >= ?1")?;
+        let commands: std::collections::HashSet<String> =
+            ran.query_map(params![since_ms as i64], |r| r.get::<_, Option<String>>(0))?.filter_map(|r| r.ok().flatten()).collect();
+        let used = |entry: &String| match entry.strip_prefix("command:") {
+            Some(id) => commands.contains(id),
+            None => counts.iter().any(|c| c.name == *entry),
+        };
         let unused = catalog.iter().filter(|e| !used(e)).cloned().collect();
+        let first_ms: Option<i64> = self.conn.query_row("SELECT MIN(at_ms) FROM events", [], |r| r.get(0))?;
         Ok(tomo_proto::InsightsReport { since_ms, first_ms: first_ms.map(|v| v as u64), counts, unused })
+    }
+
+    pub fn insights_events(&self, since_ms: u64, name: Option<&str>, limit: u32) -> Result<Vec<tomo_proto::InsightEvent>> {
+        let mut st = self.conn.prepare(
+            "SELECT at_ms, name, source, props FROM events WHERE at_ms >= ?1 AND (?2 IS NULL OR name GLOB ?2) ORDER BY at_ms DESC LIMIT ?3",
+        )?;
+        let rows = st.query_map(params![since_ms as i64, name, limit as i64], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?))
+        })?;
+        Ok(rows
+            .filter_map(|r| r.ok())
+            .map(|(at_ms, name, source, props)| tomo_proto::InsightEvent { at_ms: at_ms as u64, name, source, props: serde_json::from_str(&props).unwrap_or_default() })
+            .collect())
     }
 
     pub fn kv_get(&self, key: &str) -> Result<Option<String>> {
@@ -705,23 +727,106 @@ impl Store {
     }
 }
 
+/// Rows that one insights query may return.
+const INSIGHTS_SQL_ROWS: usize = 1000;
+/// A query that runs longer is stopped, so an agent's mistake cannot keep a core busy.
+const INSIGHTS_SQL_LIMIT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Runs one read-only statement on its own connection to the database at `db`. Blocking: call it off the runtime.
+pub fn insights_sql(db: &Path, sql: &str) -> Result<tomo_proto::InsightsTable> {
+    let conn = Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+    let interrupt = conn.get_interrupt_handle();
+    let (done, finished) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        if finished.recv_timeout(INSIGHTS_SQL_LIMIT).is_err() {
+            interrupt.interrupt();
+        }
+    });
+    let mut st = conn.prepare(sql)?;
+    if !st.readonly() {
+        anyhow::bail!("only a query that reads is allowed");
+    }
+    let columns: Vec<String> = st.column_names().into_iter().map(str::to_string).collect();
+    let width = columns.len();
+    let mut rows = st.query([])?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next()? {
+        if out.len() == INSIGHTS_SQL_ROWS {
+            let _ = done.send(());
+            return Ok(tomo_proto::InsightsTable { columns, rows: out, truncated: true });
+        }
+        out.push((0..width).map(|i| sql_value(row.get_ref(i))).collect());
+    }
+    let _ = done.send(());
+    Ok(tomo_proto::InsightsTable { columns, rows: out, truncated: false })
+}
+
+fn sql_value(v: rusqlite::Result<rusqlite::types::ValueRef<'_>>) -> serde_json::Value {
+    use rusqlite::types::ValueRef;
+    match v {
+        Ok(ValueRef::Integer(i)) => i.into(),
+        Ok(ValueRef::Real(f)) => f.into(),
+        Ok(ValueRef::Text(t)) => String::from_utf8_lossy(t).into_owned().into(),
+        Ok(ValueRef::Blob(b)) => format!("<{} bytes>", b.len()).into(),
+        Ok(ValueRef::Null) | Err(_) => serde_json::Value::Null,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use tomo_proto::CoreActivity;
 
+    fn event(at_ms: u64, name: &str, source: &str, props: serde_json::Value) -> tomo_proto::InsightEvent {
+        tomo_proto::InsightEvent { at_ms, name: name.into(), source: source.into(), props: serde_json::from_value(props).unwrap() }
+    }
+
     #[test]
-    fn insights_count_uses_since_a_time_and_name_what_was_never_used() {
+    fn insights_report_counts_by_source_and_names_what_never_fired() {
         let store = Store::open_in_memory().unwrap();
-        let ev = |at_ms, kind: &str, name: &str| tomo_proto::InsightEvent { at_ms, kind: kind.into(), name: name.into(), detail: None };
-        store.insights_add(&[ev(10, "command", "new_tab"), ev(20, "command", "new_tab"), ev(30, "ui", "rightSidebarOpen"), ev(5, "command", "old")], 40).unwrap();
-        let catalog = vec!["command:new_tab".to_string(), "command:zoom_pane".to_string(), "command:old".to_string()];
+        let ran = |at, id: &str| event(at, "command.ran", "app", serde_json::json!({ "command": id, "via": "palette" }));
+        store
+            .insights_add(
+                &[ran(10, "new_tab"), ran(20, "new_tab"), event(30, "call.pane_swap", "cli", serde_json::json!({})), event(31, "call.pane_swap", "app", serde_json::json!({})), ran(5, "old")],
+                40,
+            )
+            .unwrap();
+        let catalog = ["command:new_tab", "command:zoom_pane", "command:old", "menu.opened", "call.pane_swap"].map(String::from);
         let report = store.insights_report(10, &catalog).unwrap();
-        assert_eq!(report.counts.iter().map(|c| (c.name.as_str(), c.count)).collect::<Vec<_>>(), [("new_tab", 2), ("rightSidebarOpen", 1)]);
-        assert_eq!(report.unused, ["command:zoom_pane", "command:old"], "a use before the window does not count");
+        let swap = report.counts.iter().find(|c| c.name == "call.pane_swap").unwrap();
+        assert_eq!((swap.count, swap.by_source.get("cli"), swap.by_source.get("app")), (2, Some(&1), Some(&1)));
+        assert_eq!(report.counts.iter().find(|c| c.name == "command.ran").map(|c| c.count), Some(2), "a use before the window does not count");
+        assert_eq!(report.unused, ["command:zoom_pane", "command:old", "menu.opened"]);
         assert_eq!(report.first_ms, Some(5));
         store.insights_add(&[], 40 + 91 * 24 * 3600 * 1000).unwrap();
-        assert!(store.insights_report(0, &[]).unwrap().counts.is_empty(), "uses older than 90 days leave the table");
+        assert!(store.insights_report(0, &[]).unwrap().counts.is_empty(), "events older than 90 days leave the table");
+    }
+
+    #[test]
+    fn insights_events_filter_by_glob_and_keep_their_props() {
+        let store = Store::open_in_memory().unwrap();
+        store
+            .insights_add(&[event(1, "menu.opened", "app", serde_json::json!({ "menu": "terminal" })), event(2, "menu.chose", "app", serde_json::json!({})), event(3, "view.opened", "app", serde_json::json!({}))], 4)
+            .unwrap();
+        let menus = store.insights_events(0, Some("menu.*"), 10).unwrap();
+        assert_eq!(menus.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["menu.chose", "menu.opened"], "newest first");
+        assert_eq!(menus[1].props.get("menu"), Some(&serde_json::json!("terminal")));
+        assert_eq!(store.insights_events(0, None, 1).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn insights_sql_reads_and_refuses_to_write() {
+        let db = std::env::temp_dir().join(format!("tomo-insights-sql-{}.sqlite3", std::process::id()));
+        let _ = std::fs::remove_file(&db);
+        let store = Store::open(&db).unwrap();
+        store.insights_add(&[event(1, "menu.opened", "app", serde_json::json!({ "menu": "terminal" }))], 2).unwrap();
+        let t = insights_sql(&db, "SELECT name, json_extract(props, '$.menu') AS menu, COUNT(*) AS n FROM events GROUP BY 1, 2").unwrap();
+        assert_eq!(t.columns, ["name", "menu", "n"]);
+        assert_eq!(t.rows, [vec![serde_json::json!("menu.opened"), serde_json::json!("terminal"), serde_json::json!(1)]]);
+        assert!(insights_sql(&db, "DELETE FROM events").is_err());
+        assert!(insights_sql(&db, "SELECT x FROM nowhere").is_err());
+        drop(store);
+        let _ = std::fs::remove_file(&db);
     }
 
     #[test]

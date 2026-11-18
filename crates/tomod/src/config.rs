@@ -109,7 +109,6 @@ pub const DEFAULT_CONFIG_TOML: &str = r#"# Tomo configuration. Every key is opti
 # branch_prefix = "simon/"   # a create with no branch gets <branch_prefix><worktree name>
 # resource_warning_gb = 2.0
 # scrollback_lines = 10000
-# max_panes_per_tab = 4   # a split into a full tab opens a new tab; 1 means tabs only, no splits
 # sleep_after_minutes = 60   # an idle agent sleeps and resumes on a key; 0 turns sleeping off
 
 # Hooks run ordinary commands when something happens. The event JSON arrives
@@ -216,6 +215,7 @@ pub fn default_keybindings() -> BTreeMap<String, String> {
         ("new_terminal", "mod+d"),
         ("split_vertical", "mod+shift+d"),
         ("new_tab", "mod+t"),
+        ("new_space", "mod+n"),
         ("close_pane", "mod+w"),
         ("focus_left", "mod+alt+left"),
         ("focus_right", "mod+alt+right"),
@@ -349,7 +349,7 @@ fn merge(file: FileConfig, themes: &[String]) -> (Config, Vec<ConfigIssue>) {
         font_family,
         font_size,
         theme,
-        max_panes_per_tab: file.max_panes_per_tab.unwrap_or(4).max(1),
+        max_panes_per_tab: 1,
         sleep_after_minutes: file.sleep_after_minutes.unwrap_or(60),
         keybindings,
         agents,
@@ -357,7 +357,11 @@ fn merge(file: FileConfig, themes: &[String]) -> (Config, Vec<ConfigIssue>) {
         notifications: NotificationSettings { desktop: file.notifications.desktop.unwrap_or(true), sounds: file.notifications.sounds.unwrap_or(false) },
     };
     let states_issue = file.states.map(|_| issue(IssueLevel::Warning, "states", "workflow states are gone; tags replace them. Remove [[states]]."));
-    (cfg, [theme_issues, terminal_issues, states_issue.into_iter().collect()].concat())
+    let panes_issue = file
+        .max_panes_per_tab
+        .filter(|n| *n > 1)
+        .map(|_| issue(IssueLevel::Warning, "max_panes_per_tab", "a tab holds one terminal now, so a split opens a new tab. Remove max_panes_per_tab."));
+    (cfg, [theme_issues, terminal_issues, states_issue.into_iter().collect(), panes_issue.into_iter().collect()].concat())
 }
 
 /// A value, or its fallback together with the reason the value was refused.

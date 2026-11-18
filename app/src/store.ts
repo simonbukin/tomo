@@ -7,7 +7,7 @@ import { announceAttention } from "./attention";
 import { attentionToastKey } from "./notifyRoute";
 import { addonViews, builtins, inspectorSections } from "./addons";
 import { defaultUi, sanitizeUi } from "./uiState";
-import { track, uiEvents } from "./insights";
+import { record, uiEvents } from "./insights";
 import type { ModMeta, Reply } from "./mods/runtime";
 import type { Diagnostic, DiagnosticLevel,
   ActivityEvent,
@@ -79,6 +79,7 @@ export type RowError = { op: string; message: string };
 export type Dialog =
   | { kind: "add-repo" }
   | ({ kind: "create-worktree" } & WorktreePrefill)
+  | { kind: "new-space"; mode?: "loose" | "worktree" | "reopen" }
   | { kind: "confirm"; title: string; body: string; confirmLabel: string; destructive?: boolean; check?: string; onConfirm: (checked: boolean) => void }
   | { kind: "prompt"; title: string; initial: string; placeholder?: string; onSubmit: (value: string) => void }
   | { kind: "integrations" }
@@ -171,7 +172,7 @@ let uiSaveTimer: number | undefined;
 export function setUi(patch: Partial<UiState>): void {
   const before = state.ui;
   setState((s) => ({ ui: { ...s.ui, ...patch } }));
-  track(uiEvents(before, state.ui, Date.now()));
+  record(uiEvents(before, state.ui, Date.now()));
   window.clearTimeout(uiSaveTimer);
   uiSaveTimer = window.setTimeout(() => {
     rpc("ui_state_set", { state: state.ui }).catch(failQuietly("ui_state_set"));

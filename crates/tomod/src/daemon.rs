@@ -26,6 +26,15 @@ pub struct Client {
     pub tx: mpsc::UnboundedSender<String>,
     pub subscribed: bool,
     pub attached: HashSet<Id>,
+    /// Who called, from the hello: `app`, `cli`, or `unknown`, and the pane a CLI runs in.
+    pub source: &'static str,
+    pub pane: Option<Id>,
+}
+
+impl Client {
+    pub fn new(tx: mpsc::UnboundedSender<String>) -> Self {
+        Self { tx, subscribed: false, attached: HashSet::new(), source: "unknown", pane: None }
+    }
 }
 
 pub type WorktreeNamer = fn(&Store, &WorktreeCreate) -> Result<Option<String>, RpcError>;
@@ -440,6 +449,7 @@ impl Daemon {
         Worktree {
             id: w.id.clone(),
             repo_id: w.repo_id.clone(),
+            kind: if crate::spaces::is_loose(&w.repo_id) { SpaceKind::Loose } else { SpaceKind::Worktree },
             path: w.path.clone(),
             name,
             branch: w.branch.clone(),
@@ -612,7 +622,7 @@ impl Daemon {
                     self.rebind(&mut inner, &moved.id, &id, &path).ok()?;
                     Some(MetaRow { id: id.clone(), path: path.clone(), ..moved.clone() })
                 });
-                let strays: Vec<&MetaRow> = meta_rows.iter().filter(|m| m.id != id && m.path == path).collect();
+                let strays: Vec<&MetaRow> = meta_rows.iter().filter(|m| m.id != id && m.path == path && !crate::spaces::is_loose(&m.repo_id)).collect();
                 for stray in &strays {
                     if let Err(e) = self.rebind(&mut inner, &stray.id, &id, &path) {
                         tracing::warn!("rebind {} to {id}: {e}", stray.id);
@@ -675,6 +685,28 @@ impl Daemon {
                 );
             }
         }
+        for m in meta_rows.iter().filter(|m| crate::spaces::is_loose(&m.repo_id)) {
+            next.insert(
+                m.id.clone(),
+                WorktreeState {
+                    id: m.id.clone(),
+                    repo_id: m.repo_id.clone(),
+                    path: m.path.clone(),
+                    branch: None,
+                    head: String::new(),
+                    detached: false,
+                    is_main: false,
+                    exists: m.path.is_dir(),
+                    gitdir: None,
+                    git: inner.worktrees.get(&m.id).and_then(|w| w.git.clone()),
+                    metadata: m.metadata.clone(),
+                    last_active_ms: m.last_active_ms,
+                    first_seen_ms: m.first_seen_ms,
+                    archived_at_ms: None,
+                    infra_name: m.infra_name.clone().unwrap_or_default(),
+                },
+            );
+        }
         let runtime_ids: HashSet<Id> = inner.tabs.values().map(|t| t.worktree_id.clone()).collect();
         let orphans: Vec<MetaRow> = meta_rows
             .iter()
@@ -703,7 +735,11 @@ impl Daemon {
                 },
             );
         }
-        let fresh: Vec<Id> = if inner.discovered_once { next.keys().filter(|id| !inner.worktrees.contains_key(*id)).cloned().collect() } else { Vec::new() };
+        let fresh: Vec<Id> = if inner.discovered_once {
+            next.values().filter(|w| !inner.worktrees.contains_key(&w.id) && !crate::spaces::is_loose(&w.repo_id)).map(|w| w.id.clone()).collect()
+        } else {
+            Vec::new()
+        };
         inner.worktrees = next;
         inner.discovered_once = true;
         for id in fresh {
@@ -835,9 +871,13 @@ impl Daemon {
         Some(summary)
     }
 
+    /// The worktree that holds `path`, the deepest one. A loose space counts only for its own folder, and a worktree
+    /// at the same folder wins: a loose space at `~` must not claim everything under home.
     pub fn resolve_worktree(worktrees: &HashMap<Id, WorktreeState>, path: &Path) -> Option<Id> {
         let path = canonical(path);
-        worktrees.values().filter(|w| path.starts_with(&w.path)).max_by_key(|w| w.path.as_os_str().len()).map(|w| w.id.clone())
+        let checkout = worktrees.values().filter(|w| !crate::spaces::is_loose(&w.repo_id) && path.starts_with(&w.path)).max_by_key(|w| w.path.as_os_str().len());
+        let loose = || worktrees.values().filter(|w| crate::spaces::is_loose(&w.repo_id) && w.path == path).min_by_key(|w| w.id.clone());
+        checkout.or_else(loose).map(|w| w.id.clone())
     }
 
     pub(crate) fn touch(inner: &mut Inner, worktree_id: &str) {
@@ -1370,8 +1410,25 @@ impl Daemon {
         let mut inner = self.lock();
         let engine = inner.config.vt_engine.clone();
         let scrollback_lines = inner.config.scrollback_lines as usize;
-        let tabs = inner.store.tabs()?;
-        let panes = inner.store.panes()?;
+        let mut panes = inner.store.panes()?;
+        let title_of = |pane: &str| {
+            let row = panes.iter().find(|r| r.id == pane)?;
+            row.user_title.clone().or_else(|| row.agent_kind.map(|k| k.label().to_string()))
+        };
+        let retired = |pane: &Id| panes.iter().any(|r| r.id == *pane && r.kind == PaneKind::Browser);
+        let stored: Vec<TabRow> =
+            inner.store.tabs()?.into_iter().map(|t| TabRow { active_pane_id: t.active_pane_id.clone().filter(|p| !retired(p)), ..t }).collect();
+        let (tabs, moved) = crate::spaces::one_pane_per_tab(stored, title_of, new_id);
+        if !moved.is_empty() {
+            tabs.iter().try_for_each(|t| inner.store.tab_upsert(t))?;
+            for (pane, tab) in &moved {
+                if let Some(row) = panes.iter_mut().find(|r| r.id == *pane) {
+                    row.tab_id = tab.clone();
+                    inner.store.pane_upsert(row)?;
+                }
+            }
+            tracing::info!("tabs only: {} panes of split tabs moved into tabs of their own", moved.len());
+        }
         let referenced: HashSet<Id> = tabs.iter().flat_map(|t| layout::pane_ids(&t.layout)).collect();
         for t in &tabs {
             inner.tabs.insert(t.id.clone(), t.clone());
@@ -2376,6 +2433,48 @@ impl Daemon {
         ok(WorktreeOpened { worktree: w, tabs })
     }
 
+    async fn space_create(self: &Arc<Self>, name: Option<String>, folder: Option<PathBuf>) -> Result<Value, RpcError> {
+        let name = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+        let folder = match folder {
+            Some(f) => config::expand_tilde(&f),
+            None => dirs::home_dir().ok_or_else(|| err(ErrorCode::Internal, "no home folder"))?,
+        };
+        if !folder.is_dir() {
+            return Err(err(ErrorCode::BadRequest, format!("{} is not a folder", folder.display())));
+        }
+        let path = canonical(&folder);
+        let id = new_id();
+        let row = MetaRow {
+            id: id.clone(),
+            repo_id: crate::spaces::LOOSE.to_string(),
+            path: path.clone(),
+            gitdir: None,
+            metadata: WorktreeMetadata { display_name: name.clone(), tags: vec![] },
+            last_active_ms: Some(now_ms()),
+            first_seen_ms: Some(now_ms()),
+            archived_at_ms: None,
+            archived_branch: None,
+            infra_name: Some(crate::identity::infra_name(None, name.as_deref().unwrap_or_else(|| path.file_name().and_then(|n| n.to_str()).unwrap_or("space")), &id)),
+        };
+        self.lock().store.meta_upsert(&row).map_err(internal)?;
+        self.discover(Summaries::Cached).await.map_err(internal)?;
+        let inner = self.lock();
+        let w = inner.worktrees.get(&id).ok_or_else(|| err(ErrorCode::Internal, "the new space is missing"))?;
+        ok(Self::worktree_view(&inner, w))
+    }
+
+    fn space_close(self: &Arc<Self>, worktree_id: &str) -> Result<Value, RpcError> {
+        let mut inner = self.lock();
+        if !inner.worktrees.contains_key(worktree_id) {
+            return Err(err(ErrorCode::NotFound, "space not found"));
+        }
+        Self::close_worktree_panes(&mut inner, worktree_id);
+        Self::emit_tabs(&mut inner, worktree_id);
+        let worktrees = Self::worktree_views(&inner);
+        Self::emit(&mut inner, Event::WorktreesChanged { worktrees });
+        Ok(Value::Null)
+    }
+
     async fn worktree_create(self: &Arc<Self>, spec: WorktreeCreate) -> Result<Value, RpcError> {
         let (repo_path, parent_dir, branch_prefix, name) = {
             let inner = self.lock();
@@ -2503,6 +2602,18 @@ impl Daemon {
         result
     }
 
+    /// A call that changed something, as an insights event. A CLI call from an agent's pane counts as the agent's.
+    pub(crate) fn record_call(&self, client_id: u64, name: String) {
+        let inner = self.lock();
+        let Some(client) = inner.clients.get(&client_id) else { return };
+        let agent = client.pane.as_ref().is_some_and(|p| inner.agents.get(p).is_some_and(|a| a.state != AgentState::Exited));
+        let source = if agent { "agent" } else { client.source };
+        let event = tomo_proto::InsightEvent { at_ms: now_ms(), name, source: source.into(), props: Default::default() };
+        if let Err(e) = inner.store.insights_add(&[event], now_ms()) {
+            tracing::warn!("record insights event: {e}");
+        }
+    }
+
     async fn handle_inner(self: &Arc<Self>, client_id: u64, call: Call) -> Result<Value, RpcError> {
         match call {
             Call::Hello { protocol, client } => {
@@ -2510,6 +2621,9 @@ impl Daemon {
                     return Err(err(ErrorCode::Unsupported, format!("protocol {protocol} unsupported; daemon speaks {PROTOCOL_VERSION}")));
                 }
                 tracing::info!("client {client_id} hello from {client}");
+                if let Some(c) = self.lock().clients.get_mut(&client_id) {
+                    (c.source, c.pane) = client_identity(&client);
+                }
                 ok(Hello { protocol: PROTOCOL_VERSION, version: VERSION.into(), daemon_pid: std::process::id(), session_id: self.session_id.clone() })
             }
             Call::Status => {
@@ -2594,6 +2708,8 @@ impl Daemon {
             Call::WorktreeArchive { worktree_id, checkpoint } => self.archive_worktree(&worktree_id, checkpoint).await,
             Call::WorktreeRestore { worktree_id } => self.restore_worktree(&worktree_id).await,
             Call::WorktreeOpen { worktree_id } => self.worktree_open(worktree_id).await,
+            Call::SpaceCreate { name, folder } => self.space_create(name, folder).await,
+            Call::SpaceClose { worktree_id } => self.space_close(&worktree_id),
             Call::WorktreeResolve { path } => {
                 let inner = self.lock();
                 let id = Self::resolve_worktree(&inner.worktrees, &path)
@@ -2857,6 +2973,18 @@ impl Daemon {
                     inner.store.kv_get(INSIGHTS_CATALOG).map_err(internal)?.and_then(|c| serde_json::from_str(&c).ok()).unwrap_or_default();
                 ok(inner.store.insights_report(since_ms, &catalog).map_err(internal)?)
             }
+            Call::InsightsEvents { since_ms, name, limit } => {
+                let inner = self.lock();
+                ok(inner.store.insights_events(since_ms, name.as_deref(), limit.unwrap_or(100).min(10_000)).map_err(internal)?)
+            }
+            Call::InsightsSql { sql } => {
+                let db = self.paths.db.clone();
+                let table = tokio::task::spawn_blocking(move || crate::store::insights_sql(&db, &sql))
+                    .await
+                    .map_err(|e| internal(e.into()))?
+                    .map_err(|e| err(ErrorCode::BadRequest, format!("{e:#}")))?;
+                ok(table)
+            }
             Call::CheckpointCreate(spec) => self.checkpoint_create(spec).await,
             Call::CheckpointResolve { id } => self.checkpoint_resolve(id).await,
             Call::EditorOpen { worktree_id, path, line, col, tab_id } => self.editor_open(worktree_id, path, line, col, tab_id),
@@ -2879,6 +3007,82 @@ impl Daemon {
 }
 
 const INSIGHTS_CATALOG: &str = "insights.catalog";
+
+/// The event name of a call worth counting: `call.<method>`. Reads (a method that ends in `_list`, `_status`, or
+/// `_get`, which also covers the addons' reads), polls, hooks, and calls that a client sends for each key or many
+/// times a second (input, focus, search, resize, attach, UI state) are left out, so the events say what a person or
+/// an agent did.
+pub(crate) fn tracked_call(call: &Call) -> Option<String> {
+    let noise = matches!(
+        call,
+        Call::Hello { .. }
+            | Call::Status { .. }
+            | Call::Subscribe { .. }
+            | Call::ConfigGet { .. }
+            | Call::ConfigCheck { .. }
+            | Call::IntegrationsStatus { .. }
+            | Call::HookLog { .. }
+            | Call::RepoList { .. }
+            | Call::WorktreeList { .. }
+            | Call::WorktreeResolve { .. }
+            | Call::MetadataGet { .. }
+            | Call::PaneList { .. }
+            | Call::PaneResize { .. }
+            | Call::PaneAttach { .. }
+            | Call::PaneDetach { .. }
+            | Call::PaneSnapshot { .. }
+            | Call::PaneScreen { .. }
+            | Call::PaneTail { .. }
+            | Call::PaneSend { .. }
+            | Call::PaneFocus { .. }
+            | Call::Search { .. }
+            | Call::AgentSeen { .. }
+            | Call::AgentList { .. }
+            | Call::AgentHook { .. }
+            | Call::AgentReport { .. }
+            | Call::Ps { .. }
+            | Call::AttentionList { .. }
+            | Call::AttentionNext { .. }
+            | Call::GitSummary { .. }
+            | Call::BranchList { .. }
+            | Call::FsList { .. }
+            | Call::FsRecent { .. }
+            | Call::FsRead { .. }
+            | Call::PathsExist { .. }
+            | Call::UiStateGet { .. }
+            | Call::UiStateSet { .. }
+            | Call::SessionList { .. }
+            | Call::ActivityList { .. }
+            | Call::InsightsTrack { .. }
+            | Call::InsightsReport { .. }
+            | Call::InsightsEvents { .. }
+            | Call::InsightsSql { .. }
+            | Call::ThemeList { .. }
+            | Call::ModList { .. }
+            | Call::DiagnosticsList { .. }
+            | Call::SystemStats { .. }
+            | Call::EditorCursor { .. }
+            | Call::LayoutResize { .. }
+    );
+    if noise {
+        return None;
+    }
+    let value = serde_json::to_value(call).ok()?;
+    let method = value.get("method")?.as_str()?;
+    let read = ["_list", "_status", "_get"].iter().any(|suffix| method.ends_with(suffix));
+    (!read).then(|| format!("call.{method}"))
+}
+
+/// `tomo-app/<version>` is the app; `tomo-cli/<version> pane=<id>` is the CLI, run in that pane.
+fn client_identity(hello: &str) -> (&'static str, Option<Id>) {
+    let source = match hello.split('/').next() {
+        Some("tomo-app") => "app",
+        Some("tomo-cli") => "cli",
+        _ => "unknown",
+    };
+    let pane = hello.split_whitespace().find_map(|w| w.strip_prefix("pane=")).filter(|p| !p.is_empty()).map(str::to_string);
+    (source, pane)
+}
 
 /// Long enough that a match in a replay is the same output, short enough to stay in the holder's ring.
 const SCREEN_TAIL_BYTES: usize = 4096;
@@ -3013,6 +3217,9 @@ pub fn tags_change_title(before: &[String], after: &[String]) -> Option<String> 
 }
 
 pub fn archive_target(w: &WorktreeState, repos: &[Repo], archiving: &HashSet<Id>) -> Result<ArchiveTarget, RpcError> {
+    if crate::spaces::is_loose(&w.repo_id) {
+        return Err(err(ErrorCode::BadRequest, "a loose space has no checkout to archive; close it instead"));
+    }
     if w.is_main {
         return Err(err(ErrorCode::BadRequest, "the main worktree cannot be archived"));
     }
@@ -3127,6 +3334,16 @@ pub(crate) mod tests {
         assert_eq!(Daemon::worktree_for_spawn(&all, None, None).err().map(|e| e.code), Some(ErrorCode::BadRequest));
         assert_eq!(Daemon::worktree_for_spawn(&all, None, Some(Path::new("/tmp"))).err().map(|e| e.code), Some(ErrorCode::NotFound));
         assert_eq!(Daemon::resolve_worktree(&all, Path::new("/tmp")), None);
+    }
+
+    #[test]
+    fn a_loose_space_wins_a_path_only_for_its_own_folder_and_never_over_a_worktree() {
+        let loose = |id: &str, path: &str| WorktreeState { id: id.into(), repo_id: crate::spaces::LOOSE.into(), path: PathBuf::from(path), ..a_worktree() };
+        let all = worktrees(vec![a_worktree(), loose("home", "/Users/me"), loose("twin", "/repo/wt"), loose("side", "/side")]);
+        assert_eq!(Daemon::resolve_worktree(&all, Path::new("/repo/wt")).as_deref(), Some("w1"), "the worktree at the same folder wins");
+        assert_eq!(Daemon::resolve_worktree(&all, Path::new("/Users/me/code/thing")), None, "a loose space at home claims nothing under it");
+        assert_eq!(Daemon::resolve_worktree(&all, Path::new("/Users/me")).as_deref(), Some("home"));
+        assert_eq!(Daemon::resolve_worktree(&all, Path::new("/side")).as_deref(), Some("side"));
     }
 
     #[test]
@@ -3430,6 +3647,126 @@ pub(crate) mod tests {
         wait_for(|| (unsafe { libc::kill(child, 0) } != 0).then_some(())).await;
         daemon.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn insights_record_calls_that_change_things_with_who_called() {
+        let (dir, repo) = repo_fixture("insights-calls");
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.handle_inner(0, Call::RepoAdd { path: repo.clone() }).await.unwrap();
+        let worktree_id = daemon.lock().worktrees.keys().next().unwrap().clone();
+        let (tx, _rx) = mpsc::unbounded_channel();
+        [1, 2, 3].iter().for_each(|id| {
+            daemon.lock().clients.insert(*id, Client::new(tx.clone()));
+        });
+        let hello = |client: &str| Call::Hello { protocol: PROTOCOL_VERSION, client: client.into() };
+        crate::dispatch::handle(&daemon, 1, hello("tomo-app/1.0")).await.unwrap();
+        crate::dispatch::handle(&daemon, 2, hello("tomo-cli/1.0 pane=")).await.unwrap();
+        crate::dispatch::handle(&daemon, 3, hello("tomo-cli/1.0 pane=p-agent")).await.unwrap();
+        daemon.lock().agents.insert(
+            "p-agent".into(),
+            AgentPresence {
+                pane_id: "p-agent".into(),
+                worktree_id: worktree_id.clone(),
+                kind: AgentKind::Claude,
+                state: AgentState::Working,
+                session_ref: None,
+                authority: Authority::Lifecycle,
+                updated_at_ms: 0,
+                pid: None,
+                estimated: false,
+                seen: false,
+                subagents: vec![],
+                sleep: None,
+                activity: None,
+            },
+        );
+        let tab = |title: &str| Call::TabCreate { worktree_id: worktree_id.clone(), title: Some(title.into()) };
+        crate::dispatch::handle(&daemon, 1, tab("a")).await.unwrap();
+        crate::dispatch::handle(&daemon, 2, tab("b")).await.unwrap();
+        crate::dispatch::handle(&daemon, 3, tab("c")).await.unwrap();
+        crate::dispatch::handle(&daemon, 1, Call::Status).await.unwrap();
+        crate::dispatch::handle(&daemon, 1, serde_json::from_value(serde_json::json!({ "method": "search", "params": { "query_id": 1, "query": "x" } })).unwrap()).await.ok();
+        let events = daemon.lock().store.insights_events(0, None, 50).unwrap();
+        let seen: Vec<(String, String)> = events.iter().rev().map(|e| (e.name.clone(), e.source.clone())).collect();
+        let expect = |source: &str| ("call.tab_create".to_string(), source.to_string());
+        assert_eq!(seen, [expect("app"), expect("cli"), expect("agent")], "a read such as status is not recorded");
+        daemon.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_loose_space_opens_with_a_tab_closes_and_comes_back_after_a_restart() {
+        let (dir, _repo) = repo_fixture("loose-space");
+        let folder = dir.join("side-project");
+        std::fs::create_dir_all(&folder).unwrap();
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.lock().config.shell = "/bin/sh".into();
+        let created: Worktree =
+            serde_json::from_value(daemon.handle_inner(0, Call::SpaceCreate { name: Some(" Side stuff ".into()), folder: Some(folder.clone()) }).await.unwrap()).unwrap();
+        assert_eq!((created.name.as_str(), created.kind, created.repo_id.as_str(), created.tab_count), ("Side stuff", SpaceKind::Loose, "", 0));
+        assert!(
+            daemon.lock().hook_queue.iter().all(|e| !serde_json::to_string(e).unwrap_or_default().contains("worktree.discovered")),
+            "a loose space does not run the hooks for a new worktree"
+        );
+        assert_eq!(created.path, canonical(&folder));
+        let opened: WorktreeOpened = serde_json::from_value(daemon.handle_inner(0, Call::WorktreeOpen { worktree_id: created.id.clone() }).await.unwrap()).unwrap();
+        assert_eq!(opened.tabs.len(), 1, "opening a space with no tabs starts a shell tab");
+        let err = daemon.handle_inner(0, Call::WorktreeArchive { worktree_id: created.id.clone(), checkpoint: Default::default() }).await.unwrap_err();
+        assert!(err.message.contains("loose space"), "{}", err.message);
+        daemon.discover(Summaries::Cached).await.unwrap();
+        assert!(daemon.lock().worktrees.contains_key(&created.id), "a discovery keeps a loose space");
+        daemon.handle_inner(0, Call::SpaceClose { worktree_id: created.id.clone() }).await.unwrap();
+        assert_eq!(daemon.lock().tabs.values().filter(|t| t.worktree_id == created.id).count(), 0);
+        assert!(daemon.lock().worktrees.contains_key(&created.id), "a closed space stays, to open again");
+        daemon.shutdown();
+
+        let again = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        again.discover(Summaries::Cached).await.unwrap();
+        let back = again.lock().worktrees.get(&created.id).map(|w| (w.metadata.display_name.clone(), w.path.clone()));
+        assert_eq!(back, Some((Some("Side stuff".into()), canonical(&folder))));
+        let missing = again.handle_inner(0, Call::SpaceCreate { name: None, folder: Some(dir.join("nope")) }).await.unwrap_err();
+        assert!(missing.message.contains("is not a folder"));
+        again.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_stored_split_tab_comes_back_as_one_tab_per_pane() {
+        let (dir, repo) = repo_fixture("split-to-tabs");
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.lock().config.shell = "/bin/sh".into();
+        daemon.handle_inner(0, Call::RepoAdd { path: repo.clone() }).await.unwrap();
+        let worktree_id = daemon.lock().worktrees.keys().next().unwrap().clone();
+        let tab: Tab = serde_json::from_value(daemon.handle_inner(0, Call::TabCreate { worktree_id: worktree_id.clone(), title: Some("work".into()) }).await.unwrap()).unwrap();
+        let first = tab.active_pane_id.clone().unwrap();
+        {
+            let inner = daemon.lock();
+            let second = PaneRow { id: "p2".into(), ..inner.panes[&first].row.clone() };
+            inner.store.pane_upsert(&second).unwrap();
+            let split = LayoutNode::Split { id: "s".into(), direction: SplitDirection::Vertical, ratio: 0.5, first: Box::new(layout::leaf(&first)), second: Box::new(layout::leaf("p2")) };
+            inner.store.tab_upsert(&TabRow { layout: split, ..inner.tabs[&tab.id].clone() }).unwrap();
+        }
+        daemon.shutdown();
+
+        let again = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        again.lock().config.shell = "/bin/sh".into();
+        again.restore().unwrap();
+        let inner = again.lock();
+        let tabs: Vec<Vec<Id>> = inner.tabs.values().filter(|t| t.worktree_id == worktree_id).map(|t| layout::pane_ids(&t.layout)).collect();
+        assert!(tabs.contains(&vec![first.clone()]) && tabs.contains(&vec!["p2".to_string()]), "{tabs:?}");
+        assert_eq!(inner.panes.get("p2").map(|p| p.row.tab_id.clone()).filter(|t| *t != tab.id).is_some(), true, "the moved pane names its new tab");
+        drop(inner);
+        again.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_hello_names_the_client_and_its_pane() {
+        assert_eq!(client_identity("tomo-app/0.1.0"), ("app", None));
+        assert_eq!(client_identity("tomo-cli/0.1.0 pane=abc"), ("cli", Some("abc".to_string())));
+        assert_eq!(client_identity("tomo-cli/0.1.0 pane="), ("cli", None));
+        assert_eq!(client_identity("something"), ("unknown", None));
     }
 
     #[cfg(feature = "ghostty")]

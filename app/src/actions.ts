@@ -1,4 +1,6 @@
-import { commandEvent, track } from "./insights";
+import { lensGroups } from "./lenses";
+import { isOpenSpace } from "./spaces";
+import { track, type Via } from "./insights";
 import { openPalette } from "./Palette";
 import { paneResultSchema, spawnResultSchema, tabSchema, worktreeOpenedSchema, worktreeSchema } from "./schemas";
 import { builtins } from "./addons";
@@ -7,13 +9,13 @@ import { stepZoom, type Appearance } from "./appearance";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { RpcFailure, rpc, rpcParsed } from "./api";
 import { isDirty } from "./editor/sessions";
-import {activeTab, agentsOf, clearSelection, errorText, failQuietly, failToast, getState, needsMe, paneIds, setRowError, setState, setUi, showStatus, splitsAllowed, toast} from "./store";
+import {activeTab, agentsOf, clearSelection, errorText, failQuietly, failToast, getState, needsMe, paneIds, setRowError, setState, setUi, showStatus, splitsAllowed, toast, visibleRepos, type State} from "./store";
 import { focusTerminal, neighbor } from "./terminals";
 import type { AgentKind, CheckpointMode, Id, SidebarSort, SplitDirection, Tab, Worktree } from "./types";
 
 const byId = (id: Id) => getState().worktrees.find((w) => w.id === id) ?? null;
 
-export type CommandGroup = "Navigation" | "Worktrees" | "Tabs" | "Panes" | "Agents" | "Editor" | "General";
+export type CommandGroup = "Navigation" | "Spaces" | "Worktrees" | "Tabs" | "Panes" | "Agents" | "Editor" | "General";
 
 export interface Action {
   id: string;
@@ -51,6 +53,27 @@ export async function openWorktree(worktreeId: Id, paneId?: Id): Promise<void> {
 export function setPinned(worktreeId: Id, pinned: boolean): void {
   const rest = getState().ui.pinned.filter((id) => id !== worktreeId);
   setUi({ pinned: pinned ? [...rest, worktreeId] : rest });
+}
+
+/** Ends the tabs of a space after the person agrees. The space stays, and Reopen brings it back. */
+export function closeSpace(w: Worktree | null): void {
+  if (!w) return;
+  const agents = Object.values(getState().agents).filter((a) => a.worktree_id === w.id && a.state !== "exited").length;
+  const tabs = w.tab_count === 1 ? "Its tab ends" : `Its ${w.tab_count} tabs end`;
+  const body = `${tabs}${agents ? `, with ${agents === 1 ? "an agent" : `${agents} agents`}` : ""}. The space stays: reopen it from New space.`;
+  setState({
+    dialog: {
+      kind: "confirm",
+      title: `Close ${w.name}?`,
+      body,
+      confirmLabel: "Close space",
+      destructive: agents > 0,
+      onConfirm: () => {
+        if (getState().ui.activeWorktreeId === w.id) setUi({ view: "home" });
+        rpc("space_close", { worktree_id: w.id }).catch(failToast("Could not close the space"));
+      },
+    },
+  });
 }
 
 export function currentWorktree(): Worktree | null {
@@ -173,11 +196,19 @@ export function cycleTab(delta: number): void {
   activateTab(tabs[(idx + delta + tabs.length) % tabs.length].id);
 }
 
+export function sidebarSpaces(s: State): Worktree[] {
+  const active = s.ui.view === "worktree" ? s.ui.activeWorktreeId : null;
+  const repos = visibleRepos(s);
+  const groups = lensGroups(s.worktrees.filter((w) => isOpenSpace(w, active)), s.ui.lens, { repos, agents: Object.values(s.agents), attention: s.attention }, { repos, sort: s.ui.sidebarSort, manualOrder: s.ui.manualOrder, repoOrder: s.ui.repoOrder, pinned: s.ui.pinned });
+  return [...new Map(groups.flatMap((g) => g.items).map((w) => [w.id, w])).values()];
+}
+
 export function cycleWorktree(delta: number): void {
   const s = getState();
-  if (!s.worktrees.length) return;
-  const idx = s.worktrees.findIndex((w) => w.id === s.ui.activeWorktreeId);
-  const next = s.worktrees[(idx + delta + s.worktrees.length) % s.worktrees.length];
+  const open = sidebarSpaces(s);
+  if (!open.length) return;
+  const idx = open.findIndex((w) => w.id === s.ui.activeWorktreeId);
+  const next = open[(idx + delta + open.length) % open.length];
   openWorktree(next.id);
 }
 
@@ -563,6 +594,9 @@ export const actions: Action[] = [
   { id: "spawn_pi", label: "Start Pi here", run: () => spawnAgent("pi"), whenWorktree: true },
   { id: "spawn_opencode", label: "Start OpenCode here", run: () => spawnAgent("opencode"), whenWorktree: true },
   { id: "add_repo", label: "Add repository...", run: () => setState({ dialog: { kind: "add-repo" } }) },
+  { id: "new_space", label: "New space...", run: () => setState({ dialog: { kind: "new-space", mode: "loose" } }) },
+  { id: "reopen_space", label: "Reopen a space...", run: () => setState({ dialog: { kind: "new-space", mode: "reopen" } }) },
+  { id: "close_space", label: "Close this space", whenWorktree: true, run: () => closeSpace(currentWorktree()) },
   { id: "create_worktree", label: "Create worktree...", run: () => setState({ dialog: { kind: "create-worktree", repoId: currentWorktree()?.repo_id } }) },
   { id: "refresh", label: "Refresh repositories and worktrees", run: () => rpc("worktree_refresh").then(() => undefined) },
   { id: "integrations", label: "Integration status...", run: () => setState({ dialog: { kind: "integrations" } }) },
@@ -638,6 +672,9 @@ const COMMAND_GROUPS: Record<string, CommandGroup> = {
   spawn_opencode: "Agents",
   integrations: "Agents",
   clear_attention: "Agents",
+  new_space: "Spaces",
+  reopen_space: "Spaces",
+  close_space: "Spaces",
   add_repo: "Worktrees",
   create_worktree: "Worktrees",
   refresh: "Worktrees",
@@ -670,8 +707,8 @@ export function allActions({ withUnoffered = false } = {}): Action[] {
     .map((a) => (a.group ? a : { ...a, group: COMMAND_GROUPS[a.id] }));
 }
 
-export function runAction(id: string): void {
-  track([commandEvent(id, Date.now())]);
+export function runAction(id: string, via: Via = "other"): void {
+  track("command.ran", { command: id, via });
   const a = builtins.flatMap((addon) => addon.shortcuts?.(getState()) ?? []).find((x) => x.id === id) ?? allActions().find((x) => x.id === id);
   if (!a) return;
   if (a.whenWorktree && !currentWorktree()) {

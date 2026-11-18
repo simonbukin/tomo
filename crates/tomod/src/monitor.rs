@@ -49,7 +49,8 @@ pub fn classify_all(inner: &Inner) -> Vec<ProcessInfo> {
         .filter(|p| p.exit_code.is_none())
         .filter_map(|p| p.pty.as_ref().map(|pty| Root { pid: pty.pid, pane_id: p.row.id.clone(), worktree_id: p.row.worktree_id.clone() }))
         .collect();
-    let paths: Vec<(Id, std::path::PathBuf)> = inner.worktrees.values().filter(|w| w.exists).map(|w| (w.id.clone(), w.path.clone())).collect();
+    let paths: Vec<(Id, std::path::PathBuf)> =
+        inner.worktrees.values().filter(|w| w.exists && !crate::spaces::is_loose(&w.repo_id)).map(|w| (w.id.clone(), w.path.clone())).collect();
     procs::classify(&inner.proc_rows, &roots, &paths)
 }
 

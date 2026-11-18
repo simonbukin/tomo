@@ -233,7 +233,7 @@ function RecentFiles({ w }: { w: Worktree }) {
       {files?.length === 0 && <div className="muted">no files</div>}
       {files?.map((e) => (
         <Tooltip key={e.rel_path} content={<span className="mono">{e.rel_path}</span>} side="left">
-          <div className="file-row" onContextMenu={(ev) => openMenu(ev, fileMenu(w, e.rel_path))} onClick={() => openInPane(w, e.rel_path)}>
+          <div className="file-row" onContextMenu={(ev) => openMenu(ev, fileMenu(w, e.rel_path), "file")} onClick={() => openInPane(w, e.rel_path)}>
             <File className="icon" />
             <span className="file-name">{e.name}</span>
             <span className="file-age">{ago(e.modified_ms)}</span>
@@ -267,7 +267,7 @@ function FileTree({ w }: { w: Worktree }) {
   const render = (rel: string, depth: number): React.ReactNode =>
     (dirs[rel] ?? []).map((e) => (
       <div key={e.rel_path}>
-        <div className={`file-row${selected === e.rel_path ? " file-selected" : ""}`} style={{ paddingLeft: 14 + depth * 12 }} onClick={() => { setSelected(e.rel_path); if (e.is_dir) toggle(e.rel_path); else openInPane(w, e.rel_path); }} onContextMenu={(ev) => { setSelected(e.rel_path); openMenu(ev, fileMenu(w, e.rel_path)); }}>
+        <div className={`file-row${selected === e.rel_path ? " file-selected" : ""}`} style={{ paddingLeft: 14 + depth * 12 }} onClick={() => { setSelected(e.rel_path); if (e.is_dir) toggle(e.rel_path); else openInPane(w, e.rel_path); }} onContextMenu={(ev) => { setSelected(e.rel_path); openMenu(ev, fileMenu(w, e.rel_path), "file"); }}>
           {e.is_dir ? (openDirs.has(e.rel_path) ? <ChevronDown className="icon" /> : <ChevronRight className="icon" />) : <File className="icon" />}
           <span className="file-name">{e.name}</span>
         </div>
@@ -276,7 +276,7 @@ function FileTree({ w }: { w: Worktree }) {
     ));
   return (
     <div className="file-tree">
-      <div className={`file-row${selected === "" ? " file-selected" : ""}`} onClick={() => setSelected("")} onContextMenu={(ev) => { setSelected(""); openMenu(ev, fileMenu(w, "")); }}><Folder className="icon" /> {w.name}/</div>
+      <div className={`file-row${selected === "" ? " file-selected" : ""}`} onClick={() => setSelected("")} onContextMenu={(ev) => { setSelected(""); openMenu(ev, fileMenu(w, ""), "file"); }}><Folder className="icon" /> {w.name}/</div>
       {render("", 1)}
     </div>
   );

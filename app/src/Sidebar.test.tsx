@@ -19,6 +19,7 @@ const tokensCss: string = readFileSync("src/styles/tokens.css", "utf8");
 const base = {
   id: "w1",
   repo_id: "r1",
+  kind: "worktree",
   path: "/src/kobe",
   name: "kobe",
   branch: "feat/kobe",
@@ -32,8 +33,8 @@ const base = {
   first_seen_ms: null,
   archived_at_ms: null,
   archiving: false,
-  tab_count: 0,
-  pane_count: 0,
+  tab_count: 1,
+  pane_count: 1,
 } satisfies Worktree;
 
 const worktree = (over: Partial<Worktree> = {}): Worktree => ({ ...base, ...over });

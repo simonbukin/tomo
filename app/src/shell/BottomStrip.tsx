@@ -1,5 +1,5 @@
 import { droppedAt, useFrameRate } from "../frameRate";
-import { CircleHelp, Plus, Settings } from "lucide-react";
+import { Bot, CircleHelp, GitBranch, Plus, Settings } from "lucide-react";
 import { useEffect, useState } from "react";
 import { runAction } from "../actions";
 import { builtins } from "../addons";
@@ -15,6 +15,7 @@ import { HealthArea } from "./Diagnostics";
 import { HoverPopover } from "./HoverPopover";
 import { StatusSlot } from "./StatusSlot";
 import { ModStatusItems } from "../mods/slots";
+import { spaceStatus } from "../spaces";
 
 /**
  * The fixed bottom strip, aligned to the shell columns: help and settings, addon items, the status message, system metrics,
@@ -26,6 +27,7 @@ export function BottomStrip({ left }: { left: SidebarMode }) {
       {left !== "closed" && <HelpControls minimal={left === "minimal"} />}
       <div className="bottom-middle">
         <div className="bottom-items">
+          <SpaceStatus />
           {builtins.map(({ id, bottomItem: Item }) => Item && <Item key={id} />)}
           <ModStatusItems />
         </div>
@@ -42,13 +44,34 @@ export function BottomStrip({ left }: { left: SidebarMode }) {
   );
 }
 
+function SpaceStatus() {
+  const w = useStore((s) => (s.ui.view === "worktree" ? s.worktrees.find((x) => x.id === s.ui.activeWorktreeId) : undefined));
+  const agents = useStore((s) => s.agents);
+  if (!w) return null;
+  const status = spaceStatus(w, Object.values(agents));
+  return (
+    <span className="space-status">
+      {status.branch && (
+        <span className="space-status-item">
+          <GitBranch className="icon" aria-hidden />
+          <span className="mono">{status.branch}</span>
+        </span>
+      )}
+      <span className="space-status-item">
+        <Bot className="icon" aria-hidden />
+        {status.agents === 1 ? "1 agent" : `${status.agents} agents`}
+      </span>
+    </span>
+  );
+}
+
 const addRepo = () => setState({ dialog: { kind: "add-repo" } });
 
 function HelpControls({ minimal }: { minimal: boolean }) {
   const shortcut = useShortcuts();
   return (
     <div className="bottom-left">
-      <IconButton label="Keyboard shortcuts" shortcut={shortcut("keyboard_shortcuts")} tooltipSide="top" onClick={() => runAction("keyboard_shortcuts")}>
+      <IconButton label="Keyboard shortcuts" shortcut={shortcut("keyboard_shortcuts")} tooltipSide="top" onClick={() => runAction("keyboard_shortcuts", "button")}>
         <CircleHelp className="icon" />
       </IconButton>
       {minimal ? (

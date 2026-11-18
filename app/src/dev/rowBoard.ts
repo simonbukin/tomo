@@ -28,6 +28,7 @@ const git = (branch: string, patch: Partial<GitSummary> = {}): GitSummary => ({
 const wt = (name: string, branch: string, now: number, patch: Partial<Worktree> = {}): Worktree => ({
   id: `board-${name}`,
   repo_id: BOARD_REPO.id,
+  kind: "worktree",
   path: `/Users/you/tomo/worktrees/tomo/${name}`,
   name,
   branch,

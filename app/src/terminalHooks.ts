@@ -134,7 +134,7 @@ export function registerTerminalLinks(term: Terminal, paneId: Id, host: HTMLElem
   const onKey = (e: KeyboardEvent | MouseEvent) => setMeta(e.metaKey);
   const onBlur = () => setMeta(false);
   const onMenu = (e: MouseEvent) => {
-    if (hovered) openMenu(e, linkMenu(hovered.link, paneId));
+    if (hovered) openMenu(e, linkMenu(hovered.link, paneId), "terminal link");
   };
   window.addEventListener("keydown", onKey);
   window.addEventListener("keyup", onKey);

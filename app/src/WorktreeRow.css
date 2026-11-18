@@ -9,7 +9,7 @@
 .wt-row {
   position: relative;
   display: grid;
-  grid-template-columns: 9px minmax(0, 1fr) auto;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
   column-gap: 9px;
   padding: 8px 12px 8px var(--inset);
   font-size: var(--fs-2);
@@ -24,7 +24,7 @@
 .wt-archiving, .wt-archived { cursor: default; }
 .wt-dragging { z-index: 2; background: var(--bg-2); box-shadow: var(--shadow-pop); cursor: grabbing; }
 
-.wt-mcell { grid-column: 1; display: flex; align-items: flex-start; padding-top: 5px; }
+.wt-mcell { grid-column: 1; display: flex; align-items: flex-start; padding-top: 1px; }
 .wt-name { grid-column: 2; display: flex; align-items: center; gap: 5px; min-height: 20px; line-height: 20px; font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
 .wt-name :is(.wt-main-star, .wt-pin) { width: 9px; height: 9px; margin: 0; color: var(--fg-3); }
 .wt-links { grid-column: 3; display: flex; align-items: center; gap: 10px; height: 20px; font-family: var(--mono); font-weight: 400; font-size: var(--fs-0); line-height: 20px; color: var(--fg-2); white-space: nowrap; }
@@ -66,3 +66,10 @@
 .wt-row .wt-line-ticker .wt-line-text { white-space: nowrap; overflow: hidden; overflow-wrap: normal; text-overflow: ellipsis; }
 .wt-ticker { color: var(--fg-2); }
 .wt-active .wt-ticker { color: var(--bg); }
+
+.space-avatar { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--fg-1); font-size: var(--fs-0); font-weight: 700; line-height: 1; }
+.wt-active .space-avatar { background: color-mix(in srgb, var(--bg) 22%, transparent); color: var(--bg); }
+.space-avatar-badge { position: absolute; right: -5px; bottom: -5px; display: inline-flex; padding: 2px; border-radius: var(--radius-sm); background: var(--bg); }
+.wt-row:hover .space-avatar-badge { background: var(--bg-2); }
+.wt-active .space-avatar-badge, .wt-active:hover .space-avatar-badge { background: var(--fg); }
+.space-avatar-badge:empty, .space-avatar-badge:has(> [data-mark="none"]) { display: none; }

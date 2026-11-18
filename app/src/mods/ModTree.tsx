@@ -19,7 +19,7 @@ const TONE_VAR: Record<Tone, string> = {
 const toned = (tone?: Tone): CSSProperties | undefined => (tone ? { color: TONE_VAR[tone] } : undefined);
 
 function follow(mod: ModFile, click: Click, worktreeId: string | null, rerender: () => void): void {
-  if ("run" in click) return runAction(click.run);
+  if ("run" in click) return runAction(click.run, "mod");
   if ("select" in click) return void openWorktree(click.select);
   if ("open" in click) return openExternalUrl(click.open);
   void act(mod.name, mod.source, click.action, inputNow(worktreeId)).then(rerender);

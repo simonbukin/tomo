@@ -4,7 +4,7 @@ import type { AgentPresence, Worktree } from "./types";
 
 function wt(id: string, extra: Partial<Worktree> = {}): Worktree {
   return {
-    id, repo_id: "r1", path: `/w/${id}`, name: id, branch: "main", head: "abc", detached: false, is_main: false, exists: true, git: null,
+    id, repo_id: "r1", kind: "worktree", path: `/w/${id}`, name: id, branch: "main", head: "abc", detached: false, is_main: false, exists: true, git: null,
     metadata: { display_name: null, tags: [] }, last_active_ms: null, first_seen_ms: null, archived_at_ms: null, archiving: false, tab_count: 0, pane_count: 0, ...extra,
   };
 }

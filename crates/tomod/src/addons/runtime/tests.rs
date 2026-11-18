@@ -98,7 +98,7 @@ async fn a_pane_listener_is_labelled_from_its_source_recorded_once_and_removed_a
     let worktrees: Vec<Worktree> = serde_json::from_value(call(&daemon, Call::WorktreeList).await).unwrap();
     let worktree_id = worktrees[0].id.clone();
     let (tx, mut frames) = tokio::sync::mpsc::unbounded_channel();
-    daemon.lock().clients.insert(7, Client { tx, subscribed: true, attached: Default::default() });
+    daemon.lock().clients.insert(7, Client { subscribed: true, ..Client::new(tx) });
 
     let port = free_port();
     let first = serve(&daemon, &worktree_id, port).await;

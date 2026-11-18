@@ -1,4 +1,4 @@
-import { archiveWorktree, bulkAddTag, bulkArchive, bulkPromptTags, bulkRestore, closeOtherTabs, closePane, closeTab, copyText, equalizeTab, killPaneTree, newTabIn, newTerminalIn, openExternalFor, openExternalUrl, openWorktree, promptMetadata, removeRepo, renamePane, restoreWorktree, rotateSplit, setKeepAwake, setMetadata, setPinned, setRepoHidden, spawnAgent, splitPane, splitPaneById, swapPanes, toggleZoom, wakePane } from "./actions";
+import { archiveWorktree, bulkAddTag, closeSpace, bulkArchive, bulkPromptTags, bulkRestore, closeOtherTabs, closePane, closeTab, copyText, equalizeTab, killPaneTree, newTabIn, newTerminalIn, openExternalFor, openExternalUrl, openWorktree, promptMetadata, removeRepo, renamePane, restoreWorktree, rotateSplit, setKeepAwake, setMetadata, setPinned, setRepoHidden, spawnAgent, splitPane, splitPaneById, swapPanes, toggleZoom, wakePane } from "./actions";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { rpc } from "./api";
 import { openFile } from "./editor/editor";
@@ -86,9 +86,14 @@ function worktreeDetailItems(w: Worktree, s: State): MenuItem[] {
       ["Worktree ID", w.id],
     ]),
     sep,
-    archived
-      ? { label: "restore", disabled: busy, run: () => restoreWorktree(w.id) }
-      : { label: "archive...", danger: true, disabled: w.is_main || busy, run: () => archiveWorktree(w.id) },
+    ...(w.tab_count > 0 ? [{ label: "close space...", disabled: busy, run: () => closeSpace(w) }] : []),
+    ...(w.kind === "loose"
+      ? []
+      : [
+          archived
+            ? { label: "restore", disabled: busy, run: () => restoreWorktree(w.id) }
+            : { label: "archive...", danger: true, disabled: w.is_main || busy, run: () => archiveWorktree(w.id) },
+        ]),
   ];
 }
 

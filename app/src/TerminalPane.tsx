@@ -78,7 +78,7 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
       const action = findAction(e, keyBindings(getState()));
       if (action) {
         e.preventDefault();
-        runAction(action);
+        runAction(action, "key");
         return false;
       }
       if (e.metaKey && e.key.toLowerCase() === "c" && term.hasSelection()) {
@@ -163,12 +163,12 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
       paste: () => void pasteClipboard(term),
       selectAll: () => term.selectAll(),
       clear: () => term.clear(),
-    }));
+    }), "terminal");
   };
   return (
     <div className="pane-wrap" data-pane-id={paneId}>
     <div className={`pane${active ? " pane-active" : ""}${pane && !pane.live ? " pane-dead" : ""}`}>
-      <div className="pane-legend" onMouseDown={() => focusPane(paneId)} onContextMenu={(e) => openMenu(e, paneMenu(paneId))}>
+      <div className="pane-legend" onMouseDown={() => focusPane(paneId)} onContextMenu={(e) => openMenu(e, paneMenu(paneId), "pane")}>
         <span className={splits ? "chip pane-grip" : "chip"} ref={drag.ref} {...drag.props}>
           {agent ? <AgentMark agent={agent} /> : <span className={`state ${pane && !pane.live ? "state-exited" : "state-none"}`} />}
           <ProcessIcon agent={agent?.kind} cmd={pane?.process_cmd} />

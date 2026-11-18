@@ -24,7 +24,7 @@ function open(link: WorktreeLink) {
 function LinkLine({ link, now, sub, why }: { link: WorktreeLink; now: number; sub?: boolean; why: boolean }) {
   const Icon = link.icon;
   return (
-    <a className={sub ? "link-line link-sub" : "link-line"} href={link.url} onClick={open(link)} onContextMenu={(e) => openMenu(e, linkMenu(link))}>
+    <a className={sub ? "link-line link-sub" : "link-line"} href={link.url} onClick={open(link)} onContextMenu={(e) => openMenu(e, linkMenu(link), "link")}>
       <span className="link-icon"><Icon className="wt-link-icon" style={{ color: link.color }} /></span>
       <span className="link-text">
         <span className="link-id">{link.text}</span>

@@ -142,6 +142,17 @@ pub enum Call {
     WorktreeOpen {
         worktree_id: Id,
     },
+    /// Makes a loose space: a name, and the folder its tabs start in (default: home). It has no tabs until it opens.
+    SpaceCreate {
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        folder: Option<PathBuf>,
+    },
+    /// Closes a space: ends the processes of its tabs and removes the tabs. The worktree or the loose space stays.
+    SpaceClose {
+        worktree_id: Id,
+    },
     WorktreeResolve {
         path: PathBuf,
     },
@@ -410,6 +421,18 @@ pub enum Call {
     },
     InsightsReport {
         since_ms: u64,
+    },
+    /// The newest events since `since_ms`, newest first. `name` is a glob, such as `menu.*`.
+    InsightsEvents {
+        since_ms: u64,
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        limit: Option<u32>,
+    },
+    /// A read-only SQL query over the `events` table (`at_ms`, `name`, `source`, `props` as JSON).
+    InsightsSql {
+        sql: String,
     },
     /// Every theme: the built-in ones, then the files in `<data dir>/themes`.
     ThemeList,
@@ -1080,7 +1103,10 @@ pub struct Branch {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct Worktree {
     pub id: Id,
+    /// Empty for a loose space.
     pub repo_id: Id,
+    #[serde(default)]
+    pub kind: SpaceKind,
     pub path: PathBuf,
     pub name: String,
     pub branch: Option<String>,
@@ -1099,6 +1125,16 @@ pub struct Worktree {
     pub archiving: bool,
     pub tab_count: usize,
     pub pane_count: usize,
+}
+
+/// A worktree space has a git checkout of a project. A loose space is a name and a folder, and each tab can be
+/// anywhere.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SpaceKind {
+    #[default]
+    Worktree,
+    Loose,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -1732,6 +1768,7 @@ mod bindings {
         ActivityQuery::export_all(&cfg).unwrap();
         InsightsReport::export_all(&cfg).unwrap();
         InsightEvent::export_all(&cfg).unwrap();
+        InsightsTable::export_all(&cfg).unwrap();
         ThemeFile::export_all(&cfg).unwrap();
         ModFile::export_all(&cfg).unwrap();
         CoreActivity::export_all(&cfg).unwrap();

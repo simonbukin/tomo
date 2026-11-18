@@ -59,7 +59,7 @@ pub fn worktrees(ws: &[Worktree], repos: &[Repo], agents: &[AgentPresence], json
         return emit_json(&ws);
     }
     for w in ws {
-        let repo = repos.iter().find(|r| r.id == w.repo_id).map(|r| r.name.as_str()).unwrap_or("?");
+        let repo = if w.kind == SpaceKind::Loose { "loose" } else { repos.iter().find(|r| r.id == w.repo_id).map(|r| r.name.as_str()).unwrap_or("?") };
         let tags = if w.metadata.tags.is_empty() { String::new() } else { format!(" #{}", w.metadata.tags.join(" #")) };
         let branch = if w.detached { "detached".to_string() } else { w.branch.clone().unwrap_or_default() };
         let dirty = w.git.as_ref().map_or("", |g| if g.dirty { " *" } else { "" });
@@ -239,6 +239,21 @@ pub fn lines(rows: &[String], json: bool) {
     rows[..end].iter().for_each(|r| println!("{r}"));
 }
 
+pub fn spaces(spaces: &[Worktree], repos: &[Repo], json: bool) {
+    if json {
+        return emit_json(&spaces);
+    }
+    let width = spaces.iter().map(|w| w.name.len()).max().unwrap_or(0);
+    spaces.iter().for_each(|w| {
+        let place = match w.kind {
+            SpaceKind::Loose => "loose".to_string(),
+            SpaceKind::Worktree => repos.iter().find(|r| r.id == w.repo_id).map(|r| r.name.clone()).unwrap_or_default(),
+        };
+        let branch = w.git.as_ref().and_then(|g| g.branch.clone()).or_else(|| w.branch.clone()).unwrap_or_default();
+        println!("{}  {:<width$}  {:<12} {:>2} tabs  {:<24} {}", w.id, w.name, place, w.tab_count, branch, w.path.display());
+    });
+}
+
 pub fn insights(r: &InsightsReport, days: u64, json: bool) {
     if json {
         return emit_json(r);
@@ -248,18 +263,44 @@ pub fn insights(r: &InsightsReport, days: u64, json: bool) {
 
 fn insights_text(r: &InsightsReport, days: u64) -> String {
     let total: u64 = r.counts.iter().map(|c| c.count).sum();
-    let head = format!("{total} uses in the last {days} days\n");
+    let head = format!("{total} events in the last {days} days\n");
     let width = r.counts.iter().map(|c| c.count.to_string().len()).max().unwrap_or(1);
+    let name_width = r.counts.iter().map(|c| c.name.len()).max().unwrap_or(0);
     let used: String = r
         .counts
         .iter()
         .map(|c| {
-            let detail = c.detail.as_deref().map(|d| format!("  ({d})")).unwrap_or_default();
-            format!("{:>width$}  {:<8} {}{detail}\n", c.count, c.kind, c.name)
+            let sources = c.by_source.iter().map(|(s, n)| format!("{s} {n}")).collect::<Vec<_>>().join(", ");
+            format!("{:>width$}  {:<name_width$}  {sources}\n", c.count, c.name)
         })
         .collect();
-    let unused = if r.unused.is_empty() { String::new() } else { format!("\nnot used ({}):\n{}\n", r.unused.len(), r.unused.join("\n")) };
+    let unused = if r.unused.is_empty() { String::new() } else { format!("\nnever in this time ({}):\n{}\n", r.unused.len(), r.unused.join("\n")) };
     format!("{head}{used}{unused}")
+}
+
+pub fn insight_events(events: &[InsightEvent], json: bool) {
+    if json {
+        return emit_json(&events);
+    }
+    let offset = local_offset_s();
+    events.iter().for_each(|e| {
+        let props = e.props.iter().map(|(k, v)| format!("{k}={}", v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string()))).collect::<Vec<_>>().join(" ");
+        println!("{}  {:<6} {:<28} {props}", clock(e.at_ms, offset), e.source, e.name);
+    });
+}
+
+pub fn insights_table(t: &InsightsTable, json: bool) {
+    if json {
+        return emit_json(t);
+    }
+    let cell = |v: &serde_json::Value| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string());
+    let widths: Vec<usize> = (0..t.columns.len()).map(|i| t.rows.iter().map(|r| cell(&r[i]).len()).chain([t.columns[i].len()]).max().unwrap_or(0)).collect();
+    let line = |cells: Vec<String>| cells.iter().zip(&widths).map(|(c, w)| format!("{c:<w$}")).collect::<Vec<_>>().join("  ").trim_end().to_string();
+    println!("{}", line(t.columns.clone()));
+    t.rows.iter().for_each(|r| println!("{}", line(r.iter().map(cell).collect())));
+    if t.truncated {
+        println!("(more rows: add a LIMIT)");
+    }
 }
 
 pub fn activity(list: &[ActivityEvent], json: bool) {

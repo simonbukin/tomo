@@ -52,7 +52,7 @@ function ReviewRow({ pr, multiRepo }: { pr: ReviewPr; multiRepo: boolean }) {
       { label: checkedOut ? "go to worktree" : "check out in a worktree", run: open },
       { label: "open on GitHub", run: () => openExternalUrl(pr.url) },
       { label: "copy URL", run: () => copyText(pr.url, "URL") },
-    ]);
+    ], "review");
   const checks = pr.checks ? CHECKS_LABEL[pr.checks] : CHECKS_LABEL.success;
   const decision = decisionLabel(pr.review_decision);
   return (

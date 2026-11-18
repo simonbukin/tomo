@@ -79,3 +79,14 @@ body.resizing-h .splitter-horizontal, body.resizing-v .splitter-vertical { backg
 
 .menu-popup, .select-popup, .combobox-popup, .popover-popup, .dialog-popup, .palette, .hover-card { border-radius: var(--radius); }
 button.primary, .btn-default { background: var(--accent); color: var(--bg); border-radius: var(--radius-sm); }
+
+.space-avatar.space-avatar { border-radius: 5px; color: #ffffff; font-weight: 600; }
+.space-avatar.space-avatar[data-hue="1"] { background: #3aa889; }
+.space-avatar.space-avatar[data-hue="2"] { background: #e0784a; }
+.space-avatar.space-avatar[data-hue="3"] { background: #5b8def; }
+.space-avatar.space-avatar[data-hue="4"] { background: #a77ad9; }
+.space-avatar.space-avatar[data-hue="5"] { background: #c9932f; }
+.space-avatar.space-avatar[data-hue="6"] { background: #d9617a; }
+.space-avatar.space-avatar[data-hue="7"] { background: #3f9bb3; }
+.space-avatar.space-avatar[data-hue="8"] { background: #7d9440; }
+.space-avatar-badge.space-avatar-badge, .wt-row:hover .space-avatar-badge, .wt-active .space-avatar-badge, .wt-active:hover .space-avatar-badge { background: var(--chrome); border-radius: 50%; }

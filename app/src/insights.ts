@@ -1,50 +1,56 @@
 import { rpc } from "./api";
-import type { State } from "./store";
+import type { MenuItem } from "./components/ui";
 import type { InsightEvent } from "./generated";
+import type { State } from "./store";
 import type { UiState } from "./types";
 
-/** The surface a click landed in, by the nearest region of the shell. Order matters: a menu or the palette sits on top. */
-const SURFACES: readonly (readonly [string, string])[] = [
-  [".menu-popup", "menu"],
-  [".palette", "palette"],
-  [".settings-page", "settings"],
-  [".rightbar", "right-sidebar"],
-  [".sidebar", "sidebar"],
-  [".rail", "rail"],
-  [".bottom-strip", "bottom-strip"],
-  [".wt-header", "worktree-header"],
-  [".tabbar", "tabs"],
-  [".home", "home"],
-  [".column-head", "top-strip"],
-  [".layout-root", "panes"],
-];
+/** Every event the app records, with the props each one may carry. The daemon adds `call.<method>` for its calls. */
+export const EVENTS = {
+  "view.opened": ["view"],
+  "ui.changed": ["key", "value"],
+  "command.ran": ["command", "via"],
+  "menu.opened": ["menu"],
+  "menu.chose": ["menu", "item"],
+  "palette.opened": [],
+  "settings.section": ["section"],
+  "inspector.section": ["section", "open"],
+  "theme.picked": ["theme"],
+  "mod.toggled": ["mod", "on"],
+} as const satisfies Record<string, readonly string[]>;
 
-const CONTROLS = "button, [role=button], [role=menuitem], [role=tab], [role=option], [role=switch], a[href]";
+export type EventName = keyof typeof EVENTS;
+export type EventProps<N extends EventName> = Partial<Record<(typeof EVENTS)[N][number], string | boolean>>;
+
+/** How a person started something: a key, the palette, a menu, a button, or a mod. */
+export type Via = "key" | "palette" | "menu" | "button" | "mod" | "other";
 
 /** Settings that say how the person works. Ids, widths, orders, and free text are left out. */
-const UI_KEYS: readonly (keyof UiState)[] = ["view", "leftMode", "rightMode", "rightSection", "sidebarSort", "lens", "showMain", "showArchivedInSidebar", "showHiddenRepos"];
+const UI_KEYS: readonly (keyof UiState)[] = ["leftMode", "rightMode", "rightSection", "sidebarSort", "lens", "showMain", "showArchivedInSidebar", "showHiddenRepos"];
 const HOME_KEYS = ["view", "sort", "group", "showArchived"] as const;
 
-export const UI_CATALOG: readonly string[] = [...UI_KEYS.map((k) => `ui:${k}`), ...HOME_KEYS.map((k) => `ui:home.${k}`)];
-
-const short = (v: unknown): string | null => {
-  if (typeof v === "boolean") return String(v);
-  if (typeof v === "string" && v.length > 0 && v.length <= 40 && !/[/\\]/.test(v)) return v;
+/** A short word, never a path: anything else is left out of an event. */
+const word = (v: unknown): string | boolean | null => {
+  if (typeof v === "boolean") return v;
+  if (typeof v === "string" && v.length > 0 && v.length <= 40 && !/[/\\~]/.test(v)) return v;
   return null;
 };
 
-export function uiEvents(prev: UiState, next: UiState, at_ms: number): InsightEvent[] {
-  const top = UI_KEYS.filter((k) => prev[k] !== next[k]).flatMap((k) => {
-    const value = short(next[k]);
-    return value === null ? [] : [{ at_ms, kind: "ui", name: k, detail: value }];
+export function insightEvent<N extends EventName>(name: N, props: EventProps<N>, at_ms: number): InsightEvent {
+  const kept = Object.entries(props).flatMap(([k, v]) => {
+    const w = word(v);
+    return w === null ? [] : [[k, w] as const];
   });
-  const home = HOME_KEYS.filter((k) => prev.home[k] !== next.home[k]).flatMap((k) => {
-    const value = short(next.home[k]);
-    return value === null ? [] : [{ at_ms, kind: "ui", name: `home.${k}`, detail: value }];
-  });
-  return [...top, ...home];
+  return { at_ms, name, source: "app", props: Object.fromEntries(kept) };
 }
 
+export function uiEvents(prev: UiState, next: UiState, at_ms: number): InsightEvent[] {
+  const view = prev.view !== next.view ? [insightEvent("view.opened", { view: next.view }, at_ms)] : [];
+  const top = UI_KEYS.filter((k) => prev[k] !== next[k]).map((k) => insightEvent("ui.changed", { key: k, value: word(next[k]) ?? "other" }, at_ms));
+  const home = HOME_KEYS.filter((k) => prev.home[k] !== next.home[k]).map((k) => insightEvent("ui.changed", { key: `home.${k}`, value: word(next.home[k]) ?? "other" }, at_ms));
+  return [...view, ...top, ...home];
+}
+
+/** Names of the person's work: repos, worktrees, branches, paths, and tabs, in lower case. */
 export function privateNames(s: Pick<State, "repos" | "worktrees" | "tabs">): string[] {
   const names = [
     ...s.repos.flatMap((r) => [r.name, r.path]),
@@ -54,21 +60,31 @@ export function privateNames(s: Pick<State, "repos" | "worktrees" | "tabs">): st
   return [...new Set(names.map((n) => n.toLowerCase()).filter((n) => n.length >= 3))];
 }
 
-const isPrivate = (name: string, secrets: readonly string[]): boolean => {
-  const lower = name.toLowerCase();
-  return /[/\\~]/.test(name) || secrets.some((secret) => lower.includes(secret));
-};
-
-export function clickEvent(target: Element, at_ms: number, secrets: readonly string[] = []): InsightEvent | null {
-  const control = target.closest(CONTROLS);
-  if (!control) return null;
-  const name = (control.getAttribute("data-insight") ?? control.getAttribute("aria-label") ?? control.getAttribute("title") ?? "").split(" · ")[0].trim();
-  if (!name || name.length > 60 || isPrivate(name, secrets)) return null;
-  const surface = SURFACES.find(([selector]) => control.closest(selector))?.[1] ?? "other";
-  return { at_ms, kind: "click", name, detail: surface };
+/** A menu item's label, or `other` when it can name the person's work: a number, a key such as `#412`, or a name. */
+export function menuItemName(label: string, secrets: readonly string[]): string {
+  const lower = label.toLowerCase();
+  return /[#@\d]/.test(label) || secrets.some((s) => lower.includes(s)) ? "other" : label;
 }
 
-export const commandEvent = (id: string, at_ms: number): InsightEvent => ({ at_ms, kind: "command", name: id, detail: null });
+/**
+ * The items of a menu that also record which one was chosen. An item in a submenu is recorded by its parent's label,
+ * because a submenu often lists names of the person's work, such as tabs or worktrees.
+ */
+export function trackedMenu(menu: string, items: MenuItem[], secrets: readonly string[], parent?: string): MenuItem[] {
+  return items.map((item) => {
+    if ("separator" in item) return item;
+    const label = parent ? `${parent} ▸` : menuItemName(item.label, secrets);
+    const run = item.run;
+    return {
+      ...item,
+      run: run && (() => {
+        record([insightEvent("menu.chose", { menu, item: label }, Date.now())]);
+        run();
+      }),
+      submenu: item.submenu && trackedMenu(menu, item.submenu, secrets, label),
+    };
+  });
+}
 
 let queue: InsightEvent[] = [];
 let catalog: string[] | null = null;
@@ -91,28 +107,27 @@ function flush(): void {
   });
 }
 
-export function track(events: InsightEvent[]): void {
+export function record(events: InsightEvent[]): void {
   if (events.length === 0) return;
   queue = [...queue, ...events];
   timer ??= window.setTimeout(flush, FLUSH_MS);
 }
 
-export function setCatalog(entries: string[]): void {
-  catalog = [...new Set(entries)].sort();
+export function track<N extends EventName>(name: N, props: EventProps<N> = {}): void {
+  record([insightEvent(name, props, Date.now())]);
+}
+
+/** Everything there is to use: the app's events and `command:<id>` for each command. */
+export function setCatalog(commandIds: readonly string[]): void {
+  catalog = [...new Set([...Object.keys(EVENTS), ...commandIds.map((id) => `command:${id}`)])].sort();
   timer ??= window.setTimeout(flush, FLUSH_MS);
 }
 
-export function startInsights(secrets: () => readonly string[]): () => void {
-  const onClick = (e: MouseEvent) => {
-    const event = e.target instanceof Element ? clickEvent(e.target, Date.now(), secrets()) : null;
-    if (event) track([event]);
-  };
+export function startInsights(): () => void {
   const onHide = () => document.visibilityState === "hidden" && flush();
-  document.addEventListener("click", onClick, { capture: true });
   document.addEventListener("visibilitychange", onHide);
   window.addEventListener("beforeunload", flush);
   return () => {
-    document.removeEventListener("click", onClick, { capture: true });
     document.removeEventListener("visibilitychange", onHide);
     window.removeEventListener("beforeunload", flush);
     flush();

@@ -1,3 +1,5 @@
+import { SpaceAvatar } from "./SpaceAvatar";
+import { isOpenSpace, LOOSE_GROUP } from "./spaces";
 import { AppWindow, ArrowDownUp, Bot, ChevronDown, ChevronRight, Ellipsis, History, House, Layers, Pin, Plus, Star, type LucideIcon } from "lucide-react";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { restrictToFirstScrollableAncestor, restrictToVerticalAxis } from "@dnd-kit/modifiers";
@@ -40,7 +42,7 @@ export function Sidebar() {
   const shortcut = useShortcuts();
   const active = ui.view === "worktree" ? ui.activeWorktreeId : null;
   const ctx = useMemo(() => ({ repos, agents: Object.values(agents), attention }), [repos, agents, attention]);
-  const shown = worktrees.filter((w) => (ui.showArchivedInSidebar || !w.archived_at_ms) && (ui.showMain || !w.is_main));
+  const shown = worktrees.filter((w) => isOpenSpace(w, active));
   const manual = ui.sidebarSort === "manual";
   const draggable = ui.lens === "repo";
   const groups = lensGroups(shown, ui.lens, ctx, { repos, sort: ui.sidebarSort, manualOrder: ui.manualOrder, repoOrder: ui.repoOrder, pinned: ui.pinned });
@@ -79,13 +81,11 @@ export function Sidebar() {
     ...LENSES.map((l) => ({ label: LENS_LABEL[l], checked: ui.lens === l, run: () => setUi({ lens: l }) })),
     { separator: true },
     { label: "add repository...", run: () => setState({ dialog: { kind: "add-repo" } }) },
-    { label: "refresh", run: () => runAction("refresh") },
+    { label: "refresh", run: () => runAction("refresh", "menu") },
   ];
   const sortMenu = (): MenuItem[] => [
     ...SORTS.map((s) => ({ label: s === "manual" ? "manual (drag rows)" : s, checked: ui.sidebarSort === s, run: () => setUi({ sidebarSort: s }) })),
     { separator: true },
-    { label: "show main worktree", checked: ui.showMain, run: () => setUi({ showMain: !ui.showMain }) },
-    { label: "show archived", checked: ui.showArchivedInSidebar, run: () => setUi({ showArchivedInSidebar: !ui.showArchivedInSidebar }) },
     { label: "show hidden repos", checked: ui.showHiddenRepos, run: () => setUi({ showHiddenRepos: !ui.showHiddenRepos }) },
   ];
 
@@ -113,7 +113,7 @@ export function Sidebar() {
             <DropdownMenuTrigger render={<IconButton label={`Sort: ${ui.sidebarSort}`} />}><ArrowDownUp className="icon" /></DropdownMenuTrigger>
             <DropdownMenuContent align="end"><MenuItems items={sortMenu} /></DropdownMenuContent>
           </DropdownMenu>
-          <IconButton label="New worktree" shortcut={shortcut("create_worktree")} onClick={() => runAction("create_worktree")}><Plus className="icon" /></IconButton>
+          <IconButton label="New space" shortcut={shortcut("new_space")} onClick={() => runAction("new_space", "button")}><Plus className="icon" /></IconButton>
         </span>
       </div>
       <div className="sidebar-scroll" ref={listRef}>
@@ -130,9 +130,9 @@ export function Sidebar() {
             ))}
           </SortableContext>
         </DndContext>
-        {repos.length === 0 && (
+        {groups.every((g) => g.items.length === 0) && (
           <div className="sidebar-empty">
-            No repositories yet. Add one with the plus button or run <code>tomo repo add &lt;path&gt;</code>.
+            No open spaces. Make one with <kbd>{shortcut("new_space") || "the plus button"}</kbd>, or open one from Home.
           </div>
         )}
       </div>
@@ -181,7 +181,7 @@ function Group({ group, active, sortable = false }: { group: LensGroup; active: 
         {...drag.attributes}
         {...drag.listeners}
         onClick={() => (repo?.id ? openRepoHome(repo.id) : toggle())}
-        onContextMenu={(e) => repo?.id && openMenu(e, repoMenu(repo))}
+        onContextMenu={(e) => repo?.id && openMenu(e, repoMenu(repo), "repo")}
       >
         <span className="repo-toggle" onClick={(e) => { e.stopPropagation(); toggle(); }}>{collapsed ? <ChevronRight className="icon chevron" /> : <ChevronDown className="icon chevron" />}</span>
         {repo && <RepoAvatar repo={repo} />}
@@ -190,7 +190,17 @@ function Group({ group, active, sortable = false }: { group: LensGroup; active: 
         {hidden && <span className="faint">hidden</span>}
         {collapsed && <span className="faint">{items.length}</span>}
         {collapsed && attention && <span className={dotClass("needs")} />}
-        <RevealButton label="new worktree" name={`New worktree in ${group.label}`} className="repo-add" onClick={(e) => { e.stopPropagation(); setState({ dialog: { kind: "create-worktree", ...group.prefill } }); }}><Plus className="icon" /></RevealButton>
+        <RevealButton
+          label={group.key === LOOSE_GROUP ? "new space" : "new worktree"}
+          name={group.key === LOOSE_GROUP ? "New space" : `New worktree in ${group.label}`}
+          className="repo-add"
+          onClick={(e) => {
+            e.stopPropagation();
+            setState({ dialog: group.key === LOOSE_GROUP ? { kind: "new-space", mode: "loose" } : { kind: "create-worktree", ...group.prefill } });
+          }}
+        >
+          <Plus className="icon" />
+        </RevealButton>
       </div>
       {!collapsed &&
         (sortable ? (
@@ -231,7 +241,7 @@ function selectRow(e: React.MouseEvent, w: Worktree, siblings: Worktree[]): bool
 }
 
 export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId }: { w: Worktree; active: boolean; siblings?: Worktree[]; sortable?: boolean; sortId?: string }) {
-  const drag = useSortable({ id: sortId ?? w.id, data: { kind: "worktree", id: w.id, repoId: w.repo_id } satisfies DragData, disabled: !sortable || w.is_main || !!w.archived_at_ms });
+  const drag = useSortable({ id: sortId ?? w.id, data: { kind: "worktree", id: w.id, repoId: w.kind === "loose" ? LOOSE_GROUP : w.repo_id } satisfies DragData, disabled: !sortable || w.is_main || !!w.archived_at_ms });
   const selected = useStore((s) => s.selection.has(w.id));
   const input = useRowInput(w);
   const groups = rowGroups(input);
@@ -250,10 +260,10 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId
         onClick={(e) => { if (!selectRow(e, w, siblings) && !archived && !busy) openWorktree(w.id); }}
         onContextMenu={(e) => {
           const sel = getState().selection;
-          openMenu(e, sel.size > 1 && sel.has(w.id) ? bulkMenu([...sel]) : worktreeMenu(w));
+          openMenu(e, sel.size > 1 && sel.has(w.id) ? bulkMenu([...sel]) : worktreeMenu(w), sel.size > 1 && sel.has(w.id) ? "worktrees" : "worktree");
         }}
       >
-        <span className="wt-mcell"><RowMark w={w} input={input} groups={groups} /></span>
+        <span className="wt-mcell"><SpaceAvatar w={w} badge={<RowMark w={w} input={input} groups={groups} />} /></span>
         <span className="wt-name">
           <span className="wt-name-text">{w.name}</span>
           {w.is_main && <Star className="wt-main-star" aria-label="main worktree" />}

@@ -819,7 +819,7 @@ mod tests {
         let daemon = Daemon::new(crate::config::Paths::new(dir.join("data")), crate::daemon::tests::no_seams(), Box::new(())).unwrap();
         daemon.handle(0, Call::RepoAdd { path: repo.clone() }).await.unwrap();
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        daemon.lock().clients.insert(1, crate::daemon::Client { tx, subscribed: false, attached: HashSet::new() });
+        daemon.lock().clients.insert(1, crate::daemon::Client::new(tx));
 
         assert_eq!(file_hits(&daemon, &mut rx, 1, "alpha").await, ["alpha.txt"], "an untracked file that is not ignored is listed");
         assert!(file_hits(&daemon, &mut rx, 2, "ignored").await.is_empty(), "an ignored file is not");

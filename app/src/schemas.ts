@@ -353,18 +353,17 @@ export const hookPaneSchema = z.object({
 });
 
 export const insightCountSchema = z.object({
-    kind: z.string(),
     name: z.string(),
-    detail: z.string().nullable(),
     count: z.number(),
-    last_ms: z.number()
+    last_ms: z.number(),
+    by_source: z.record(z.string(), z.number())
 });
 
 export const insightEventSchema = z.object({
     at_ms: z.number(),
-    kind: z.string(),
     name: z.string(),
-    detail: z.string().nullable()
+    source: z.string(),
+    props: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
 });
 
 export const insightsReportSchema = z.object({
@@ -372,6 +371,12 @@ export const insightsReportSchema = z.object({
     first_ms: z.number().nullable(),
     counts: z.array(insightCountSchema),
     unused: z.array(z.string())
+});
+
+export const insightsTableSchema = z.object({
+    columns: z.array(z.string()),
+    rows: z.array(z.array(z.unknown())),
+    truncated: z.boolean()
 });
 
 export const integrationLevelSchema = z.union([z.literal("full"), z.literal("partial"), z.literal("process_only"), z.literal("unavailable")]);
@@ -613,25 +618,7 @@ export const statusSchema = z.object({
     integrations: integrationsSchema
 });
 
-export const worktreeSchema = z.object({
-    id: z.string(),
-    repo_id: z.string(),
-    path: z.string(),
-    name: z.string(),
-    branch: z.string().nullable(),
-    head: z.string(),
-    detached: z.boolean(),
-    is_main: z.boolean(),
-    exists: z.boolean(),
-    git: gitSummarySchema.nullable(),
-    metadata: worktreeMetadataSchema,
-    last_active_ms: z.number().nullable(),
-    first_seen_ms: z.number().nullable(),
-    archived_at_ms: z.number().nullable(),
-    archiving: z.boolean(),
-    tab_count: z.number(),
-    pane_count: z.number()
-});
+export const spaceKindSchema = z.union([z.literal("worktree"), z.literal("loose")]);
 
 export const spawnResultSchema = z.object({
     pane: paneSchema,
@@ -674,6 +661,27 @@ export const usageSnapshotSchema = z.object({
     reason: z.string().nullable(),
     buckets: z.array(usageBucketSchema),
     fetched_at_ms: z.number()
+});
+
+export const worktreeSchema = z.object({
+    id: z.string(),
+    repo_id: z.string(),
+    kind: spaceKindSchema,
+    path: z.string(),
+    name: z.string(),
+    branch: z.string().nullable(),
+    head: z.string(),
+    detached: z.boolean(),
+    is_main: z.boolean(),
+    exists: z.boolean(),
+    git: gitSummarySchema.nullable(),
+    metadata: worktreeMetadataSchema,
+    last_active_ms: z.number().nullable(),
+    first_seen_ms: z.number().nullable(),
+    archived_at_ms: z.number().nullable(),
+    archiving: z.boolean(),
+    tab_count: z.number(),
+    pane_count: z.number()
 });
 
 export const worktreeCreateSchema = z.object({

@@ -4,7 +4,7 @@ import { addonViews, builtins } from "./addons";
 import { onConnection, onFrame, rpc, rpcParsed, startEventPump } from "./api";
 import { snapshotSchema } from "./schemas";
 import { allActions, applyZoom, runAction } from "./actions";
-import { privateNames, setCatalog, startInsights, UI_CATALOG } from "./insights";
+import { setCatalog, startInsights } from "./insights";
 import { fetchMods } from "./mods/state";
 import { useModCounts } from "./mods/slots";
 import { zoomKey } from "./appearance";
@@ -107,8 +107,8 @@ function Shell() {
       }
     });
     startEventPump();
-    const stopInsights = startInsights(() => privateNames(getState()));
-    setCatalog([...allActions({ withUnoffered: true }).map((a) => `command:${a.id}`), ...UI_CATALOG]);
+    const stopInsights = startInsights();
+    setCatalog(allActions({ withUnoffered: true }).map((a) => a.id));
     return () => {
       offFrame();
       offConn();
@@ -127,7 +127,7 @@ function Shell() {
       const target = e.target as HTMLElement | null;
       if (opensShortcutHelp(e)) {
         e.preventDefault();
-        runAction("keyboard_shortcuts");
+        runAction("keyboard_shortcuts", "key");
         return;
       }
       if (target?.closest(".xterm")) return;
@@ -142,7 +142,7 @@ function Shell() {
       const typing = target && (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA");
       if (typing && !["palette", "home", "toggle_left_sidebar", "toggle_right_sidebar", "next_attention"].includes(action)) return;
       e.preventDefault();
-      runAction(action);
+      runAction(action, "key");
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);

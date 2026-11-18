@@ -16,7 +16,7 @@ function ownerMenu(e: React.MouseEvent, row: AppRow): void {
   if (!row.source) return;
   const menu = sourceMenu(row.worktreeId, row.source, getState());
   const items = [...menu.first, ...menu.last];
-  if (items.length > 0) openMenu(e, items);
+  if (items.length > 0) openMenu(e, items, "app");
 }
 
 export function Apps() {

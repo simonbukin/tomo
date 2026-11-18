@@ -68,6 +68,29 @@ tomo repo clone <url> <dest>
 `add` accepts any path inside a repository; the daemon records the top
 level. `remove` forgets the root; worktree metadata stays in the database.
 
+### space
+
+```bash
+tomo space list [--all]
+tomo space new [folder] [--name N] [--agent claude] [-- "first task"]
+tomo space new --project <repo> --branch <branch> [--agent codex] [-- "first task"]
+tomo space open <space>
+tomo space close <space>
+```
+
+A space is a place with tabs; a tab is one terminal. A worktree space is a
+git worktree of a project. A loose space is a name and a folder: each tab
+starts there, and can go anywhere.
+
+`list` shows the open spaces, the ones with tabs; `--all` adds the closed
+ones. `new` makes a loose space at the folder (default: the current folder),
+or with `--project` a new worktree on a new branch. Then it opens a first tab:
+a shell, or the agent from `--agent` with the words after `--` as its first
+message. `open` opens a space: its tabs, or a first shell. `close` ends the
+processes of a space's tabs and removes the tabs; the worktree or the loose
+space stays, so `open` brings it back. A space argument is an id, a name in
+any case, or a path. Archive is for worktrees only.
+
 ### worktree
 
 ```bash
@@ -402,14 +425,33 @@ command.
 
 ```bash
 tomo insights [--days 7] [--json]
+tomo insights events [--name 'menu.*'] [--limit 50] [--days 7] [--json]
+tomo insights sql "SELECT name, COUNT(*) FROM events GROUP BY 1 ORDER BY 2 DESC" [--json]
 ```
 
-What you used in Tomo: each command, setting, and control, with a count, then
-the commands and settings that you did not use in the period. The app records
-uses in the daemon's database on this machine. Nothing leaves the machine.
-The app records a command id, a setting with a short value, or a control's
-label with the region it sits in. It never records a path, a branch, or text
-that you type. Tomo deletes uses that are older than 90 days.
+Product events, kept in the daemon's database on this machine. Nothing leaves
+the machine. Each event has a time, a `name`, a `source` (`app`, `cli`,
+`agent`), and `props`: short words such as `via: "palette"`. An event never
+holds a path, a branch, or text that you type. Tomo deletes events that are
+older than 90 days.
+
+- The daemon records each call that changes something as `call.<method>`,
+  such as `call.pane_swap` or `call.worktree_open`. A call from the CLI in a
+  pane whose agent is live has the source `agent`. Reads, polls, hooks,
+  typing, focus, search, and resizes are not recorded.
+- The app records what never reaches the daemon: `view.opened {view}`,
+  `ui.changed {key, value}`, `command.ran {command, via}` where `via` is
+  `key`, `palette`, `menu`, `button`, or `mod`, `menu.opened {menu}`,
+  `menu.chose {menu, item}`, `palette.opened`, `settings.section {section}`,
+  `inspector.section {section, open}`, `theme.picked {theme}`, and
+  `mod.toggled {mod, on}`.
+
+`tomo insights` prints each event with its count by source, then the app
+events and commands that did not happen in the period. `events` prints the
+newest events; `--name` takes a glob. `sql` runs one read-only query on its
+own connection, stops it after 3 s, and prints at most 1000 rows. The table is
+`events (at_ms, name, source, props)`; `props` is JSON, so use
+`json_extract(props, '$.via')`.
 
 ### runtime
 

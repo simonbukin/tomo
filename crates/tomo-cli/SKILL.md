@@ -1,13 +1,15 @@
 # Tomo, for an agent in a Tomo pane
 
-Tomo keeps git worktrees, terminal panes, and coding agents for one person.
+Tomo keeps spaces, their tabs, and coding agents for one person. A space is a
+worktree of a project, or a loose space: a name and a folder. A tab is one
+terminal.
 You run in one of its panes. `tomo` is its command line; every command takes
 `--json` for output that a program reads.
 
 Your pane has these variables:
 
 - `TOMO_PANE_ID`: this pane. Commands that take a pane use it when you give none.
-- `TOMO_WORKTREE_ID`: the worktree of this pane.
+- `TOMO_WORKTREE_ID`: the space of this pane.
 - `TOMO_SOCKET`: the daemon's socket. Do not change it.
 
 ## Rules
@@ -26,8 +28,9 @@ Your pane has these variables:
 | Need | Command |
 |---|---|
 | What runs now | `tomo status`, `tomo ps [--worktree W]` |
+| Spaces | `tomo space list`, `tomo space new [folder] [--name N] [--agent claude] -- "<first task>"`, `tomo space new --project P --branch B`, `tomo space close S` |
 | Worktrees | `tomo worktree list`, `tomo worktree create <branch>`, `tomo worktree archive [W]` |
-| Panes | `tomo pane list`, `tomo pane create [-- <command...>]`, `tomo pane split [pane] --right` |
+| Terminals | `tomo pane list`, `tomo pane create [-- <command...>]` (a new tab) |
 | Type into a pane | `tomo pane send "<text>" --pane P` (ends with Enter; `--no-newline` to leave it out) |
 | Read a pane | `tomo pane read [pane]` (the screen), `tomo pane read [pane] --lines 40` (recent output) |
 | Close a pane | `tomo pane close [pane]` |
@@ -37,7 +40,8 @@ Your pane has these variables:
 | Servers and actions | `tomo runtime [W]`, `tomo action list`, `tomo action run <action>` |
 | Tabs | `tomo tab list`, `tomo tab create` |
 | Pull requests | `tomo pr [W]`, `tomo reviews`, `tomo review-open <repo> <number>` |
-| Other | `tomo repo list`, `tomo sessions`, `tomo kill <pid>`, `tomo hook`, `tomo hooks log`, `tomo integrations status`, `tomo config check`, `tomo insights`, `tomo daemon status`, `tomo checkpoint resolve <id>`, `tomo skill` |
+| What gets used | `tomo insights` (summary), `tomo insights events --name 'menu.*'`, `tomo insights sql "SELECT …"` (table `events`: at_ms, name, source, props JSON) |
+| Other | `tomo repo list`, `tomo sessions`, `tomo kill <pid>`, `tomo hook`, `tomo hooks log`, `tomo integrations status`, `tomo config check`, `tomo daemon status`, `tomo checkpoint resolve <id>`, `tomo skill` |
 
 | Addons | `tomo usage` (plan limits of Claude, Codex, and Pi), `tomo linear issue [W]` (the issue that a branch names), `tomo towns list` (names for new worktrees) |
 
