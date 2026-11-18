@@ -2,7 +2,7 @@ import type { AppLine } from "./addons/types";
 import { agentMark, effectiveState, subagentStatus, type Mark } from "./glyphs";
 import { durationLabel } from "./previewModel";
 import type { RowError } from "./store";
-import { KIND_LABEL, type AgentPresence, type AttentionItem, type Id, type Subagent, type Worktree } from "./types";
+import { KIND_LABEL, type AgentKind, type AgentPresence, type AttentionItem, type Id, type Subagent, type Worktree } from "./types";
 
 export type Tone = "warn" | "bad" | "mute";
 
@@ -19,6 +19,8 @@ export interface Line {
   tone?: Tone;
   sub?: boolean;
   kind?: string;
+  /** The agent of a head line, so a look can show its mark before the label. */
+  agent?: AgentKind;
   meta?: string;
   /** The text is what the agent does now: one line that decodes in place when it changes. */
   ticker?: boolean;
@@ -103,7 +105,7 @@ export function agentLines(input: RowInput): Line[] {
     const subs = a.subagents ?? [];
     const mark = agentMarkOf(a);
     if (QUIET.includes(mark.mark) && subs.length === 0) return [];
-    const head: Line = { key: a.pane_id, ...mark, label: a.kind, ...agentWords(a, input) };
+    const head: Line = { key: a.pane_id, ...mark, label: a.kind, agent: a.kind, ...agentWords(a, input) };
     const lines = subs.map((s, i): Line => ({ key: `${a.pane_id}:${s.id ?? `launch-${i}`}`, mark: subagentStatus(s.state), sub: true, text: s.description ?? s.label, tone: subTone(s) }));
     return [head, ...lines];
   });
@@ -137,7 +139,7 @@ function stateWords(agent: AgentPresence, input: RowInput): Pick<Line, "text" | 
 /** Every agent, idle ones too, with its session, its state, and for how long; its subagents with their kind and age. */
 export function hoverAgentLines(input: RowInput, now: number): Line[] {
   return input.agents.flatMap((a) => {
-    const head: Line = { key: a.pane_id, paneId: a.state === "exited" ? undefined : a.pane_id, ...agentMarkOf(a), label: a.kind, kind: a.session_ref ? `session ${shortSession(a.session_ref)}` : undefined, ...stateWords(a, input), meta: durationLabel(a.updated_at_ms, now) };
+    const head: Line = { key: a.pane_id, paneId: a.state === "exited" ? undefined : a.pane_id, ...agentMarkOf(a), label: a.kind, agent: a.kind, kind: a.session_ref ? `session ${shortSession(a.session_ref)}` : undefined, ...stateWords(a, input), meta: durationLabel(a.updated_at_ms, now) };
     const subs = (a.subagents ?? []).map((s, i): Line => ({
       key: `${a.pane_id}:${s.id ?? `launch-${i}`}`,
       mark: subagentStatus(s.state),

@@ -157,3 +157,22 @@
 [data-look="herdr"] .dialog-actions > :not(.primary, .btn-default, .btn-danger, .danger) { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
 [data-look="herdr"] .palette-active { background: var(--tint); color: var(--fg); }
 [data-look="herdr"] .palette-active mark { background: var(--accent-soft); }
+
+/* ---- agent marks: each agent in the colors of its own mark, taken from the terminal palette. The mark also
+   stands before an agent line and an agent entry of the palette. */
+:root:where([data-look="herdr"]) {
+  --agent-claude: color-mix(in srgb, var(--ansi-1) 55%, var(--ansi-3));
+  --agent-codex: var(--ansi-4);
+  --agent-pi-1: var(--ansi-1);
+  --agent-pi-2: var(--ansi-4);
+  --agent-pi-3: var(--ansi-3);
+}
+[data-look="herdr"] .proc-icon { opacity: 1; }
+[data-look="herdr"] .wt-line-icon { display: inline-block; margin-right: 6px; vertical-align: -1px; }
+[data-look="herdr"] .palette-item { grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 10px; }
+[data-look="herdr"] .palette-item > .palette-label { grid-column: 2; }
+[data-look="herdr"] .palette-item > .palette-side { grid-column: 3; }
+[data-look="herdr"] .palette-item > .palette-snippet { grid-column: 2 / -1; }
+[data-look="herdr"] .palette-icon { display: inline-block; grid-column: 1; justify-self: center; }
+[data-look="herdr"] .seg-icon { display: inline-block; flex: none; margin-right: 7px; }
+[data-look="herdr"] .seg:not(.seg-active) .seg-icon:not(.agent-mark-pi) { color: var(--fg-3); }

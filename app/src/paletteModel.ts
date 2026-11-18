@@ -1,4 +1,5 @@
 import type { MenuItem } from "./components/ui";
+import type { AgentKind } from "./types";
 
 export interface PaletteEntry {
   /** Stable id. The recency list stores it. */
@@ -17,6 +18,8 @@ export interface PaletteEntry {
   where?: string;
   /** A search hit: when it last changed. */
   at?: number;
+  /** An agent entry: its kind, so a look can show its mark. */
+  agent?: AgentKind;
 }
 
 export const MATCH = { none: -1, fuzzy: 0, substring: 1, prefix: 2, exact: 3 } as const;
