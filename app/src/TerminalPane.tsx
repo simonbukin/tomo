@@ -179,7 +179,7 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
           {pane && !pane.live && <span className="pane-note">exited {pane.exit_code ?? ""}</span>}
         </span>
         <span className="chip right" title={pane?.cwd}>
-          <span>{shortPath(pane?.cwd ?? "")}</span>
+          <span className="pane-cwd"><bdi>{shortPath(pane?.cwd ?? "")}</bdi></span>
           {splits && <IconButton label="Split right" shortcut={active ? shortcut("new_terminal") : undefined} onClick={() => splitPaneById(paneId, "horizontal")}><Columns2 className="icon" /></IconButton>}
           {splits && <IconButton label="Split down" shortcut={active ? shortcut("split_vertical") : undefined} onClick={() => splitPaneById(paneId, "vertical")}><Rows2 className="icon" /></IconButton>}
           {!lastPane && <IconButton label="Close pane" shortcut={active ? shortcut("close_pane") : undefined} onClick={() => closePane(paneId)}><X className="icon" /></IconButton>}
