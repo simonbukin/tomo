@@ -514,7 +514,7 @@ fn update_machine(target: &str) -> Result<String> {
     let here = String::from_utf8_lossy(&here.stdout).trim().to_string();
     let there = ssh_out(target, "uname -sm")?;
     if here != there {
-        anyhow::bail!("{target} is {there} and this Mac is {here}; build Tomo there instead");
+        anyhow::bail!("{target} is {there} and this machine is {here}; build Tomo there instead");
     }
     let dir = ssh_out(target, &remote_tomo_command(r#"dirname "$T""#))?.lines().last().unwrap_or_default().trim().to_string();
     if !dir.starts_with('/') {
