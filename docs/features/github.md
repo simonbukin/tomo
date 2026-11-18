@@ -36,7 +36,7 @@ the section. The groups follow who acts next:
 |---|---|
 | needs your review | `asked you`: the author asked you by name.<br>`new commits`: the author pushed after your last review, and that review did not approve.<br>`asked your team`: the author asked a team that you are in. |
 | your pull requests | you wrote it, and it is open (`why: mine`) |
-| recently merged | you wrote it, and it merged in the last 7 days (`why: merged`), the newest first |
+| recently merged | you wrote it, and it merged in the last 7 days (`why: merged`), the newest first. A search (`is:pr is:merged author:@me`) finds them, so the pull requests of other authors do not fill the page. |
 | other open pull requests | you reviewed it, it has approval, or it does not involve you. The group starts closed. |
 
 In a group, a draft comes after the others, then the newest activity comes

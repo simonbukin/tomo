@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::process::Output;
 use tomo_proto::{utc_ms, CheckState, ReviewDecision, ReviewList, ReviewPr, ReviewWhy};
 
-// ponytail: one page of the 100 newest open and the 30 newest merged pull requests of each repository; page with `pageInfo` if a repository has more.
+// ponytail: one page of the 100 newest open pull requests of each repository and of the 30 of yours that merged last; page with `pageInfo` if a repository has more.
 pub const QUERY: &str = include_str!("reviews.graphql");
 
 pub const FRESH_MS: u64 = 60_000;
@@ -18,6 +18,11 @@ pub const MERGED_FOR_MS: u64 = 7 * 24 * 60 * 60_000;
 
 pub fn search(repo: &str, qualifier: &str) -> String {
     format!("is:pr is:open repo:{repo} {qualifier}")
+}
+
+/// Your merged pull requests, the last updated first. A query for the repository would give those of all authors.
+pub fn merged_search(repo: &str) -> String {
+    format!("is:pr is:merged repo:{repo} author:@me sort:updated-desc")
 }
 
 fn nodes(v: &Value) -> impl Iterator<Item = &Value> {
@@ -108,7 +113,7 @@ pub fn parse(repo_id: &str, now_ms: u64, data: &Value) -> Vec<ReviewPr> {
     let mine = |p: &&Value| !me.is_empty() && p["author"]["login"] == me;
     let open = nodes(&data["repository"]["pullRequests"]).filter_map(|p| review_pr(repo_id, me, &direct, &any, p, mine(&p).then_some(ReviewWhy::Mine)));
     let recent = |p: &&Value| p["mergedAt"].as_str().and_then(utc_ms).is_some_and(|at| now_ms.saturating_sub(at) < MERGED_FOR_MS);
-    let merged = nodes(&data["repository"]["merged"]).filter(mine).filter(recent).filter_map(|p| review_pr(repo_id, me, &direct, &any, p, Some(ReviewWhy::Merged)));
+    let merged = nodes(&data["merged"]).filter(mine).filter(recent).filter_map(|p| review_pr(repo_id, me, &direct, &any, p, Some(ReviewWhy::Merged)));
     open.chain(merged).collect()
 }
 
@@ -196,7 +201,7 @@ mod tests {
 
     fn merged_data(prs: Vec<Value>, merged: Vec<Value>, direct: &[u64], any: &[u64]) -> Value {
         let found = |ns: &[u64]| json!({ "nodes": ns.iter().map(|n| json!({ "number": n })).collect::<Vec<_>>() });
-        json!({ "viewer": { "login": ME }, "repository": { "pullRequests": { "nodes": prs }, "merged": { "nodes": merged } }, "direct": found(direct), "any": found(any) })
+        json!({ "viewer": { "login": ME }, "repository": { "pullRequests": { "nodes": prs } }, "merged": { "nodes": merged }, "direct": found(direct), "any": found(any) })
     }
 
     const NOW: u64 = 1_791_626_400_000;
@@ -244,6 +249,13 @@ mod tests {
         let prs = parse("r", NOW, &merged_data(vec![], merged, &[], &[]));
         assert_eq!(prs.iter().map(|p| (p.number, p.why)).collect::<Vec<_>>(), vec![(20, ReviewWhy::Merged)]);
         assert!(prs[0].merged_ms.is_some() && !follows_upstream(&prs[0]));
+    }
+
+    #[test]
+    fn the_merged_pull_requests_come_from_a_search_for_yours() {
+        assert_eq!(merged_search("acme/acme"), "is:pr is:merged repo:acme/acme author:@me sort:updated-desc");
+        assert!(QUERY.contains("merged: search(query: $merged"), "not the newest merged pull requests of all authors");
+        assert!(!QUERY.contains("states: MERGED"));
     }
 
     #[test]

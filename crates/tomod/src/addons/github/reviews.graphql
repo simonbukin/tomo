@@ -1,11 +1,11 @@
-query($owner: String!, $name: String!, $direct: String!, $any: String!) {
+query($owner: String!, $name: String!, $direct: String!, $any: String!, $merged: String!) {
   viewer { login }
   repository(owner: $owner, name: $name) {
     pullRequests(states: OPEN, first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { ...pr } }
-    merged: pullRequests(states: MERGED, first: 30, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { ...pr mergedAt } }
   }
   direct: search(query: $direct, type: ISSUE, first: 100) { nodes { ... on PullRequest { number } } }
   any: search(query: $any, type: ISSUE, first: 100) { nodes { ... on PullRequest { number } } }
+  merged: search(query: $merged, type: ISSUE, first: 30) { nodes { ... on PullRequest { ...pr mergedAt } } }
 }
 
 fragment pr on PullRequest {

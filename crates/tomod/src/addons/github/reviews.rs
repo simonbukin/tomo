@@ -27,6 +27,7 @@ async fn ask(repo_id: Id, path: PathBuf, repo: String) -> Result<Vec<ReviewPr>, 
         format!("name={name}"),
         format!("direct={}", review_model::search(&repo, "user-review-requested:@me")),
         format!("any={}", review_model::search(&repo, "review-requested:@me")),
+        format!("merged={}", review_model::merged_search(&repo)),
         format!("query={}", review_model::QUERY),
     ];
     let args: Vec<&str> = ["api", "graphql"].into_iter().chain(fields.iter().flat_map(|f| ["-f", f.as_str()])).collect();
