@@ -43,14 +43,14 @@ export function parseMeta(value: unknown, name: string): ModMeta {
   return { slot, title, refreshMs, counts: o.counts === true };
 }
 
+type Life = { worker: Worker } | { stopped: string; at: number };
+
 interface Running {
   source: string;
-  worker: Worker | null;
+  life: Life;
   urls: string[];
   next: number;
   waiting: Map<number, (reply: Reply<unknown>) => void>;
-  stopped: string | null;
-  stoppedAt: number;
 }
 
 const running = new Map<string, Running>();
@@ -62,7 +62,7 @@ function start(name: string, source: string): Running {
   const modUrl = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
   const hostUrl = URL.createObjectURL(new Blob([HOST], { type: "text/javascript" }));
   const worker = new Worker(hostUrl, { type: "module", name: modUrl });
-  const r: Running = { source, worker, urls: [modUrl, hostUrl], next: 1, waiting: new Map(), stopped: null, stoppedAt: 0 };
+  const r: Running = { source, life: { worker }, urls: [modUrl, hostUrl], next: 1, waiting: new Map() };
   worker.onmessage = ({ data }) => {
     const done = r.waiting.get(data.id);
     r.waiting.delete(data.id);
@@ -74,10 +74,8 @@ function start(name: string, source: string): Running {
 }
 
 function stop(r: Running, why: string): void {
-  r.worker?.terminate();
-  r.worker = null;
-  r.stopped = why;
-  r.stoppedAt = Date.now();
+  if ("worker" in r.life) r.life.worker.terminate();
+  r.life = { stopped: why, at: Date.now() };
   r.urls.forEach((u) => URL.revokeObjectURL(u));
   r.waiting.forEach((done) => done({ ok: false, error: why }));
   r.waiting.clear();
@@ -86,14 +84,15 @@ function stop(r: Running, why: string): void {
 /** The worker for this source: a changed source starts a fresh one, which also clears the mod's own state. */
 function worker(name: string, source: string): Running {
   const r = running.get(name);
-  if (r && r.source === source && !(r.stopped && Date.now() - r.stoppedAt >= RETRY_MS)) return r;
+  if (r && r.source === source && !("stopped" in r.life && Date.now() - r.life.at >= RETRY_MS)) return r;
   if (r) stop(r, "replaced");
   return start(name, source);
 }
 
 function call<T>(name: string, source: string, message: Record<string, unknown>, limitMs = CALL_LIMIT_MS): Promise<Reply<T>> {
   const r = worker(name, source);
-  if (!r.worker) return Promise.resolve({ ok: false, error: r.stopped ?? "stopped" });
+  if ("stopped" in r.life) return Promise.resolve({ ok: false, error: r.life.stopped });
+  const live = r.life.worker;
   const id = r.next++;
   return new Promise((resolve) => {
     const timer = window.setTimeout(() => stop(r, `took longer than ${limitMs} ms, so Tomo stopped it and tries again in ${RETRY_MS / 1000} s`), limitMs);
@@ -101,7 +100,7 @@ function call<T>(name: string, source: string, message: Record<string, unknown>,
       window.clearTimeout(timer);
       resolve(reply as Reply<T>);
     });
-    r.worker!.postMessage({ id, ...message });
+    live.postMessage({ id, ...message });
   });
 }
 
