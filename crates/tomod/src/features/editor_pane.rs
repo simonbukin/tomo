@@ -5,7 +5,7 @@
 //! daemon refuses it when the file changed on disk since then.
 
 use crate::daemon::{err, internal, ok, Daemon, Inner};
-use crate::features::browser::surface_row;
+use crate::features::surface::editor_row;
 use notify::{RecursiveMode, Watcher};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -14,7 +14,7 @@ use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
-use tomo_proto::{EditorTarget, ErrorCode, Event, FileText, FileWritten, Id, PaneKind, RpcError, SplitDirection};
+use tomo_proto::{EditorTarget, ErrorCode, Event, FileText, FileWritten, Id, RpcError, SplitDirection};
 
 pub const MAX_BYTES: u64 = 2 * 1024 * 1024;
 
@@ -172,7 +172,7 @@ impl Daemon {
         let target = EditorTarget { path: rel, line: line.unwrap_or(1).max(1), col: col.unwrap_or(1).max(1) };
         let mut inner = self.lock();
         let tab_id = Self::surface_tab(&mut inner, &worktree_id, tab_id, &title)?;
-        let row = surface_row(&tab_id, &worktree_id, root, PaneKind::Editor, None, Some(target));
+        let row = editor_row(&tab_id, &worktree_id, root, target);
         let pane_id = Self::insert_surface_pane(&mut inner, row).map_err(internal)?;
         Self::place_pane(&mut inner, &tab_id, &pane_id, None, SplitDirection::Horizontal);
         Self::touch(&mut inner, &worktree_id);

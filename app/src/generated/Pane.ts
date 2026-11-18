@@ -14,10 +14,6 @@ export type Pane = { id: string, tab_id: string, worktree_id: string, title: str
  */
 process_cmd: string | null, kind: PaneKind, 
 /**
- * Current URL of a browser surface.
- */
-url: string | null, 
-/**
  * The file and cursor of an editor surface.
  */
 editor: EditorTarget | null, 

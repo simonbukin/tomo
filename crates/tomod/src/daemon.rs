@@ -519,7 +519,6 @@ impl Daemon {
             source: p.source.clone(),
             process_cmd: p.process_cmd.clone(),
             kind: p.row.kind,
-            url: p.row.url.clone(),
             editor: p.row.editor.clone(),
             hook_exit_code: p.hook_exit,
             keep_awake: p.row.keep_awake,
@@ -1200,7 +1199,6 @@ impl Daemon {
             session_ref: session_ref.clone(),
             created_at_ms: now_ms(),
             kind: PaneKind::Terminal,
-            url: None,
             editor: None,
             sleep: None,
             keep_awake: false,
@@ -1267,7 +1265,7 @@ impl Daemon {
     fn terminal_only(inner: &Inner, pane_id: &str) -> Result<(), RpcError> {
         match inner.panes.get(pane_id) {
             None => Err(err(ErrorCode::NotFound, "pane not found")),
-            Some(p) if !p.row.kind.has_pty() => Err(err(ErrorCode::BadRequest, "browser and editor panes have no terminal")),
+            Some(p) if !p.row.kind.has_pty() => Err(err(ErrorCode::BadRequest, "editor panes have no terminal")),
             Some(_) => Ok(()),
         }
     }
@@ -1354,7 +1352,7 @@ impl Daemon {
             inner.tabs.insert(t.id.clone(), t.clone());
         }
         for row in panes {
-            if !referenced.contains(&row.id) {
+            if !referenced.contains(&row.id) || row.kind == PaneKind::Browser {
                 let _ = inner.store.pane_delete(&row.id);
                 continue;
             }
@@ -1448,11 +1446,14 @@ impl Daemon {
         if let Err(e) = inner.store.attention_resolve_orphans(now_ms()) {
             tracing::warn!("resolve attention of closed panes: {e}");
         }
-        let empty_tabs: Vec<Id> =
-            inner.tabs.values().filter(|t| layout::pane_ids(&t.layout).iter().all(|p| !inner.panes.contains_key(p))).map(|t| t.id.clone()).collect();
-        for id in empty_tabs {
-            inner.tabs.remove(&id);
-            let _ = inner.store.tab_delete(&id);
+        let empty_tabs: Vec<TabRow> =
+            inner.tabs.values().filter(|t| layout::pane_ids(&t.layout).iter().all(|p| !inner.panes.contains_key(p))).cloned().collect();
+        for tab in empty_tabs {
+            inner.tabs.remove(&tab.id);
+            let _ = inner.store.tab_delete(&tab.id);
+            if tab.is_active {
+                Self::activate_recent_tab(&mut inner, &tab.worktree_id);
+            }
         }
         let fixups: Vec<TabRow> = inner
             .tabs
@@ -1463,7 +1464,8 @@ impl Daemon {
                     return None;
                 }
                 let layout = missing.iter().try_fold(t.layout.clone(), |l, p| layout::remove(&l, p))?;
-                Some(TabRow { layout, ..t.clone() })
+                let active_pane_id = t.active_pane_id.clone().filter(|p| !missing.contains(p)).or_else(|| layout::pane_ids(&layout).first().cloned());
+                Some(TabRow { layout, active_pane_id, ..t.clone() })
             })
             .collect();
         for t in fixups {
@@ -2821,8 +2823,6 @@ impl Daemon {
             }
             Call::CheckpointCreate(spec) => self.checkpoint_create(spec).await,
             Call::CheckpointResolve { id } => self.checkpoint_resolve(id).await,
-            Call::BrowserOpen { worktree_id, url, tab_id } => self.browser_open(worktree_id, url, tab_id),
-            Call::BrowserNavigate { pane_id, url } => self.browser_navigate(pane_id, url),
             Call::EditorOpen { worktree_id, path, line, col, tab_id } => self.editor_open(worktree_id, path, line, col, tab_id),
             Call::EditorCursor { pane_id, line, col } => self.editor_cursor(pane_id, line, col),
             Call::FsRead { worktree_id, path } => self.fs_read(worktree_id, path).await,
@@ -3226,6 +3226,52 @@ pub(crate) mod tests {
         let again = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
         again.restore().unwrap();
         assert_eq!(order(&again), "c* a d b", "the pins and the order survive a restart");
+        again.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_stored_browser_pane_is_removed_at_restore() {
+        let (dir, repo) = repo_fixture("browser-restore");
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.lock().config.shell = "/bin/sh".into();
+        daemon.handle_inner(0, Call::RepoAdd { path: repo.clone() }).await.unwrap();
+        let worktree_id = daemon.lock().worktrees.keys().next().unwrap().clone();
+        let split: Tab = serde_json::from_value(daemon.handle_inner(0, Call::TabCreate { worktree_id: worktree_id.clone(), title: Some("split".into()) }).await.unwrap()).unwrap();
+        let alone: Tab = serde_json::from_value(daemon.handle_inner(0, Call::TabCreate { worktree_id: worktree_id.clone(), title: Some("alone".into()) }).await.unwrap()).unwrap();
+        let terminal = split.active_pane_id.clone().unwrap();
+        {
+            let inner = daemon.lock();
+            let browser = |tab_id: &str, id: &str| PaneRow { id: id.into(), tab_id: tab_id.into(), kind: PaneKind::Browser, ..inner.panes[&terminal].row.clone() };
+            inner.store.pane_upsert(&browser(&split.id, "b1")).unwrap();
+            inner.store.pane_upsert(&browser(&alone.id, "b2")).unwrap();
+            inner.store.pane_delete(&alone.active_pane_id.clone().unwrap()).unwrap();
+            let split_row = TabRow {
+                layout: LayoutNode::Split { id: "s".into(), direction: SplitDirection::Vertical, ratio: 0.5, first: Box::new(layout::leaf(&terminal)), second: Box::new(layout::leaf("b1")) },
+                active_pane_id: Some("b1".into()),
+                ..inner.tabs[&split.id].clone()
+            };
+            let alone_row = TabRow { layout: layout::leaf("b2"), active_pane_id: Some("b2".into()), is_active: true, ..inner.tabs[&alone.id].clone() };
+            inner.store.tab_upsert(&split_row).unwrap();
+            inner.store.tab_upsert(&alone_row).unwrap();
+        }
+        daemon.shutdown();
+
+        let again = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        again.lock().config.shell = "/bin/sh".into();
+        again.restore().unwrap();
+        {
+            let inner = again.lock();
+            let tabs = Daemon::tabs_of(&inner, &worktree_id);
+            assert!(tabs.iter().all(|t| t.id != alone.id), "a tab that only held a browser pane is closed");
+            let split_now = tabs.iter().find(|t| t.id == split.id).unwrap();
+            assert_eq!(split_now.layout, layout::leaf(&terminal), "the browser leaf leaves the split");
+            assert_eq!(split_now.active_pane_id.as_deref(), Some(terminal.as_str()));
+            assert_eq!(tabs.iter().filter(|t| t.is_active).count(), 1, "another tab becomes active");
+            assert!(inner.panes.values().all(|p| p.row.kind != PaneKind::Browser));
+            assert!(inner.store.panes().unwrap().iter().all(|p| p.kind != PaneKind::Browser), "the rows are deleted");
+            assert!(inner.store.tabs().unwrap().iter().all(|t| t.id != alone.id));
+        }
         again.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
     }

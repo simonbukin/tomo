@@ -439,7 +439,6 @@ export const paneSchema = z.object({
     source: paneSourceSchema.nullable(),
     process_cmd: z.string().nullable(),
     kind: paneKindSchema,
-    url: z.string().nullable(),
     editor: editorTargetSchema.nullable(),
     hook_exit_code: z.number().nullable(),
     keep_awake: z.boolean()
