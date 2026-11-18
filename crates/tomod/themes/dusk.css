@@ -1,5 +1,5 @@
-/* label: Dusk · scheme: dark
- * Low contrast violet for late hours. */
+/* label: Dusk · scheme: dark · look: herdr
+ * Low contrast violet for late hours, in the herdr look: pill tabs, panes as cards on a darker ground. */
 :root {
   --bg: #1b1a24;
   --surface: #23212f;

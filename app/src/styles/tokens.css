@@ -75,6 +75,45 @@
   --radius: 0;
   --radius-md: 0;
 
+  /* look: the shape and density of the chrome, apart from color. Slab values; a look or a theme sets others.
+     See docs/theming.md, "Looks". Every value here keeps slab exactly as it was. */
+  --chrome: var(--bg);
+  --canvas: var(--bg);
+  --select-bg: var(--fg);
+  --select-fg: var(--bg);
+  --select-fg-2: var(--select-fg);
+  --select-dim: 0.78;
+  --head-h: var(--u);
+  --status-h: var(--u);
+  --row-rule: inset 0 -1px 0 var(--line);
+  --row-rule-active: inset 0 -1px 0 var(--select-bg);
+  --row-inset: 0px;
+  --row-gap: 0px;
+  --row-radius: 0px;
+  --tabbar-h: var(--u);
+  --tabbar-pad: 0px;
+  --tab-h: var(--u);
+  --tab-gap: 0px;
+  --tab-pad: var(--inset);
+  --tab-radius: var(--radius-sm);
+  --tab-rule: inset -1px 0 0 var(--line);
+  --tab-active-bg: var(--select-bg);
+  --tab-active-fg: var(--select-fg);
+  --tab-active-frame: none;
+  --pane-pad: 0px;
+  --pane-gap: 1px;
+  --pane-gap-bg: var(--line);
+  --pane-radius: 0px;
+  --pane-frame: none;
+  --pane-frame-active: none;
+  --legend-h: var(--u);
+  --legend-font: var(--mono);
+  --term-pad: var(--sp-2) var(--sp-1) var(--sp-1) var(--inset);
+  --control-radius: 0px;
+  --float-radius: 0px;
+  --font-meta: var(--mono);
+  --fw-body: 500;
+
   /* motion: one curve, two speeds, no scale */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in: cubic-bezier(0.2, 0.8, 0.2, 1);

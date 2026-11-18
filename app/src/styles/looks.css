@@ -1,0 +1,159 @@
+/* Looks: the shape and density of the app, apart from color. A theme picks one with `look:` in its header;
+ * theme.ts sets it as `data-look` on the root. Slab is tokens.css itself. A look block has the specificity
+ * of `:root`, so it wins over tokens.css (it loads later) and a theme file's own `:root` wins over it.
+ *
+ * herdr: two grounds, soft geometry, quiet selection. The chrome is darker than the panes, so the terminals
+ * read as lit cards on a dark frame. Rows and tabs are pills inside an inset; a selected thing is a tint of
+ * the text color, never an inversion. Geist at 400, sentence case, no hover fade. */
+
+:root:where([data-look="herdr"]) {
+  --chrome: color-mix(in srgb, var(--bg) 66%, black);
+  --canvas: color-mix(in srgb, var(--bg) 80%, black);
+  --raised: color-mix(in srgb, var(--fg) 10%, var(--chrome));
+  --tint: color-mix(in srgb, var(--fg) 9%, transparent);
+  --tint-hover: color-mix(in srgb, var(--fg) 5.5%, transparent);
+
+  --select-bg: var(--tint);
+  --select-fg: var(--fg);
+  --select-fg-2: var(--fg-2);
+  --select-dim: 1;
+
+  --head-h: 38px;
+  --status-h: var(--u);
+  --row-rule: none;
+  --row-rule-active: none;
+  --row-inset: 8px;
+  --row-gap: 2px;
+  --row-radius: 8px;
+  --tabbar-h: 36px;
+  --tabbar-pad: 8px;
+  --tab-h: 28px;
+  --tab-gap: 3px;
+  --tab-pad: 10px;
+  --tab-radius: 7px;
+  --tab-rule: none;
+  --tab-active-bg: var(--raised);
+  --tab-active-fg: var(--fg);
+  --tab-active-frame: inset 0 0 0 1px var(--line);
+  --pane-pad: 8px;
+  --pane-gap: 8px;
+  --pane-gap-bg: transparent;
+  --pane-radius: 10px;
+  --pane-frame: inset 0 0 0 1px var(--line);
+  --pane-frame-active: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent);
+  --legend-h: 30px;
+  --legend-font: var(--font-ui);
+  --term-pad: 10px 10px 6px 14px;
+  --control-radius: 6px;
+  --float-radius: 10px;
+  --radius-sm: 5px;
+  --radius: 8px;
+  --radius-md: 10px;
+
+  --font-ui: "Geist", -apple-system, system-ui, sans-serif;
+  --font-meta: var(--font-ui);
+  --fw-body: 400;
+  --dur-hover: 0ms;
+  --dur-fast: 80ms;
+  --ease-out: cubic-bezier(0.33, 1, 0.68, 1);
+}
+
+/* ---- text: regular body, medium names, and the selection a soft accent */
+[data-look="herdr"] ::selection { background: var(--accent-soft); color: var(--fg); }
+[data-look="herdr"] :is(button, .btn) { font-weight: 500; }
+[data-look="herdr"] .wt-name, [data-look="herdr"] .wt-header-name, [data-look="herdr"] .center-title { font-weight: 500; }
+
+/* ---- hover is a light tint on every ground, darker than the selection */
+[data-look="herdr"] :is(.wt-row, .side-row, .repo-head, .machine-head, .rail-wt, .rail-btn, .file-row, .tab, .bottom-item, .seg, .settings-tab, .btn-ghost, .btn-icon):not(.wt-active, .tab-active, .seg-active, .file-selected, [aria-current]):hover { background: var(--tint-hover); }
+
+/* ---- sidebar: pill rows inside an inset, quiet section heads, no rules between rows */
+[data-look="herdr"] .side-nav { padding: 6px 0; }
+[data-look="herdr"] .side-row { height: 30px; font-weight: 400; }
+[data-look="herdr"] .side-lens { height: 32px; padding-left: 16px; background: none; box-shadow: none; color: var(--fg-3); font-size: var(--fs-1); font-weight: 500; }
+[data-look="herdr"] .machine-head, [data-look="herdr"] .repo-head { margin: 0 var(--row-inset); padding-left: calc(var(--inset) - var(--row-inset)); border-radius: var(--row-radius); background: none; box-shadow: none; }
+[data-look="herdr"] .machine-name { font-weight: 500; font-size: var(--fs-1); color: var(--fg-2); }
+[data-look="herdr"] .machine-empty { box-shadow: none; }
+[data-look="herdr"] .wt-row > .wt-more { background: var(--raised); border-radius: var(--control-radius); }
+[data-look="herdr"] .wt-active .wt-more { background: var(--raised); color: var(--fg); }
+[data-look="herdr"] .wt-active .wt-link-stack { --link-ring: var(--chrome); }
+[data-look="herdr"] .rail-btn, [data-look="herdr"] .rail-wt { border-radius: var(--control-radius); }
+
+/* ---- space avatars: a white letter on one of eight hues */
+[data-look="herdr"] .space-avatar { border-radius: 5px; color: #ffffff; font-weight: 600; }
+[data-look="herdr"] .space-avatar[data-hue="1"] { background: #22a99a; }
+[data-look="herdr"] .space-avatar[data-hue="2"] { background: #e3814f; }
+[data-look="herdr"] .space-avatar[data-hue="3"] { background: #5b8def; }
+[data-look="herdr"] .space-avatar[data-hue="4"] { background: #8b7cf6; }
+[data-look="herdr"] .space-avatar[data-hue="5"] { background: #c9932f; }
+[data-look="herdr"] .space-avatar[data-hue="6"] { background: #d9649a; }
+[data-look="herdr"] .space-avatar[data-hue="7"] { background: #3f9bb3; }
+[data-look="herdr"] .space-avatar[data-hue="8"] { background: #3fae6a; }
+[data-look="herdr"] .wt-active .space-avatar { color: #ffffff; }
+[data-look="herdr"] .space-avatar-badge, [data-look="herdr"] .wt-active .space-avatar-badge { background: var(--chrome); border-radius: 50%; }
+
+/* ---- heads and the tab bar: one dark band, pill tabs, no rule between the head and the tabs */
+[data-look="herdr"] .center-head { box-shadow: none; }
+[data-look="herdr"] .actionbar > * { box-shadow: none; }
+[data-look="herdr"] .actionbar { align-items: center; gap: 2px; padding-right: 6px; }
+[data-look="herdr"] .actionbar .btn, [data-look="herdr"] .actionbar button { height: 28px; padding: 0 10px; border-radius: var(--control-radius); }
+[data-look="herdr"] .actionbar .btn-icon { width: 28px; padding: 0; }
+[data-look="herdr"] .center-head .side-toggle + .center-title, [data-look="herdr"] .center-head .side-toggle + .wt-header { box-shadow: none; }
+[data-look="herdr"] .side-head .side-toggle { width: 28px; height: 28px; align-self: center; margin-right: 6px; border-radius: var(--control-radius); }
+[data-look="herdr"] .top-brand { margin: 6px 0; height: 28px; border-radius: var(--control-radius); }
+[data-look="herdr"] .tabbar { box-shadow: inset 0 -1px 0 var(--line); }
+[data-look="herdr"] .tab { flex: 0 1 auto; max-width: 220px; font-size: 12.5px; }
+[data-look="herdr"] .tab-title { flex: 0 1 auto; padding-right: 4px; }
+[data-look="herdr"] .tab-close { width: 20px; height: 20px; margin-right: 4px; border-radius: 5px; color: var(--fg-3); }
+[data-look="herdr"] .tab-close:hover { background: var(--tint-hover); color: var(--fg); }
+[data-look="herdr"] .tab:not(.tab-active) { padding-right: 10px; }
+[data-look="herdr"] .tab:not(.tab-active) .tab-close { position: absolute; top: 4px; right: 0; background: color-mix(in srgb, var(--fg) 5.5%, var(--chrome)); }
+[data-look="herdr"] .tab:not(.tab-active) .tab-close:hover { background: color-mix(in srgb, var(--fg) 11%, var(--chrome)); }
+[data-look="herdr"] .tab-close .icon { width: 12px; height: 12px; }
+[data-look="herdr"] .tab-newdrop { align-self: center; height: var(--tab-h); border-radius: var(--tab-radius); }
+[data-look="herdr"] .tab-dragging { border-radius: var(--tab-radius); }
+
+/* ---- panes: cards on the canvas, a gap instead of a rule, the focused card framed in the accent */
+[data-look="herdr"] .pane { overflow: hidden; }
+[data-look="herdr"] .pane-legend { box-shadow: inset 0 -1px 0 var(--line); font-size: var(--fs-1); }
+[data-look="herdr"] .pane-legend .chip strong { font-weight: 500; }
+[data-look="herdr"] .splitter:hover { background: transparent; }
+[data-look="herdr"] body.resizing-h .splitter-horizontal, [data-look="herdr"] body.resizing-v .splitter-vertical { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+
+/* ---- status bar: plain text on the chrome, no cells */
+[data-look="herdr"] .bottom-strip { box-shadow: inset 0 1px 0 var(--line); }
+[data-look="herdr"] .bottom-left, [data-look="herdr"] .bottom-right { box-shadow: none; }
+[data-look="herdr"] .bottom-item { margin: 3px 0; height: 22px; border-radius: var(--control-radius); }
+[data-look="herdr"] .bottom-left .btn-icon, [data-look="herdr"] .bottom-right .btn-icon { width: 24px; height: 22px; margin: 3px 2px; border-radius: var(--control-radius); }
+
+/* ---- controls: in a form, rounded fields and a segmented control as a sunken track with a raised pill.
+   A toolbar keeps its flat cells, so its row height stays the same. */
+[data-look="herdr"] :is(.dialog, .settings-body, .popover) :is(input, select, textarea, .select-trigger) { border-radius: var(--control-radius); background: var(--chrome); }
+[data-look="herdr"] :is(.dialog, .settings-body, .popover) :is(input, textarea):focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--accent); }
+[data-look="herdr"] .dialog .segmented { gap: 2px; padding: 3px; border-radius: 8px; background: var(--chrome); box-shadow: none; }
+[data-look="herdr"] .dialog .seg { height: 26px; min-height: 26px; border-radius: 6px; }
+[data-look="herdr"] .seg + .seg { box-shadow: none; }
+[data-look="herdr"] .segmented > .glide { border-radius: 6px; }
+[data-look="herdr"] .dialog .segmented > .glide { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+[data-look="herdr"] .seg-active, [data-look="herdr"] .seg-active:hover { color: var(--fg); }
+[data-look="herdr"] .segmented > .seg-active, [data-look="herdr"] .segmented > .seg-active:hover { background: transparent; }
+
+/* ---- the greeting and a scope name: the text face, semibold, as written */
+[data-look="herdr"] :is(.home-hello, .scope-name) { font-family: var(--font-ui); font-size: 26px; font-weight: 600; letter-spacing: -0.01em; text-transform: none; }
+[data-look="herdr"] button.primary, [data-look="herdr"] .btn-default { background: var(--fg); color: var(--chrome); border-radius: var(--control-radius); }
+[data-look="herdr"] button.primary:hover, [data-look="herdr"] .btn-default:hover { background: var(--fg); opacity: 0.9; }
+[data-look="herdr"] .btn-subtle { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+
+/* ---- floating surfaces: rounded, a raised ground, rows as pills in an inset */
+[data-look="herdr"] :is(.menu-popup, .select-popup, .combobox-popup) { padding: 4px; }
+[data-look="herdr"] :is(.menu-item, .select-item, .combobox-item) { height: 30px; padding: 0 10px; border-radius: 6px; }
+[data-look="herdr"] :is(.menu-item, .select-item, .combobox-item)[data-highlighted] { background: var(--tint); color: var(--fg); }
+[data-look="herdr"] .menu-item.menu-danger[data-highlighted] { background: var(--danger-soft); color: var(--danger); }
+[data-look="herdr"] .dialog { background: color-mix(in srgb, var(--bg) 92%, white); }
+[data-look="herdr"] .dialog-title { height: 48px; padding: 0 20px; font-size: var(--fs-3); font-weight: 500; }
+[data-look="herdr"] .dialog > * { margin-left: 20px; margin-right: 20px; }
+[data-look="herdr"] .dialog > .dialog-title, [data-look="herdr"] .dialog > .dialog-actions { margin-left: 0; margin-right: 0; }
+[data-look="herdr"] .dialog-actions { gap: 8px; height: auto; margin-top: var(--sp-4); padding: 12px 20px; background: transparent; box-shadow: inset 0 1px 0 var(--line); }
+[data-look="herdr"] .dialog-actions > * { height: 32px; padding: 0 14px; border-radius: var(--control-radius); box-shadow: none; }
+[data-look="herdr"] .dialog-actions > :not(.primary, .btn-default, .btn-danger, .danger) { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+[data-look="herdr"] .palette-active { background: var(--tint); color: var(--fg); }
+[data-look="herdr"] .palette-active mark { background: var(--accent-soft); }

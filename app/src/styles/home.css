@@ -121,6 +121,7 @@
 .gallery-shell { --right-col: 0px; width: 560px; height: 1260px; border: 1px solid var(--line); overflow: hidden; }
 .gallery-shell[data-shell="open"] { --left-col: 280px; }
 .gallery-shell[data-shell="minimal"] { --left-col: 48px; width: 360px; }
+.gallery-workspace { --left-col: 268px; --left-open: 268px; --right-col: 0px; --right-open: 0px; width: 1240px; height: 720px; border: 1px solid var(--line); overflow: hidden; }
 .gallery-home { display: flex; width: 900px; height: 700px; border: 1px solid var(--line); overflow: hidden; }
 .gallery-inspector { width: 300px; height: 520px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .repo-avatar-cell { display: flex; align-items: center; }

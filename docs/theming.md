@@ -73,17 +73,75 @@ in the folder with a built-in name replaces that built-in.
 | `graphite` | dark | cool grey, rounded panes as cards on a darker ground, tinted selection |
 | `porcelain` | light | white panes on a cool ground, rounded, tinted selection |
 | `moss` | dark | green-grey, rounded panes as cards, tinted selection |
-| `dusk` | dark | blue-violet colors on the slab shape |
+| `dusk` | dark | blue-violet colors in the herdr look: pill tabs, panes as cards on a darker ground |
 | `sand` | light | warm paper colors on the slab shape |
 | `contrast` | dark | black and white with a yellow accent, for high contrast |
 
 `system` follows the macOS appearance live, with `light` and `dark`.
 
 A theme file sets the 14 color tokens on `:root`, the 16 terminal colors
-(`--ansi-0` to `--ansi-15`, all or none), and any other rule for the shape
-of the app. Settings shows each theme as a swatch. The daemon watches the
+(`--ansi-0` to `--ansi-15`, all or none), its look (see [Looks](#looks)),
+and any other rule for the shape of the app. Settings shows each theme as a swatch. The daemon watches the
 folder, so a saved change shows at once. `crates/tomod/themes/` holds the
 built-in files; `crates/tomod/src/themes.rs` lists them.
+
+## Looks
+
+A theme has two parts: the colors, and the look. The look is the shape and
+the density: spacing, row and head heights, radii, rules, the grounds of
+the chrome and the panes, faces and weights, and how a selection shows. The
+header comment of a theme picks the look:
+
+```css
+/* label: Dusk · scheme: dark · look: herdr */
+```
+
+`look` is `slab` or `herdr`. With no `look`, or an unknown one, the look is
+`slab`. `applyTheme` in `app/src/theme.ts` sets it as
+`data-look="slab|herdr"` on the root element.
+
+The look tokens are in the look group of `app/src/styles/tokens.css`, with
+the slab values. `app/src/styles/looks.css` sets the herdr values under
+`:root:where([data-look="herdr"])`, and adds the few rules that a token
+cannot give. That block has the specificity of `:root`, so a theme file
+can still set any look token in its own `:root` block.
+
+| Token | Slab | Herdr | Use |
+|---|---|---|---|
+| `--chrome` | `--bg` | `--bg` 66% to black | sidebar, heads, tab bar, status bar |
+| `--canvas` | `--bg` | `--bg` 80% to black | the ground under the pane cards |
+| `--select-bg`, `--select-fg` | `--fg`, `--bg` | `--fg` at 9%, `--fg` | a selected row, menu item, or view |
+| `--head-h`, `--tabbar-h`, `--tab-h` | 28, 28, 28 px | 38, 36, 28 px | heights of a column head, the tab bar, a tab |
+| `--status-h`, `--legend-h` | 28, 28 px | 28, 30 px | the status bar, a pane legend |
+| `--row-rule`, `--row-inset`, `--row-gap`, `--row-radius` | 1 px rule, 0, 0, 0 | none, 8, 2, 8 px | a sidebar row |
+| `--tab-rule`, `--tab-gap`, `--tab-radius` | 1 px rule, 0, 0 | none, 3, 7 px | a tab |
+| `--tab-active-bg`, `--tab-active-frame` | the selection, none | raised, 1 px frame | the active tab |
+| `--pane-pad`, `--pane-gap`, `--pane-radius` | 0, 1 px rule, 0 | 8, 8, 10 px | pane cards |
+| `--pane-frame`, `--pane-frame-active` | none, none | 1 px `--line`, 1 px accent | the frame of a card |
+| `--term-pad` | 8 4 4 14 px | 10 10 6 14 px | the inset of a terminal |
+| `--control-radius`, `--float-radius` | 0, 0 | 6, 10 px | buttons and fields; menus and dialogs |
+| `--font-ui`, `--font-meta`, `--legend-font`, `--fw-body` | Sofia Sans, Red Hat Mono, Red Hat Mono, 500 | Geist, Geist, Geist, 400 | faces and weight |
+
+### The slab look
+
+Slab is the first look of Tomo. `slab-dark`, `slab-light`, `graphite`,
+`porcelain`, `moss`, `sand`, and `contrast` use it. `graphite`, `moss`, and
+`porcelain` add their own shape rules in their files. These were the rules
+of `DESIGN.md` before the herdr look:
+
+- Tomo is a strict grid of square cells. A row, a head, a button, a tab,
+  and a status cell are one unit (`--u`, 28 px) tall.
+- Surfaces run full bleed and sit edge to edge. Rules divide them. There is
+  no gutter between panes, cards, or columns.
+- Space between cells is a rule, not a gap.
+- Every corner is square. The radius tokens are 0.
+- Selection is inversion. The selected tab, row, view, lens, menu item, and
+  palette result take `--fg` as their background and `--bg` as their text.
+  `--accent` is the same value as `--fg`, so there is no brand hue.
+- The selection block that glides to the selected tab or row is an inverted
+  cell.
+- Sofia Sans at 500 is the text face. Names and heads are 600 or 700.
+- Hover fades in 120 ms on `cubic-bezier(0.2, 0.8, 0.2, 1)`.
 
 ## Bad values
 

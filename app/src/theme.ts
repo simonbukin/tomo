@@ -8,6 +8,19 @@ export type Token = (typeof TOKENS)[number];
 export type Palette = Record<Token, string>;
 export type Scheme = "light" | "dark";
 
+/** The shapes a theme can pick with `look:` in its header comment. Slab is the default. See app/src/styles/looks.css. */
+export const LOOKS = ["slab", "herdr"] as const;
+export type Look = (typeof LOOKS)[number];
+
+const isLook = (v: string): v is Look => (LOOKS as readonly string[]).includes(v);
+
+/** The `look:` of a theme's header comment, the same header that names its label and scheme. */
+export function themeLook(css: string): Look {
+  const head = /^\s*\/\*([\s\S]*?)\*\//.exec(css)?.[1] ?? "";
+  const named = head.split(/[\n·]/).map((part) => /^\s*\*?\s*look\s*:\s*([a-z-]+)\s*$/i.exec(part)?.[1]?.toLowerCase()).find(Boolean) ?? "slab";
+  return isLook(named) ? named : "slab";
+}
+
 export const BASE_THEMES = ["slab-dark", "slab-light"] as const;
 export type BaseThemeId = (typeof BASE_THEMES)[number];
 
@@ -48,6 +61,7 @@ export interface ResolvedTheme {
   palette: Palette;
   /** The 16 terminal colors, black to bright white, when the theme sets them. */
   ansi: string[];
+  look: Look;
   css: string;
 }
 
@@ -74,7 +88,7 @@ export function resolveTheme(config: ThemeConfig | null | undefined, osDark: boo
   const merged: Palette = { ...themed, ...overrides };
   const accentChanged = merged.accent !== themed.accent && !overrides.accent_soft;
   const palette = accentChanged ? { ...merged, accent_soft: mixHex(merged.accent, merged.bg, scheme === "dark" ? 0.18 : 0.14) } : merged;
-  return { id: file.name, scheme, palette, ansi, css: file.css };
+  return { id: file.name, scheme, palette, ansi, look: themeLook(file.css), css: file.css };
 }
 
 export const cssVar = (token: Token) => `--${token.replace(/_/g, "-")}`;
@@ -106,6 +120,7 @@ export function themeStyle(theme: ResolvedTheme): string {
 export function applyTheme(root: HTMLElement, theme: ResolvedTheme): void {
   root.dataset.theme = theme.scheme;
   root.dataset.themeName = theme.id;
+  root.dataset.look = theme.look;
   TOKENS.forEach((t) => root.style.removeProperty(cssVar(t)));
   const doc = root.ownerDocument;
   const style = doc.getElementById(STYLE_ID) ?? doc.head.appendChild(Object.assign(doc.createElement("style"), { id: STYLE_ID }));
