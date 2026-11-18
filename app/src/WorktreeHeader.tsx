@@ -1,4 +1,5 @@
-import { Ellipsis, FolderOpen, Star } from "lucide-react";
+import { Copy, Ellipsis, FolderOpen, Star } from "lucide-react";
+import { machineOf } from "./spaces";
 import { appUrl, builtins } from "./addons";
 import { needsMeItem } from "./activityModel";
 import { focusPane, openExternalFor, openExternalUrl, resolveCheckpoint } from "./actions";
@@ -68,8 +69,9 @@ function EditorButton({ worktree: w }: { worktree: Worktree }) {
   const shortcut = useShortcuts();
   const label = editor.charAt(0).toUpperCase() + editor.slice(1);
   const key = shortcut("open_editor");
+  const machine = machineOf(w.id);
   return (
-    <Tooltip content={<span className="tip-row">Open in {label}{key && <kbd className="tip-kbd">{key}</kbd>}</span>}>
+    <Tooltip content={<span className="tip-row">Open in {label}{machine ? ` on ${machine}` : ""}{key && <kbd className="tip-kbd">{key}</kbd>}</span>}>
       <Button variant="ghost" size="sm" className="action-btn" onClick={() => openExternalFor(w.id, "editor")}>
         {label}
       </Button>
@@ -79,9 +81,10 @@ function EditorButton({ worktree: w }: { worktree: Worktree }) {
 
 function FinderButton({ worktree: w }: { worktree: Worktree }) {
   const shortcut = useShortcuts();
+  const machine = machineOf(w.id);
   return (
-    <IconButton label="Reveal in Finder" shortcut={shortcut("reveal_finder")} className="action-btn" onClick={() => openExternalFor(w.id, "finder")}>
-      <FolderOpen className="icon" />
+    <IconButton label={machine ? `Copy path on ${machine}` : "Reveal in Finder"} shortcut={shortcut("reveal_finder")} className="action-btn" onClick={() => openExternalFor(w.id, "finder")}>
+      {machine ? <Copy className="icon" /> : <FolderOpen className="icon" />}
     </IconButton>
   );
 }

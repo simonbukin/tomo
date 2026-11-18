@@ -32,6 +32,8 @@ pub fn state_mut(inner: &mut Inner) -> &mut State {
     inner.addons.downcast_mut().expect(NOT_FILLED)
 }
 
+use crate::remote::Relay;
+
 pub fn seams() -> Seams {
     Seams {
         worktree_namer: Some(towns::name_worktree),
@@ -45,22 +47,22 @@ pub fn seams() -> Seams {
     }
 }
 
-fn mirror_event(addons: &mut serde_json::Value, event: &tomo_proto::Event) -> bool {
+fn mirror_event(addons: &mut serde_json::Value, event: &tomo_proto::Event) -> Relay {
     use tomo_proto::Event;
     let list = |addons: &mut serde_json::Value, key: &str| -> Vec<serde_json::Value> { addons.get_mut(key).map(std::mem::take).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default() };
     match event {
         Event::ActionsChanged { set } => {
             let kept = list(addons, "actions").into_iter().filter(|s| s["worktree_id"] != set.worktree_id.as_str());
             addons["actions"] = kept.chain(serde_json::to_value(set).ok()).collect();
-            true
+            Relay::Forward
         }
         Event::EndpointsChanged { worktree_id, endpoints } => {
             let kept = list(addons, "endpoints").into_iter().filter(|e| e["worktree_id"] != worktree_id.as_str());
             addons["endpoints"] = kept.chain(endpoints.iter().filter_map(|e| serde_json::to_value(e).ok())).collect();
-            true
+            Relay::Forward
         }
-        Event::ReviewsChanged { .. } | Event::UsageChanged { .. } | Event::LinearChanged { .. } => false,
-        _ => true,
+        Event::ReviewsChanged { .. } | Event::UsageChanged { .. } | Event::LinearChanged { .. } => Relay::Drop,
+        _ => Relay::Forward,
     }
 }
 

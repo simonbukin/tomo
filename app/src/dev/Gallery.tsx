@@ -143,6 +143,7 @@ const REMOTE_SPACES = [
 const MACHINES = [
   { name: "studio", target: "you@studio", state: "connected", problem: null, host_name: "Studio", version: "0.1.0" },
   { name: "attic", target: "you@attic", state: "unreachable", problem: "ssh: connect to host attic port 22: Operation timed out", host_name: null, version: null },
+  { name: "nas", target: "you@nas", state: "connected", problem: null, host_name: "nas", version: "0.1.0" },
 ] as const;
 
 function seed(): void {

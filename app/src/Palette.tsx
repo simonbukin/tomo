@@ -1,4 +1,5 @@
 import { track } from "./insights";
+import { machineOf } from "./spaces";
 import { ChevronRight, Search } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { playMask } from "./glyphMaskPlay";
@@ -126,7 +127,9 @@ export function localGroups(s: State, scope: Scope): LocalGroup[] {
 }
 
 function hitEntry(s: State, hit: SearchHit, text: string): PaletteEntry {
-  const where = s.worktrees.find((w) => w.id === hit.worktree_id)?.name;
+  const name = s.worktrees.find((w) => w.id === hit.worktree_id)?.name;
+  const machine = hit.worktree_id ? machineOf(hit.worktree_id) : null;
+  const where = machine ? `${name ?? "?"} · ${machine}` : name;
   return { key: hit.key, label: hit.label, snippet: hit.snippet ?? undefined, where, at: hit.at_ms ?? undefined, run: () => void openHit(hit, text) };
 }
 

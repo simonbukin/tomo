@@ -2,7 +2,7 @@
 
 use crate::addons::{actions, github, linear, runtime, towns, usage};
 use crate::daemon::{ok, Daemon, Inner};
-use crate::machines::{self, PEER};
+use crate::machines;
 use serde_json::Value;
 use std::sync::Arc;
 use tomo_proto::{ActivityEvent, Call, RpcError, Snapshot, TownPr};
@@ -14,10 +14,10 @@ pub fn is_slow(call: &Call) -> bool {
 
 pub async fn handle(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<Value, RpcError> {
     let tracked = crate::daemon::tracked_call(&call);
-    let remote = machines::route(&daemon.lock(), client_id, &call);
-    let result = match remote {
-        Some(sent) => machines::answer(sent.and_then(|(machine, call)| machines::send(daemon, client_id, &machine, call))).await,
-        None => route(daemon, client_id, call).await,
+    let route = machines::route(&daemon.lock(), client_id, &call);
+    let result = match machines::send_routed(daemon, client_id, route) {
+        Some(sent) => machines::answer(sent).await,
+        None => route_here(daemon, client_id, call).await,
     };
     if let Some(name) = tracked.filter(|_| result.is_ok()) {
         daemon.record_call(client_id, name);
@@ -25,7 +25,7 @@ pub async fn handle(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<
     result
 }
 
-async fn route(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<Value, RpcError> {
+async fn route_here(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<Value, RpcError> {
     match call {
         Call::Subscribe => {
             let core = daemon.subscribe(client_id)?;
@@ -49,7 +49,17 @@ async fn route(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<Value
             }
             Ok(cleared)
         }
+        call @ Call::Search { .. } => {
+            daemon.handle(client_id, call.clone()).await?;
+            let mut inner = daemon.lock();
+            let machines = match is_peer(&inner, client_id) {
+                true => vec![],
+                false => machines::search_everywhere(&mut inner, client_id, &call),
+            };
+            ok(serde_json::json!({ "machines": machines }))
+        }
         Call::MachineList => ok(machines::views(&daemon.lock())),
+        Call::OpenOnMachine { machine, path, line } => machines::open_on_machine(daemon, &machine, &path, line),
         Call::MachineAdd { name, target } => machines::add(daemon, name, target),
         Call::MachineRemove { name } => machines::remove(daemon, &name),
         Call::MachineDial { name } => machines::dial(daemon, &name),
@@ -86,5 +96,5 @@ fn town_pr(inner: &Inner, worktree_id: &str, events: &[ActivityEvent]) -> Option
 }
 
 fn is_peer(inner: &Inner, client_id: u64) -> bool {
-    inner.clients.get(&client_id).is_some_and(|c| c.source == PEER)
+    inner.clients.get(&client_id).is_some_and(|c| c.is_peer())
 }

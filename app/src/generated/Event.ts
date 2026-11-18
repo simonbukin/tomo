@@ -33,4 +33,8 @@ export type Event = { "event": "endpoints_changed", "data": { worktree_id: strin
 /**
  * Every match found, also the ones past the limit.
  */
-total: number, done: boolean, } };
+total: number, done: boolean, 
+/**
+ * The machine that found these hits. `None`: this machine.
+ */
+machine: string | null, } };

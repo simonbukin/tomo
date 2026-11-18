@@ -57,7 +57,7 @@ async fn handle_conn(daemon: Arc<Daemon>, id: u64, stream: UnixStream) {
     });
     let mut lines = BufReader::with_capacity(256 * 1024, rd).lines();
     loop {
-        let peer = daemon.lock().clients.get(&id).is_some_and(|c| c.source == crate::machines::PEER);
+        let peer = daemon.lock().clients.get(&id).is_some_and(|c| c.is_peer());
         let next = match peer {
             true => match tokio::time::timeout(PEER_SILENCE, lines.next_line()).await {
                 Ok(next) => next,
@@ -81,9 +81,8 @@ async fn handle_conn(daemon: Arc<Daemon>, id: u64, stream: UnixStream) {
                 continue;
             }
         };
-        let remote = crate::machines::route(&daemon.lock(), id, &req.call);
-        if let Some(remote) = remote {
-            let sent = remote.and_then(|(machine, call)| crate::machines::send(&daemon, id, &machine, call));
+        let route = crate::machines::route(&daemon.lock(), id, &req.call);
+        if let Some(sent) = crate::machines::send_routed(&daemon, id, route) {
             let tracked = crate::daemon::tracked_call(&req.call);
             let (tx, d) = (tx.clone(), daemon.clone());
             tokio::spawn(async move {

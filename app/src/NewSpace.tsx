@@ -52,7 +52,13 @@ export function NewSpace({ close, mode: initial = "loose", machine: initialMachi
   return (
     <>
       <DialogTitle>New space</DialogTitle>
-      {places.length > 1 && <Segmented<string | null> label="Machine" role="radiogroup" className="new-space-machines" options={places} value={machine} onPick={setMachine} />}
+      {places.length > 1 && (
+        <>
+          <label>Machine</label>
+          <Segmented<string | null> label="Machine" role="radiogroup" className="new-space-machines" options={places} value={machine} onPick={setMachine} />
+          <label>Kind</label>
+        </>
+      )}
       <Segmented label="Kind of space" role="tablist" className="new-space-modes" options={MODES.map((m) => ({ value: m.mode, label: m.label }))} value={mode} onPick={setMode} />
       {mode === "loose" && <LooseSpace key={machine ?? ""} close={close} machine={machine} />}
       {mode === "worktree" && <CreateWorktree key={machine ?? ""} close={close} prefill={{}} titled={false} machine={machine} />}
@@ -69,7 +75,7 @@ export async function startSpace(id: string, agent: AgentKind | null, task: stri
 }
 
 function createSpace(machine: string | null, params: { name: string | null; folder: string | null }): Promise<Worktree> {
-  return machine ? rpcParsed("on", worktreeSchema, { machine, call: { method: "space_create", params } }) : rpcParsed("space_create", worktreeSchema, params);
+  return machine ? rpcParsed("on_machine", worktreeSchema, { machine, call: { method: "space_create", params } }) : rpcParsed("space_create", worktreeSchema, params);
 }
 
 function LooseSpace({ close, machine }: { close: () => void; machine: string | null }) {

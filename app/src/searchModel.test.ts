@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PaletteEntry } from "./paletteModel";
-import { groupJump, groupsFor, highlight, parseQuery, pendingFor, rowsOf, type LocalGroup, type Results } from "./searchModel";
+import { groupJump, groupsFor, highlight, LOCAL, mergeOrigins, parseQuery, pendingFor, rowsOf, type LocalGroup, type Results } from "./searchModel";
 import type { SearchHit } from "./generated";
 
 const e = (key: string, label: string): PaletteEntry => ({ key, label, run: () => {} });
@@ -97,5 +97,26 @@ describe("pendingFor", () => {
   it("keeps the hits of the sources that the next query searches, marked as not done", () => {
     const before: Results = { file: { hits: [hit("f", "a")], total: 1, done: true }, terminal: { hits: [], total: 0, done: true } };
     expect(pendingFor(before, ["file", "session"])).toEqual({ file: { hits: [hit("f", "a")], total: 1, done: false } });
+  });
+});
+
+describe("search across machines", () => {
+  const r = (keys: string[], total: number, done: boolean) => ({ hits: keys.map((k) => hit(k, k)), total, done });
+
+  it("puts this Mac's hits first, then each machine, and adds the totals", () => {
+    const merged = mergeOrigins({ [LOCAL]: { file: r(["a"], 1, true) }, studio: { file: r(["studio/b"], 4, true) } }, [LOCAL, "studio"]);
+    expect(merged.file?.hits.map((h) => h.key)).toEqual(["a", "studio/b"]);
+    expect(merged.file?.total).toBe(5);
+    expect(merged.file?.done).toBe(true);
+  });
+
+  it("is not done while a machine that searched has not answered that source", () => {
+    const merged = mergeOrigins({ [LOCAL]: { file: r(["a"], 1, true) } }, [LOCAL, "studio"]);
+    expect(merged.file?.done).toBe(false);
+    expect(merged.file?.hits).toHaveLength(1);
+  });
+
+  it("leaves out the results of a machine that did not search", () => {
+    expect(mergeOrigins({ attic: { file: r(["attic/x"], 1, true) } }, [LOCAL]).file).toBeUndefined();
   });
 });

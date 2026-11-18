@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { onFrame, rpc } from "./api";
 import { focusPane, openWorktree, spawnAgent } from "./actions";
 import { openFile } from "./editor/editor";
-import { DEBOUNCE_MS, pendingFor, SOURCES, type Results, type Scope } from "./searchModel";
+import { DEBOUNCE_MS, LOCAL, mergeOrigins, pendingFor, SOURCES, type ByOrigin, type Results, type Scope } from "./searchModel";
 import { failQuietly, getState, setUi } from "./store";
 import { findInTerminal } from "./terminals";
 import type { SearchHit, SearchSource } from "./generated";
@@ -14,15 +14,17 @@ interface SearchFrame {
   hits: SearchHit[];
   total: number;
   done: boolean;
+  machine: string | null;
 }
 
 /**
- * The daemon results of the query on screen. It sends `search` after the typing pauses, keeps only the frames of
- * the newest query, and sends an empty query when the palette opens (to fill the daemon caches) and when it closes
- * (to cancel).
+ * The daemon results of the query on screen, from this Mac and from every machine that the daemon searched. It
+ * sends `search` after the typing pauses, keeps only the frames of the newest query, and sends an empty query
+ * when the palette opens (to fill the daemon caches) and when it closes (to cancel).
  */
 export function useSearch(open: boolean, scope: Scope, text: string, worktreeId: Id | null, limit: number): Results {
-  const [results, setResults] = useState<Results>({});
+  const [byOrigin, setByOrigin] = useState<ByOrigin>({});
+  const [origins, setOrigins] = useState<string[]>([LOCAL]);
   const queryId = useRef(0);
 
   useEffect(
@@ -30,7 +32,10 @@ export function useSearch(open: boolean, scope: Scope, text: string, worktreeId:
       onFrame((f) => {
         if (f.event !== "search_results") return;
         const d = f.data as SearchFrame;
-        if (d.query_id === queryId.current) setResults((r) => ({ ...r, [d.source]: { hits: d.hits, total: d.total, done: d.done } }));
+        if (d.query_id !== queryId.current) return;
+        const origin = d.machine ?? LOCAL;
+        setByOrigin((b) => ({ ...b, [origin]: { ...b[origin], [d.source]: { hits: d.hits, total: d.total, done: d.done } } }));
+        setOrigins((o) => (o.includes(origin) ? o : [...o, origin]));
       }),
     [],
   );
@@ -40,8 +45,11 @@ export function useSearch(open: boolean, scope: Scope, text: string, worktreeId:
     const query = open && sources.length > 0 ? text : "";
     const id = queryId.current + 1;
     queryId.current = id;
-    setResults((r) => (query ? pendingFor(r, sources) : {}));
-    const send = () => void rpc("search", { query_id: id, query, sources, limit, worktree_id: worktreeId }).catch(failQuietly("search"));
+    setByOrigin((b) => (query ? Object.fromEntries(Object.entries(b).map(([o, r]) => [o, pendingFor(r, sources)])) : {}));
+    const send = () =>
+      void rpc<{ machines?: string[] } | null>("search", { query_id: id, query, sources, limit, worktree_id: worktreeId })
+        .then((answer) => queryId.current === id && setOrigins([LOCAL, ...(answer?.machines ?? [])]))
+        .catch(failQuietly("search"));
     if (!query) {
       if (open || id > 1) send();
       return;
@@ -50,7 +58,7 @@ export function useSearch(open: boolean, scope: Scope, text: string, worktreeId:
     return () => window.clearTimeout(timer);
   }, [open, scope, text, worktreeId, limit]);
 
-  return results;
+  return useMemo(() => mergeOrigins(byOrigin, origins), [byOrigin, origins]);
 }
 
 async function revealPane(paneId: Id): Promise<boolean> {

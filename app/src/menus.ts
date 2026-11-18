@@ -1,5 +1,6 @@
-import { archiveWorktree, bulkAddTag, closeSpace, bulkArchive, bulkPromptTags, bulkRestore, closeOtherTabs, closePane, closeTab, copyText, equalizeTab, killPaneTree, newTabIn, newTerminalIn, openExternalFor, openExternalUrl, openWorktree, promptMetadata, removeRepo, renamePane, restoreWorktree, rotateSplit, setKeepAwake, setMetadata, setPinned, setRepoHidden, spawnAgent, splitPane, splitPaneById, swapPanes, toggleZoom, wakePane } from "./actions";
+import { archiveWorktree, bulkAddTag, bulkArchive, bulkPromptTags, bulkRestore, closeOtherTabs, closePane, closeSpace, closeTab, copyText, editorLabel, equalizeTab, killPaneTree, newTabIn, newTerminalIn, openExternalFor, openExternalUrl, openWorktree, promptMetadata, removeRepo, renamePane, restoreWorktree, revealLabel, rotateSplit, setKeepAwake, setMetadata, setPinned, setRepoHidden, spawnAgent, splitPane, splitPaneById, swapPanes, toggleZoom, wakePane } from "./actions";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { machineOf } from "./spaces";
 import { rpc } from "./api";
 import { openFile } from "./editor/editor";
 import { absolutePath } from "./editor/fileView";
@@ -30,12 +31,12 @@ export function editorName(command: string[] | undefined): string {
 
 /** Opens the file of a pane in the external editor. A file outside the worktree has an absolute stored path. */
 export function openPaneFileExternally(worktreeId: Id, stored: string): void {
-  if (stored.startsWith("/")) void rpc("open_location", { path: stored, line: null, col: null }).catch(failToast("Could not open the file"));
+  if (stored.startsWith("/") && !machineOf(worktreeId)) void rpc("open_location", { path: stored, line: null, col: null }).catch(failToast("Could not open the file"));
   else openExternalFor(worktreeId, "editor", stored);
 }
 
 function revealPaneFile(worktreeId: Id, stored: string): void {
-  if (stored.startsWith("/")) void revealItemInDir(stored).catch(failToast("Could not reveal the file"));
+  if (stored.startsWith("/") && !machineOf(worktreeId)) void revealItemInDir(stored).catch(failToast("Could not reveal the file"));
   else openExternalFor(worktreeId, "finder", stored);
 }
 
@@ -78,8 +79,8 @@ function worktreeDetailItems(w: Worktree, s: State): MenuItem[] {
     { label: "tags", disabled: busy, submenu: tagItems(s, w) },
     { label: "rename...", disabled: busy, run: () => promptMetadata("display_name", w.id) },
     sep,
-    { label: `open in ${editorName(s.config?.editor_command)}`, disabled: !w.exists || busy, run: () => openExternalFor(w.id, "editor") },
-    { label: "reveal in finder", disabled: !w.exists || busy, run: () => openExternalFor(w.id, "finder") },
+    { label: editorLabel(w.id, editorName(s.config?.editor_command)), disabled: !w.exists || busy, run: () => openExternalFor(w.id, "editor") },
+    { label: revealLabel(w.id), disabled: !w.exists || busy, run: () => openExternalFor(w.id, "finder") },
     copyMenu([
       ["Path", w.path],
       ["Branch", w.branch],
@@ -128,8 +129,8 @@ export function repoMenu(r: Repo, s: State = getState()): MenuItem[] {
   return [
     { label: "new worktree...", run: () => setState({ dialog: { kind: "create-worktree", repoId: r.id } }) },
     sep,
-    { label: "reveal in finder", run: () => revealRepo(r) },
-    { label: "copy path", run: () => copyText(r.path) },
+    ...(machineOf(r.id) ? [] : [{ label: "reveal in finder", run: () => revealRepo(r) }]),
+    { label: machineOf(r.id) ? `copy path on ${machineOf(r.id)}` : "copy path", run: () => copyText(r.path) },
     sep,
     hidden ? { label: "unhide repo", run: () => setRepoHidden(r.id, false) } : { label: "hide repo", run: () => setRepoHidden(r.id, true) },
     { label: "remove repo", danger: true, run: () => removeRepo(r.id) },
@@ -302,8 +303,8 @@ export function editorMenu(paneId: Id, s: State = getState()): MenuItem[] {
   return [
     { label: "save", shortcut: key("editor_save"), run: () => void import("./editor/cm").then((m) => m.save(paneId)) },
     sep,
-    { label: `open in ${editorName(s.config?.editor_command)}`, disabled: !pane, run: () => openPaneFileExternally(pane!.worktree_id, rel) },
-    { label: "reveal in finder", disabled: !pane, run: () => revealPaneFile(pane!.worktree_id, rel) },
+    { label: editorLabel(pane?.worktree_id ?? "", editorName(s.config?.editor_command)), disabled: !pane, run: () => openPaneFileExternally(pane!.worktree_id, rel) },
+    { label: revealLabel(pane?.worktree_id ?? ""), disabled: !pane, run: () => revealPaneFile(pane!.worktree_id, rel) },
     copyMenu([
       ["Path", root && rel ? absolutePath(root, rel) : null],
       ["Relative path", rel.startsWith("/") ? null : rel, "relative path"],
@@ -319,8 +320,8 @@ export function fileMenu(w: Worktree, relPath: string): MenuItem[] {
   const abs = relPath ? `${w.path}/${relPath}` : w.path;
   return [
     ...(relPath ? [{ label: "open in Tomo", run: () => void openFile(w.id, relPath) }] : []),
-    { label: `open in ${editorName(getState().config?.editor_command)}`, run: () => openExternalFor(w.id, "editor", relPath) },
-    { label: "reveal in finder", run: () => openExternalFor(w.id, "finder", relPath) },
+    { label: editorLabel(w.id, editorName(getState().config?.editor_command)), run: () => openExternalFor(w.id, "editor", relPath) },
+    { label: revealLabel(w.id), run: () => openExternalFor(w.id, "finder", relPath) },
     sep,
     { label: "copy path", run: () => copyText(abs) },
     { label: "copy relative path", disabled: !relPath, run: () => copyText(relPath, "Relative path") },
