@@ -27,6 +27,7 @@ pub static PROVIDER: Provider = Provider {
     status_app: "pi",
     session_saved,
     argv_session: super::no_argv_session,
+    session_file,
 };
 
 fn detects(p: &Program) -> bool {
@@ -130,13 +131,18 @@ fn session_saved(home: &Path, session_ref: &str) -> bool {
     if is_session_file(session_ref) {
         return Path::new(session_ref).is_file();
     }
-    let suffix = format!("_{session_ref}.jsonl");
+    session_file(home, session_ref).is_some()
+}
+
+fn session_file(home: &Path, session_id: &str) -> Option<PathBuf> {
+    let suffix = format!("_{session_id}.jsonl");
     std::fs::read_dir(sessions_root(home))
         .into_iter()
         .flatten()
         .flatten()
         .flat_map(|dir| std::fs::read_dir(dir.path()).into_iter().flatten().flatten())
-        .any(|f| f.file_name().to_string_lossy().ends_with(&suffix))
+        .find(|f| f.file_name().to_string_lossy().ends_with(&suffix))
+        .map(|f| f.path())
 }
 
 /// The user or assistant text of one session line. Tool results and tool calls are left out.

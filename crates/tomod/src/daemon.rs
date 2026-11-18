@@ -2553,9 +2553,16 @@ impl Daemon {
         if !folder.is_dir() {
             return Err(err(ErrorCode::BadRequest, format!("{} is not a folder", folder.display())));
         }
+        let refs = match dirs::home_dir() {
+            Some(home) => {
+                let id = session_id.clone();
+                tokio::task::spawn_blocking(move || providers::session_refs(&home, kind, &id)).await.map_err(|e| err(ErrorCode::Internal, e.to_string()))?
+            }
+            None => vec![session_id.clone()],
+        };
         let existing = {
             let inner = self.lock();
-            if crate::features::import::live_sessions(&inner).contains(&session_id) {
+            if crate::features::import::runs(&crate::features::import::live_sessions(&inner), &refs) {
                 return Err(err(ErrorCode::Conflict, "a pane runs this session already"));
             }
             crate::features::import::covering(&crate::features::import::spaces(&inner), &canonical(&folder))

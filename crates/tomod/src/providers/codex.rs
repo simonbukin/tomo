@@ -29,6 +29,7 @@ pub static PROVIDER: Provider = Provider {
     status_app: "codex",
     session_saved,
     argv_session: resumed_session,
+    session_file: super::no_session_file,
 };
 
 /// Codex puts the tool's namespace in front of its name in a hook: multi-agent v2 reports `spawn_agent` as

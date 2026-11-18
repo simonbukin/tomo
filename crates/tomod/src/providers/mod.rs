@@ -56,6 +56,8 @@ pub struct Provider {
     pub session_saved: fn(home: &Path, session_ref: &str) -> bool,
     /// The session that the agent's command line resumes, for an agent with no hooks to report it.
     pub argv_session: fn(cmd: &str) -> Option<String>,
+    /// The file of a session, for an agent whose pane can name its session by the path of that file.
+    pub session_file: fn(home: &Path, session_id: &str) -> Option<PathBuf>,
 }
 
 /// A session of the store of a provider, with the folder that it ran in.
@@ -87,6 +89,10 @@ pub fn no_argv_session(_cmd: &str) -> Option<String> {
     None
 }
 
+pub fn no_session_file(_home: &Path, _session_id: &str) -> Option<PathBuf> {
+    None
+}
+
 pub fn no_launch_file(_launch_dir: &Path, _tomo_bin: &Path) -> Result<()> {
     Ok(())
 }
@@ -112,6 +118,12 @@ pub fn provider(kind: AgentKind) -> &'static Provider {
 
 pub fn table() -> [&'static Provider; 4] {
     AgentKind::all().map(provider)
+}
+
+/// Each name that a pane can give to a session: its id, and the path of its file when the agent has one.
+pub fn session_refs(home: &Path, kind: AgentKind, session_id: &str) -> Vec<String> {
+    let file = (provider(kind).session_file)(home, session_id).map(|p| p.to_string_lossy().into_owned());
+    std::iter::once(session_id.to_string()).chain(file).collect()
 }
 
 /// A running process, as the monitor sees it: the program name, the program of
@@ -394,12 +406,68 @@ pub fn scan(home: &Path, since_ms: u64, limit: usize, skip: &dyn Fn(&Found) -> b
 }
 
 const MAX_SCAN_LINES: usize = 400;
+const MAX_HEAD_BYTES: usize = 1 << 20;
+const MAX_LINE_BYTES: usize = 256 << 10;
 
-/// Reads only the first lines: a long session file can be hundreds of megabytes.
+/// Reads only the first lines: a long session file can be hundreds of megabytes. A scan needs only the cwd, the
+/// title and the first prompt.
 fn read_head(path: &Path) -> Vec<String> {
-    use std::io::BufRead;
     let Ok(f) = std::fs::File::open(path) else { return Vec::new() };
-    std::io::BufReader::new(f).lines().map_while(Result::ok).take(MAX_SCAN_LINES).collect()
+    head_lines(std::io::BufReader::new(f), HeadLimits { lines: MAX_SCAN_LINES, bytes: MAX_HEAD_BYTES, line_bytes: MAX_LINE_BYTES })
+}
+
+struct HeadLimits {
+    lines: usize,
+    bytes: usize,
+    line_bytes: usize,
+}
+
+/// The first lines, up to `limits.bytes` of kept lines. A line over `limits.line_bytes`, such as a pasted image, is skipped
+/// and never held in memory whole.
+fn head_lines(mut reader: impl std::io::BufRead, limits: HeadLimits) -> Vec<String> {
+    use std::io::{BufRead, Read};
+    let mut lines = Vec::new();
+    let mut kept = 0;
+    while lines.len() < limits.lines {
+        let mut buf = Vec::new();
+        match (&mut reader).take(limits.line_bytes as u64 + 1).read_until(b'\n', &mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+        if buf.last() != Some(&b'\n') && buf.len() > limits.line_bytes {
+            if skip_line(&mut reader).is_err() {
+                break;
+            }
+            continue;
+        }
+        kept += buf.len();
+        if kept > limits.bytes {
+            break;
+        }
+        let text = buf.strip_suffix(b"\n").map_or(&buf[..], |t| t.strip_suffix(b"\r").unwrap_or(t));
+        let Ok(line) = std::str::from_utf8(text) else { break };
+        lines.push(line.to_string());
+    }
+    lines
+}
+
+fn skip_line(reader: &mut impl std::io::BufRead) -> std::io::Result<()> {
+    loop {
+        let chunk = reader.fill_buf()?;
+        if chunk.is_empty() {
+            return Ok(());
+        }
+        match chunk.iter().position(|&b| b == b'\n') {
+            Some(i) => {
+                reader.consume(i + 1);
+                return Ok(());
+            }
+            None => {
+                let n = chunk.len();
+                reader.consume(n);
+            }
+        }
+    }
 }
 
 pub(crate) fn jsonl_files(dir: &Path, depth: usize) -> Vec<PathBuf> {
@@ -604,6 +672,38 @@ mod tests {
         let codex_session = out.iter().find(|s| s.id == "c1").unwrap();
         assert_eq!(codex_session.title.as_deref(), Some("add tests"));
         assert!(out.iter().all(|s| s.kind != AgentKind::Pi), "Pi keeps no session store that Tomo reads");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_head_skips_a_huge_line_and_stops_at_the_byte_cap() {
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let home = std::env::temp_dir().join(format!("tomo-head-{}-{nanos}", std::process::id()));
+        let cwd = Path::new("/w/huge");
+        let file = claude::project_dir(&home, cwd).join("huge.jsonl");
+        let snapshot = format!("{{\"type\":\"file-history-snapshot\",\"data\":\"{}\"}}\n", "x".repeat(3 * MAX_HEAD_BYTES));
+        write_at(&file, &format!("{snapshot}{}", claude_line("/w/huge", "after the snapshot")), 1_000);
+        assert_eq!(read_head(&file), vec![claude_line("/w/huge", "after the snapshot").trim_end().to_string()]);
+        let found = sessions(&home, cwd, 10);
+        assert_eq!(found.iter().map(|s| s.title.as_deref()).collect::<Vec<_>>(), vec![Some("after the snapshot")]);
+        let _ = std::fs::remove_dir_all(&home);
+
+        let limits = |bytes| HeadLimits { lines: 10, bytes, line_bytes: 8 };
+        let text = "ab\r\n0123456789\ncd\nef";
+        assert_eq!(head_lines(text.as_bytes(), limits(100)), ["ab", "cd", "ef"]);
+        assert_eq!(head_lines(text.as_bytes(), limits(7)), ["ab", "cd"], "the byte cap counts only the lines that it keeps");
+        assert_eq!(head_lines("0123456789".as_bytes(), limits(100)), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_session_has_its_id_and_the_path_of_its_file_as_refs() {
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let home = std::env::temp_dir().join(format!("tomo-refs-{}-{nanos}", std::process::id()));
+        let file = pi::cwd_dir(&home, Path::new("/w/pi")).join("2026-11-18T10-00-00-000Z_p1.jsonl");
+        write_at(&file, "{\"type\":\"session\",\"id\":\"p1\"}\n", 1_000);
+        assert_eq!(session_refs(&home, AgentKind::Pi, "p1"), ["p1".to_string(), file.to_string_lossy().into_owned()]);
+        assert_eq!(session_refs(&home, AgentKind::Pi, "p2"), ["p2"]);
+        assert_eq!(session_refs(&home, AgentKind::Claude, "p1"), ["p1"]);
         let _ = std::fs::remove_dir_all(&home);
     }
 

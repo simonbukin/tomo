@@ -28,6 +28,7 @@ pub static PROVIDER: Provider = Provider {
     status_app: "claude-code",
     session_saved,
     argv_session: super::no_argv_session,
+    session_file: super::no_session_file,
 };
 
 /// Claude Code keeps `~/.claude/projects/<encoded cwd>/<session id>.jsonl`.

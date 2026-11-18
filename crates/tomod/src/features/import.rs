@@ -47,6 +47,11 @@ pub fn is_live(live: &HashSet<String>, found: &Found) -> bool {
     live.contains(&found.session.id) || live.contains(found.session.path.to_string_lossy().as_ref())
 }
 
+/// `refs` are the names of one session, from `providers::session_refs`.
+pub fn runs(live: &HashSet<String>, refs: &[String]) -> bool {
+    refs.iter().any(|r| live.contains(r))
+}
+
 /// `real` is the folder with its links resolved, or `None` when the folder is gone.
 pub fn scanned(found: Found, real: Option<&Path>, spaces: &[Space]) -> ScannedSession {
     ScannedSession {
@@ -111,6 +116,15 @@ mod tests {
         assert_eq!(covering(&spaces, Path::new("/u/side/deeper")), None, "a loose space holds only its own folder");
         assert_eq!(covering(&spaces, Path::new("/u")).as_deref(), Some("home"));
         assert_eq!(covering(&spaces, Path::new("/u/repository")), None, "a path prefix is not a parent folder");
+    }
+
+    #[test]
+    fn a_pane_runs_a_session_by_its_id_or_by_the_path_of_its_file() {
+        let refs = ["p1".to_string(), "/h/.pi/agent/sessions/--w--/t_p1.jsonl".to_string()];
+        let live = |r: &str| HashSet::from([r.to_string()]);
+        assert!(runs(&live("p1"), &refs));
+        assert!(runs(&live("/h/.pi/agent/sessions/--w--/t_p1.jsonl"), &refs), "a pi pane holds its session by the file");
+        assert!(!runs(&live("p2"), &refs));
     }
 
     #[test]

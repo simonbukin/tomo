@@ -28,6 +28,7 @@ pub static PROVIDER: Provider = Provider {
     status_app: "opencode",
     session_saved,
     argv_session: super::no_argv_session,
+    session_file: super::no_session_file,
 };
 
 fn detects(p: &Program) -> bool {
