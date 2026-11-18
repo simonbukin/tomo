@@ -108,6 +108,17 @@
 [data-look="herdr"] .wt-active .wt-more { background: var(--raised); color: var(--fg); }
 [data-look="herdr"] .wt-active .wt-link-stack { --link-ring: var(--chrome); }
 [data-look="herdr"] .rail-btn, [data-look="herdr"] .rail-wt { border-radius: var(--control-radius); }
+[data-look="herdr"] :is(.rail-btn.btn-icon, .rail-wt) { width: 34px; height: 30px; margin: 1px auto; }
+[data-look="herdr"] .rail-scroll { padding-top: 4px; box-shadow: none; }
+[data-look="herdr"] .rail-sep { width: 20px; margin: 4px auto; }
+
+/* ---- focus and scrolling: a soft accent ring around the thing, and thin round scrollbars that sit inside the edge */
+[data-look="herdr"] :focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent); outline-offset: 1px; }
+[data-look="herdr"] :is(.wt-row, .wt-list-row, .menu-item, .side-row, .settings-tab, .palette-item, .tab):focus-visible { outline-offset: -2px; }
+[data-look="herdr"] *::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+[data-look="herdr"] *::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 5px; background: color-mix(in srgb, var(--fg) 16%, transparent) padding-box; }
+[data-look="herdr"] *::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--fg) 28%, transparent); }
+[data-look="herdr"] *::-webkit-scrollbar-corner { background: transparent; }
 
 /* ---- space avatars: a white letter on one of eight hues */
 [data-look="herdr"] .space-avatar { border-radius: 5px; color: #ffffff; font-weight: 600; }
