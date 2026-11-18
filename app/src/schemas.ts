@@ -730,7 +730,7 @@ export const snapshotSchema = z.object({
     agents: z.array(agentPresenceSchema),
     attention: z.array(attentionItemSchema),
     resources: z.array(worktreeResourcesSchema),
-    machines: z.array(machineSchema),
+    machines: z.array(machineSchema).optional(),
     ui_state: z.unknown()
 });
 

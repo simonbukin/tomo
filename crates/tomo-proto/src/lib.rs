@@ -1722,7 +1722,9 @@ pub struct CoreSnapshot {
     pub agents: Vec<AgentPresence>,
     pub attention: Vec<AttentionItem>,
     pub resources: Vec<WorktreeResources>,
+    /// Absent from a daemon older than machines.
     #[serde(default)]
+    #[ts(as = "Option<Vec<Machine>>", optional)]
     pub machines: Vec<Machine>,
     #[ts(type = "unknown")]
     pub ui_state: Value,

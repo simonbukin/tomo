@@ -127,7 +127,7 @@ impl Client {
             };
             match frame {
                 Frame::Response { id: rid, result } if rid == id => return Ok(serde_json::from_value(result)?),
-                Frame::Error { id: rid, error } if rid == id => bail!("{} ({:?})", error.message, error.code),
+                Frame::Error { id: rid, error } if rid == id || rid == 0 => bail!("{} ({:?})", error.message, error.code),
                 _ => continue,
             }
         }

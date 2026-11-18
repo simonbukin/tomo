@@ -94,9 +94,6 @@ fn main() -> Result<()> {
     if std::env::args().nth(1).as_deref() == Some("pty-holder") {
         holder::main();
     }
-    // A daemon that `tomo connect` started over SSH outlives that session. When its parent exits while it is
-    // stopped, the kernel sends SIGHUP to its orphaned process group (POSIX, "orphaned process group").
-    unsafe { libc::signal(libc::SIGHUP, libc::SIG_IGN) };
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .with_writer(std::io::stderr)
@@ -107,6 +104,11 @@ fn main() -> Result<()> {
 }
 
 async fn run(args: Args) -> Result<()> {
+    // A daemon that `tomo connect` started over SSH outlives that session. When its parent exits while it is
+    // stopped, the kernel sends SIGHUP to its orphaned process group (POSIX, "orphaned process group"). A caught
+    // signal, unlike an ignored one, goes back to its default in a child after exec: hooks and editors keep it.
+    let mut sighup = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())?;
+    tokio::spawn(async move { while sighup.recv().await.is_some() {} });
     let data_dir = args.data_dir.unwrap_or_else(config::default_data_dir);
     std::fs::create_dir_all(&data_dir).with_context(|| format!("create {}", data_dir.display()))?;
     let mut paths = config::Paths::new(data_dir);

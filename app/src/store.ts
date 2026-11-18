@@ -202,7 +202,7 @@ export function applySnapshot(snap: Snapshot): void {
     agents: Object.fromEntries(snap.agents.map((a) => [a.pane_id, a])),
     attention: snap.attention,
     resources: Object.fromEntries(snap.resources.map((r) => [r.worktree_id, r])),
-    machines: snap.machines,
+    machines: snap.machines ?? [],
     daemonStatus: snap.status,
     ui,
   });

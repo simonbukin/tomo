@@ -21,15 +21,38 @@ use tomo_proto::*;
 
 const MACHINE_ID_FILE: &str = "machine-id";
 
+/// The file holds the id, then the host key that it was made on. A data folder that Migration Assistant or a backup
+/// copied to another host keeps the old id there, so the other host makes its own.
 pub fn machine_id(data_dir: &Path) -> Result<String> {
+    machine_id_for(data_dir, &host_key())
+}
+
+fn machine_id_for(data_dir: &Path, host: &str) -> Result<String> {
     let file = data_dir.join(MACHINE_ID_FILE);
-    let kept = std::fs::read_to_string(&file).unwrap_or_default().trim().to_string();
-    if !kept.is_empty() {
-        return Ok(kept);
-    }
-    let id = uuid::Uuid::new_v4().simple().to_string();
-    std::fs::write(&file, &id).with_context(|| format!("write {}", file.display()))?;
+    let text = std::fs::read_to_string(&file).unwrap_or_default();
+    let mut lines = text.lines().map(str::trim);
+    let (kept, kept_host) = (lines.next().unwrap_or(""), lines.next().unwrap_or(""));
+    let id = match (kept, kept_host) {
+        ("", _) => uuid::Uuid::new_v4().simple().to_string(),
+        (id, "") => id.to_string(),
+        (id, h) if h == host => return Ok(id.to_string()),
+        _ => uuid::Uuid::new_v4().simple().to_string(),
+    };
+    std::fs::write(&file, format!("{id}\n{host}\n")).with_context(|| format!("write {}", file.display()))?;
     Ok(id)
+}
+
+/// The hardware UUID of a Mac, the systemd machine id on Linux, else the host name.
+fn host_key() -> String {
+    let from_ioreg = || {
+        let out = std::process::Command::new("ioreg").args(["-rd1", "-c", "IOPlatformExpertDevice"]).output().ok()?;
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        let line = text.lines().find(|l| l.contains("\"IOPlatformUUID\""))?;
+        line.rsplit('"').nth(1).map(str::to_string)
+    };
+    let from_etc = || std::fs::read_to_string("/etc/machine-id").ok().map(|s| s.trim().to_string());
+    let key = if cfg!(target_os = "macos") { from_ioreg() } else { from_etc() };
+    key.filter(|k| !k.is_empty()).unwrap_or_else(host_name)
 }
 
 pub fn host_name() -> String {
@@ -235,7 +258,8 @@ pub fn add(daemon: &Arc<Daemon>, name: String, target: String) -> Result<Value, 
     let mut inner = daemon.lock();
     save_rows(&inner)?;
     emit_machines(&mut inner);
-    crate::daemon::ok(inner.remotes[&name].machine.clone())
+    let machine = inner.remotes.get(&name).map(|r| r.machine.clone()).ok_or_else(|| err(ErrorCode::NotFound, format!("{name} was removed")))?;
+    crate::daemon::ok(machine)
 }
 
 pub fn remove(daemon: &Arc<Daemon>, name: &str) -> Result<Value, RpcError> {
@@ -364,8 +388,18 @@ pub enum Route {
     Refused(RpcError),
 }
 
-pub fn route(inner: &Inner, client_id: u64, call: &Call) -> Route {
-    let peer = inner.clients.get(&client_id).is_some_and(|c| c.is_peer());
+/// What `route` needs from the state, taken under the lock. The route itself runs after the lock.
+pub struct RouteView {
+    peer: bool,
+    machines: Vec<String>,
+}
+
+pub fn route_view(inner: &Inner, client_id: u64) -> RouteView {
+    RouteView { peer: inner.clients.get(&client_id).is_some_and(|c| c.is_peer()), machines: inner.remotes.keys().cloned().collect() }
+}
+
+pub fn route(view: &RouteView, call: &Call) -> Route {
+    let peer = view.peer;
     if let Call::OnMachine { machine, call } = call {
         if peer {
             return Route::Refused(err(ErrorCode::BadRequest, "a peer machine gets the things of this machine only"));
@@ -373,7 +407,7 @@ pub fn route(inner: &Inner, client_id: u64, call: &Call) -> Route {
         if matches!(**call, Call::Hello { .. } | Call::Subscribe | Call::OnMachine { .. }) {
             return Route::Refused(err(ErrorCode::BadRequest, "the line to a machine has its own hello and subscribe"));
         }
-        if !inner.remotes.contains_key(machine) {
+        if !view.machines.contains(machine) {
             return Route::Refused(err(ErrorCode::NotFound, format!("no machine named {machine}")));
         }
         return match serde_json::to_value(call) {
@@ -383,11 +417,11 @@ pub fn route(inner: &Inner, client_id: u64, call: &Call) -> Route {
     }
     // A search names the worktree on screen only to rank its files first. It goes to every machine
     // (`search_everywhere`), not to the machine of that worktree.
-    if peer || inner.remotes.is_empty() || matches!(call, Call::Search { .. }) {
+    if peer || view.machines.is_empty() || matches!(call, Call::Search { .. }) {
         return Route::Here;
     }
     let Ok(v) = serde_json::to_value(call) else { return Route::Here };
-    let known: Vec<&str> = inner.remotes.keys().map(String::as_str).collect();
+    let known: Vec<&str> = view.machines.iter().map(String::as_str).collect();
     match remote::machines_named(&v, &known).as_slice() {
         [] => Route::Here,
         [one] => Route::There { machine: one.clone(), call: v },
@@ -933,8 +967,8 @@ fn check_identity(daemon: &Arc<Daemon>, name: &str, generation: u64, hello: &Hel
     }
 }
 
-fn short(id: &str) -> &str {
-    &id[..id.len().min(8)]
+fn short(id: &str) -> String {
+    id.chars().take(8).collect()
 }
 
 fn install(
@@ -1075,6 +1109,19 @@ mod tests {
         assert_eq!(machine_id(&dir).unwrap(), first);
         std::fs::write(dir.join(MACHINE_ID_FILE), "  \n").unwrap();
         assert_ne!(machine_id(&dir).unwrap(), first, "a blank file is no id");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_data_folder_copied_to_another_host_gets_a_new_id_there() {
+        let dir = std::env::temp_dir().join(format!("tomo-machine-host-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(MACHINE_ID_FILE), "0123abcd\n").unwrap();
+        assert_eq!(machine_id_for(&dir, "mac-a").unwrap(), "0123abcd", "an id from before the host key keeps its value");
+        assert_eq!(machine_id_for(&dir, "mac-a").unwrap(), "0123abcd");
+        let moved = machine_id_for(&dir, "mac-b").unwrap();
+        assert_ne!(moved, "0123abcd");
+        assert_eq!(machine_id_for(&dir, "mac-b").unwrap(), moved);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -100,7 +100,8 @@ async fn handle_conn(daemon: Arc<Daemon>, id: u64, stream: UnixStream) {
                 continue;
             }
         };
-        let route = crate::machines::route(&daemon.lock(), id, &req.call);
+        let view = crate::machines::route_view(&daemon.lock(), id);
+        let route = crate::machines::route(&view, &req.call);
         if let Some(sent) = crate::machines::send_routed(&daemon, id, route) {
             let tracked = crate::daemon::tracked_call(&req.call);
             let (tx, d) = (tx.clone(), daemon.clone());
@@ -118,11 +119,11 @@ async fn handle_conn(daemon: Arc<Daemon>, id: u64, stream: UnixStream) {
             let d = daemon.clone();
             let tx = tx.clone();
             tokio::spawn(async move {
-                let frame = to_frame(req.id, crate::dispatch::handle(&d, id, req.call).await);
+                let frame = to_frame(req.id, crate::dispatch::handle_here(&d, id, req.call).await);
                 let _ = tx.send(Out::Line(serde_json::to_string(&frame).unwrap_or_default()));
             });
         } else {
-            let frame = to_frame(req.id, crate::dispatch::handle(&daemon, id, req.call).await);
+            let frame = to_frame(req.id, crate::dispatch::handle_here(&daemon, id, req.call).await);
             let _ = tx.send(Out::Line(serde_json::to_string(&frame).unwrap_or_default()));
         }
     }
