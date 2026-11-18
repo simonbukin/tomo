@@ -72,6 +72,7 @@ export * from "./PaneResult";
 export * from "./PaneSnapshot";
 export * from "./PaneSource";
 export * from "./PrStatusResult";
+export * from "./PredictiveEcho";
 export * from "./ProcessInfo";
 export * from "./PullRequest";
 export * from "./Repo";

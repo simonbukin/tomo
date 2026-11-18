@@ -22,6 +22,9 @@ import { useShortcuts } from "./shortcuts";
 import { PaneDropZone } from "./LayoutDnd";
 import { usePaneDrag } from "./layoutDrag";
 import { SleepView } from "./SleepView";
+import { attachEchoLayer } from "./echoLayer";
+import { echoEnabled } from "./predictiveEcho";
+import { machineOf } from "./spaces";
 import type { Id } from "./types";
 import "@xterm/xterm/css/xterm.css";
 
@@ -62,6 +65,12 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
     } catch {}
     termRef.current = term;
     const unregister = registerTerminal(paneId, { term, el: host, focus: () => term.focus() });
+    const machine = machineOf(paneId);
+    const echo = attachEchoLayer(term, () => {
+      const s = getState();
+      const rttMs = s.machines.find((m) => m.name === machine)?.rtt_ms;
+      return { on: echoEnabled(s.config?.predictive_echo ?? "auto", machine, rttMs), rttMs };
+    });
 
     term.attachCustomKeyEventHandler((e) => {
       if (e.type !== "keydown") return true;
@@ -74,6 +83,7 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
       const override = keyOverride(e);
       if (override !== null) {
         e.preventDefault();
+        echo.key(override);
         rpc("pane_send", { pane_id: paneId, data_base64: encodeBase64(override) }).catch(failQuietly("pane_send"));
         return false;
       }
@@ -95,15 +105,21 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
     });
 
     const send = (data: string) => rpc("pane_send", { pane_id: paneId, data_base64: encodeBase64(data) }).catch(failQuietly("pane_send"));
-    term.onData(send);
-    term.onBinary((data) => rpc("pane_send", { pane_id: paneId, data_base64: btoa(data) }).catch(failQuietly("pane_send")));
+    term.onData((data) => {
+      echo.key(data);
+      void send(data);
+    });
+    term.onBinary((data) => {
+      echo.key(data);
+      void rpc("pane_send", { pane_id: paneId, data_base64: btoa(data) }).catch(failQuietly("pane_send"));
+    });
     term.onResize(({ cols, rows }) => rpc("pane_resize", { pane_id: paneId, cols, rows }).catch(failQuietly("pane_resize")));
     term.onTitleChange((t) => setOscTitle(t || null));
     term.onSelectionChange(() => {
       if (term.hasSelection()) navigator.clipboard.writeText(term.getSelection()).catch(() => {});
     });
 
-    const unsub = onPaneOutput(paneId, (bytes) => term.write(bytes));
+    const unsub = onPaneOutput(paneId, (bytes) => term.write(bytes, echo.output));
     let settle = 0;
     // A resize clears the canvas and asks for a render on the next animation frame. Inside a frame
     // callback that render lands one frame late, and the frame between paints an empty terminal.
@@ -132,6 +148,7 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
       window.clearTimeout(settle);
       unsub();
       unregister();
+      echo.dispose();
       rpc("pane_detach", { pane_id: paneId }).catch(failQuietly("pane_detach"));
       term.dispose();
       termRef.current = null;

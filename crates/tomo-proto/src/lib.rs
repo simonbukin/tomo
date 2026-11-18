@@ -1111,6 +1111,19 @@ pub struct Config {
     /// An idle agent sleeps after this many minutes. 0 turns sleeping off.
     #[serde(default = "default_sleep_after_minutes")]
     pub sleep_after_minutes: u32,
+    /// When a pane on another machine shows typed keys before their echo comes back.
+    #[serde(default)]
+    pub predictive_echo: PredictiveEcho,
+}
+
+/// `auto` predicts only when the round trip of the line is slow; `always` predicts on every remote pane.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum PredictiveEcho {
+    Off,
+    #[default]
+    Auto,
+    Always,
 }
 
 fn default_sleep_after_minutes() -> u32 {

@@ -5,10 +5,15 @@
 import type { AgentCommand } from "./AgentCommand";
 import type { HookDef } from "./HookDef";
 import type { NotificationSettings } from "./NotificationSettings";
+import type { PredictiveEcho } from "./PredictiveEcho";
 import type { ThemeConfig } from "./ThemeConfig";
 
 export type Config = { shell: string, editor_command: Array<string>, worktree_parent_dir: string | null, branch_prefix: string, resource_warning_bytes: number, scrollback_lines: number, vt_engine: string, font_family: string, font_size: number, theme: ThemeConfig, max_panes_per_tab: number, keybindings: { [key in string]: string }, agents: { [key in string]: AgentCommand }, hooks: Array<HookDef>, notifications: NotificationSettings, 
 /**
  * An idle agent sleeps after this many minutes. 0 turns sleeping off.
  */
-sleep_after_minutes: number, };
+sleep_after_minutes: number, 
+/**
+ * When a pane on another machine shows typed keys before their echo comes back.
+ */
+predictive_echo: PredictiveEcho, };

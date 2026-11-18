@@ -128,6 +128,8 @@ export const notificationSettingsSchema = z.object({
     sounds: z.boolean()
 });
 
+export const predictiveEchoSchema = z.union([z.literal("off"), z.literal("auto"), z.literal("always")]);
+
 export const issueLevelSchema = z.union([z.literal("warning"), z.literal("error")]);
 
 export const coreActivitySchema = z.union([z.literal("agent_started"), z.literal("agent_waiting"), z.literal("agent_exited"), z.literal("checkpoint_created"), z.literal("checkpoint_resolved"), z.literal("state_changed"), z.literal("tags_changed"), z.literal("archived"), z.literal("restored"), z.literal("hook_failed")]);
@@ -676,7 +678,8 @@ export const configSchema = z.object({
     agents: z.any(),
     hooks: z.array(hookDefSchema),
     notifications: notificationSettingsSchema,
-    sleep_after_minutes: z.number()
+    sleep_after_minutes: z.number(),
+    predictive_echo: predictiveEchoSchema
 });
 
 export const searchHitSchema = z.object({
