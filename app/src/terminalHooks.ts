@@ -44,7 +44,7 @@ type FileLink = Extract<TermLink, { kind: "file" }>;
 const openInExternalEditor = (link: FileLink) => rpc("open_location", { path: link.path, line: link.line, col: link.col }).catch(failToast("Could not open the file"));
 
 /**
- * The worktree of the pane when Tomo can show the file: any image, video, audio file, or PDF, and a text file
+ * The worktree of the pane when Tomo can show the file: any image, video, or audio file, and a text file
  * inside the worktree. The editor edits files of its worktree only, so other text files open in the external editor.
  */
 function tomoWorktree(link: FileLink, paneId: Id): Id | null {

@@ -1,4 +1,4 @@
-//! `tomo-file://localhost/<encoded absolute path>`: the bytes of a local image, video, audio, or PDF file, for the
+//! `tomo-file://localhost/<encoded absolute path>`: the bytes of a local image, video, or audio file, for the
 //! viewer of a file pane. Only the main webview may read, and only files of those types, so no other webview
 //! can read the disk through it. A media element asks for byte ranges, so a long video seeks at once.
 
@@ -34,7 +34,6 @@ pub fn mime_of(path: &Path) -> Option<&'static str> {
         "wav" => "audio/wav",
         "flac" => "audio/flac",
         "ogg" | "oga" | "opus" => "audio/ogg",
-        "pdf" => "application/pdf",
         _ => return None,
     })
 }

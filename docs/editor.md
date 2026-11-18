@@ -91,7 +91,6 @@ A pane picks its view by the file extension (`fileView` in
 | image | png jpg jpeg gif webp avif heic heif jxl svg bmp ico tif tiff | `<img>`; a click toggles fit and actual size; the corner shows the pixel size |
 | video | mp4 m4v mov webm | `<video controls>` |
 | audio | mp3 m4a aac wav flac ogg oga opus | `<audio controls>` |
-| pdf | pdf | `<iframe>` (WebKit draws it with PDFKit) |
 | text | everything else | CodeMirror |
 
 A viewer does not read through the daemon. The Tauri host serves the file
@@ -105,7 +104,7 @@ on the `tomo-file://localhost/<encoded absolute path>` scheme
 
 When the watch reports `file_changed` for the file, the view loads it again.
 A format that macOS cannot play, such as mkv, opens as text and shows the
-binary error.
+binary error. A PDF does the same.
 
 ## Versions and conflicts
 
@@ -223,7 +222,7 @@ not change the tab. See [keyboard.md](keyboard.md).
 
 - Terminal Cmd-click on `path`, `path:line`, or `path:line:col` opens it in
   Tomo: a text file inside the worktree in an editor pane at that place, and
-  an image, a video, an audio file, or a PDF anywhere in a viewer. Only a
+  an image, a video, or an audio file anywhere in a viewer. Only a
   text file outside the worktree opens in `editor_command`. The right-click
   menu has `open in Tomo` and `open in zed` (the program of
   `editor_command`).

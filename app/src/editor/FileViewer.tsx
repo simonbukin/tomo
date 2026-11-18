@@ -4,7 +4,7 @@ import { onFrame } from "../api";
 import type { Id } from "../types";
 import { fileUrl, type FileView } from "./fileView";
 
-export const VIEW_ICONS: Record<FileView, LucideIcon> = { text: FileText, image: Image, video: Film, audio: Music, pdf: FileText };
+export const VIEW_ICONS: Record<FileView, LucideIcon> = { text: FileText, image: Image, video: Film, audio: Music };
 
 function useFileVersion(worktreeId: Id, stored: string): number {
   const [version, setVersion] = useState(0);
@@ -31,7 +31,7 @@ function ImageView({ src, name, onError }: { src: string; name: string; onError:
   );
 }
 
-/** Shows an image, a video, an audio file, or a PDF that the webview reads through the `tomo-file` scheme. */
+/** Shows an image, a video, or an audio file that the webview reads through the `tomo-file` scheme. */
 export function FileViewer({ view, worktreeId, stored, path }: { view: Exclude<FileView, "text">; worktreeId: Id; stored: string; path: string }) {
   const version = useFileVersion(worktreeId, stored);
   const [failed, setFailed] = useState(false);
@@ -47,7 +47,6 @@ export function FileViewer({ view, worktreeId, stored, path }: { view: Exclude<F
   const fail = () => setFailed(true);
   if (view === "image") return <ImageView src={src} name={name} onError={fail} />;
   if (view === "video") return <div className="viewer"><video key={src} src={src} controls preload="metadata" onError={fail} /></div>;
-  if (view === "audio") return <div className="viewer"><audio key={src} src={src} controls preload="metadata" onError={fail} /></div>;
-  return <iframe className="viewer-pdf" key={src} src={src} title={name} />;
+  return <div className="viewer"><audio key={src} src={src} controls preload="metadata" onError={fail} /></div>;
 }
 
