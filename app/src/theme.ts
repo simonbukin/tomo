@@ -66,7 +66,8 @@ export function resolveTheme(config: ThemeConfig | null | undefined, osDark: boo
   const c = config ?? defaultThemeConfig;
   const picked = c.name === "system" ? (osDark ? c.dark : c.light) : c.name;
   const fallback = osDark ? "slab-dark" : "slab-light";
-  const file = themes.find((t) => t.name === picked) ?? FALLBACK_THEMES.find((t) => t.name === fallback)!;
+  const named = (list: readonly ThemeFile[], name: string) => list.find((t) => t.name === name);
+  const file = named(themes, picked) ?? named(FALLBACK_THEMES, picked) ?? named(FALLBACK_THEMES, fallback)!;
   const scheme: Scheme = file.scheme === "light" ? "light" : "dark";
   const base = THEMES[scheme === "light" ? "slab-light" : "slab-dark"].palette;
   const { palette: declared, ansi } = themeTokens(file.css);
