@@ -231,6 +231,9 @@ tomo pane wake [pane]
 tomo pane keep-awake [pane] [--off]
 ```
 
+`send` types the text, then the Enter key (CR), so a raw-mode agent submits it as a
+shell does. `--no-newline` leaves out the Enter key.
+
 `create` splits the active pane of the active tab; without a tab it creates
 one. A trailing `-- cmd args` runs that program instead of a login shell.
 `split --right` (default) puts the new pane beside the target; `--down`
@@ -269,18 +272,6 @@ tomo agent spawn codex --cwd .
 
 Codex starts in a new pane of the same worktree and appears in the GUI at
 once.
-
-### browser
-
-```bash
-tomo browser open [worktree] [--url U]
-```
-
-Opens a browser pane in a new tab titled `Browser` and prints the pane id.
-Without `--url` the pane shows `about:blank`. The pane has no shell:
-`pane send`, `pane kill-tree`, and the terminal calls refuse it. The url
-is saved, so a daemon restart restores the page. See
-[browser.md](browser.md).
 
 ### ps
 
@@ -391,6 +382,19 @@ The history of meaningful events, newest first, 100 by default:
 `--needs-me` keeps only the events whose attention item is still open.
 `--worktree` filters by worktree; without it every worktree is listed,
 also inside a pane. See [activity.md](activity.md).
+
+### insights
+
+```bash
+tomo insights [--days 7] [--json]
+```
+
+What you used in Tomo: each command, setting, and control, with a count, then
+the commands and settings that you did not use in the period. The app records
+uses in the daemon's database on this machine. Nothing leaves the machine.
+The app records a command id, a setting with a short value, or a control's
+label with the region it sits in. It never records a path, a branch, or text
+that you type. Uses older than 90 days are deleted.
 
 ### runtime
 

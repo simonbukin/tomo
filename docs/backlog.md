@@ -9,11 +9,6 @@ day or more). Layer is core, client, addon, host (Tauri), or config.
 
 Settled with the user on 2026-09-16:
 
-- **Browser panes stay alive and sleep.** Do not cap the count. Tomo does not
-  try to be a full browser, but a pane must feel stable and real. A sleeping
-  pane keeps its page and its session, like a sleeping tab in Chromium. Open
-  question: show the live browser panes of a worktree the way runtime ports are
-  shown.
 - **`.tomo.toml` belongs to the repository.** A worktree file may still
   override it. There is no reason for the file to be worktree-specific by
   default.
@@ -47,47 +42,6 @@ sends as the first message. This happens on every start, not only on a reopen.
 wrote nothing, it waits while output flows, and after 30 s it is dropped with a
 diagnostic.
 
-### 1.2 A browser pane loses its page and its login — M, client (+M host)
-`BrowserPane` closes the child webview in its unmount cleanup, and only the
-active tab renders, so a tab switch destroys the page, its heap, and its session
-cookies. `docs/browser.md` records this as intended. The behavior looks random
-because `browser_close` is fire-and-forget: a fast return sometimes finds the
-webview alive.
-
-- Keep the webview alive and hide it. Move the lifetime from the React
-  component to the pane: unmount hides, and an always-mounted host (the unused
-  `mount` slot) closes the ids that leave the store.
-- Push the bounds before `show()`, because a hidden webview keeps a stale rect
-  after a resize or a zoom change.
-- Do not cap the set (decision 0). Make a hidden pane sleep instead: keep the
-  page and its session, and give back what a hidden page does not need. Measure
-  the cost of a sleeping webview first, because each one is a full process.
-- Second, for popup logins: `on_new_window` denies the popup and navigates the
-  same webview, so the opener that must receive the code is destroyed. Open a
-  real child webview instead.
-
-**Done, except the popup path.** Unmount hides the webview, and `BrowserHost`
-closes a webview only when its pane leaves the store, so a tab switch keeps the
-page, the heap, and the session cookies. The bounds go with `show()` inside one
-host command, so the page cannot appear in its old place.
-
-**What "sleep" really is.** Hidden, not suspended: in wry, `set_visible(false)`
-is `setHidden`, and Tauri offers no suspend, no mute, and no heap drop. WebKit
-probably throttles a hidden view, but that is unproven here. The cost is one
-`WebContent` process per pane. There is no cap (decision 0). If many sleeping
-panes hurt, the policy to try first is to close the browser panes of worktrees
-the user has not looked at, keyed by last focus.
-
-**Deferred**, the user's call on 2026-09-16: the popup path. A child webview
-needs a unique
-`browser-*` label for the capability, a popup-to-pane link so a close cascades,
-a close path for the user and for `window.close()`, and proof that `build()` is
-safe inside the callback while WebKit holds the main thread. The recipe is in
-`docs/browser.md` under "Popups and OAuth". Also small: `browser_set_visible`
-reports a diagnostic when a pane has no webview, and the mount path still sends
-a redundant `browser_set_visible(true)` after `browser_create` has shown the
-page.
-
 ### 1.3 The right rail puts the status glyph beside the icon — S, client
 The `.rail-marker` rule no longer exists. It was deleted when the left rail
 changed to status dots, and only the left rail got a replacement, so the badge
@@ -95,15 +49,6 @@ now flows inline. Restore a positioned badge rule scoped to the rail button.
 
 **Done.** `.rail-btn .rail-marker` in `sidebar.css` puts the badge in the
 corner of the button, so the icon column stays straight.
-
-### 1.4 A browser tab shows the terminal icon — S, client
-`Tabs.tsx` renders `ProcessIcon` from `agent` and `process_cmd`. A browser pane
-has neither, so the icon falls through to the terminal glyph. Render the globe
-when the lead pane kind is `browser`, as the pane legend already does. Keep
-`ProcessIcon` about processes.
-
-**Done.** `Tabs.tsx` draws the globe for a browser lead pane; `ProcessIcon`
-did not change.
 
 ### 1.5 Runtime endpoints are unreliable — S to M, addon (+client)
 Several weaknesses, in order of value:
@@ -376,7 +321,7 @@ row-height token was ruled out on purpose.
 
 | Idea | Shape | Effort |
 |---|---|---|
-| Drag arrangement like Rectangle | **Done.** A drag shows the rectangle the pane will occupy, computed by running the real move and laying out the result, so the picture cannot disagree with the drop. `stickyRegion` holds a region for 10 px to stop boundary flicker. Four numbers set the feel and none could be tuned without a window: the 140 ms glide, the 10 px slack, the 0.25 edge fraction, and the fill strength. Try 80 to 100 ms first if the glide lags a fast drag. Over a browser pane the preview may be clipped, because the native webview draws above the page. | M |
+| Drag arrangement like Rectangle | **Done.** A drag shows the rectangle the pane will occupy, computed by running the real move and laying out the result, so the picture cannot disagree with the drop. `stickyRegion` holds a region for 10 px to stop boundary flicker. Four numbers set the feel and none could be tuned without a window: the 140 ms glide, the 10 px slack, the 0.25 edge fraction, and the fill strength. Try 80 to 100 ms first if the glide lags a fast drag. | M |
 | Files by recency | **Done.** `FsEntry.modified_ms` feeds the Files inspector, which sorts newest first, shows a short age per row, and has a heading toggle back to name order. The row menu already gave open, reveal, and copy. | S |
 | Sound hooks | Sounds for hook events (`worktree.*`, `agent.*`, `action.*`). `sounds.ts` and the `[notifications] sounds` switch exist; this generalizes them. Keep it off by default. | S |
 | Agent lineage | Which agent spawned which, per worktree. Needs a parent link at spawn time and a small view. | M |
@@ -386,18 +331,16 @@ row-height token was ruled out on purpose.
 
 ## 4. Order
 
-1. **1.1, 1.3, 1.4** — small, independent, and each removes a daily irritation.
+1. **1.1, 1.3** — small, independent, and each removes a daily irritation.
 2. **1.5 (the `lsof` deadline first)** — it protects the whole monitor tick.
-3. **1.2** — the browser keep-alive, then the popup path.
-4. **2.1, 2.2, 2.5** — repo-level actions unlock the Drizzle action.
-5. **2.3, 2.4** — sidebar contract, then the worktree home.
-6. **3** — one addon at a time, cheapest first: sounds, mascots, artifact shelf,
+3. **2.1, 2.2, 2.5** — repo-level actions unlock the Drizzle action.
+4. **2.3, 2.4** — sidebar contract, then the worktree home.
+5. **3** — one addon at a time, cheapest first: sounds, mascots, artifact shelf,
    lineage, postcards, drag overlay, Linear.
 
 ## 5. Open questions
 
 - `.tomo.toml`: fallback only, or a merge with the worktree winning per id?
-- Browser keep-alive: how many panes stay alive on a memory-tight machine?
 - Artifact shelf: only recent files, or detect what an agent wrote?
 - Mascots and towns both name a worktree. One identity or two?
 - CSS: keep one global sheet with tokens, or move cards to CSS modules?

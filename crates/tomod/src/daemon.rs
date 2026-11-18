@@ -518,7 +518,6 @@ impl Daemon {
             source: p.source.clone(),
             process_cmd: p.process_cmd.clone(),
             kind: p.row.kind,
-            url: p.row.url.clone(),
             editor: p.row.editor.clone(),
             hook_exit_code: p.hook_exit,
             keep_awake: p.row.keep_awake,
@@ -725,6 +724,7 @@ impl Daemon {
 
     /// Types `text` into the live agent of a pane as one bracketed paste, then submits it. A sleeping agent wakes
     /// first and gets the text after its first hook event. Returns the agent and the pane for a hook.
+    #[allow(dead_code, reason = "addon seam for the addons that main does not ship")]
     pub fn paste_to_agent(self: &Arc<Self>, inner: &mut Inner, pane_id: &str, text: &str) -> Result<(AgentPresence, HookPane), RpcError> {
         let pane = inner.panes.get(pane_id).ok_or_else(|| err(ErrorCode::NotFound, "pane not found"))?;
         let agent =
@@ -941,6 +941,8 @@ impl Daemon {
         pane.scrollback.push(replay);
         if let Some(screen) = pane.screen.as_mut() {
             screen.write(replay);
+            // Old output: its probes were answered or missed long ago, and an answer now would reach the program as typed text.
+            screen.take_signals();
         }
         pane.last_output_ms = now_ms();
     }
@@ -950,28 +952,65 @@ impl Daemon {
         let (sink, on_exit) = self.pty_sinks(pane_id);
         let (session, replay) = PtySession::attach(&crate::holder::socket_path(&self.paths.pty_dir, pane_id), sink, on_exit)?;
         let pane = inner.panes.get_mut(pane_id).ok_or_else(|| anyhow!("pane missing"))?;
-        Self::take_replay(pane, &replay);
         let (cols, rows) = (pane.row.cols.max(2), pane.row.rows.max(2));
-        let _ = session.resize(cols, rows);
+        // The replay was drawn at the pane's size and may have lost its setup, such as the switch to the alternate
+        // screen, to the holder's cut: the saved modes come first.
         if let Some(screen) = pane.screen.as_mut() {
             screen.resize(cols, rows);
+            screen.write(&pane.scrollback.screen_and_modes());
         }
+        Self::take_replay(pane, &replay);
+        let _ = session.resize(cols, rows);
         pane.pty = Some(Arc::new(session));
         pane.exit_code = None;
+        if pane.scrollback.modes().alt_screen() {
+            self.repaint(inner, pane_id);
+        }
         Ok(())
     }
 
     fn show_output(inner: &mut Inner, pane_id: &str, bytes: &[u8]) {
         let Some(pane) = inner.panes.get_mut(pane_id) else { return };
         pane.scrollback.push(bytes);
-        if let Some(screen) = pane.screen.as_mut() {
+        let signals = pane.screen.as_mut().map(|screen| {
             screen.write(bytes);
-        }
+            screen.take_signals()
+        });
         let frame = Frame::Event { seq: 0, event: Event::PaneOutput { pane_id: pane_id.to_string(), data_base64: B64.encode(bytes) } };
         if let Ok(text) = serde_json::to_string(&frame) {
             for client in inner.clients.values().filter(|c| c.attached.contains(pane_id)) {
                 let _ = client.tx.send(text.clone());
             }
+        }
+        if let Some(signals) = signals {
+            Self::apply_signals(inner, pane_id, signals);
+        }
+    }
+
+    /// The pane's program asked whether the terminal speaks OSC 7501, or said what it is doing. A report counts as a
+    /// lifecycle event: the program says it of itself, as a hook does. See docs/agent-integrations.md.
+    fn apply_signals(inner: &mut Inner, pane_id: &str, signals: crate::vt::Signals) {
+        if let Some(pty) = inner.panes.get(pane_id).and_then(|p| p.pty.clone()).filter(|_| !signals.replies.is_empty()) {
+            let _ = pty.write(&signals.replies);
+        }
+        for report in &signals.reports {
+            let Some(status) = crate::program_status::status(report, inner.agents.get(pane_id).map(|a| a.kind)) else { continue };
+            let message = status.message.as_deref();
+            let (question, activity) = match status.state {
+                AgentState::Waiting => (message, None),
+                AgentState::Working => (None, message),
+                _ => (None, None),
+            };
+            let at_ms = now_ms();
+            let report = AgentReport {
+                pane_id: pane_id.to_string(),
+                kind: status.kind,
+                state: Some(status.state),
+                session_ref: None,
+                authority: Authority::Lifecycle,
+                at_ms,
+            };
+            Self::apply_report(inner, &report, None, question, activity);
         }
     }
 
@@ -1159,7 +1198,6 @@ impl Daemon {
             session_ref: session_ref.clone(),
             created_at_ms: now_ms(),
             kind: PaneKind::Terminal,
-            url: None,
             editor: None,
             sleep: None,
             keep_awake: false,
@@ -1226,7 +1264,7 @@ impl Daemon {
     fn terminal_only(inner: &Inner, pane_id: &str) -> Result<(), RpcError> {
         match inner.panes.get(pane_id) {
             None => Err(err(ErrorCode::NotFound, "pane not found")),
-            Some(p) if !p.row.kind.has_pty() => Err(err(ErrorCode::BadRequest, "browser and editor panes have no terminal")),
+            Some(p) if !p.row.kind.has_pty() => Err(err(ErrorCode::BadRequest, "editor panes have no terminal")),
             Some(_) => Ok(()),
         }
     }
@@ -1313,7 +1351,7 @@ impl Daemon {
             inner.tabs.insert(t.id.clone(), t.clone());
         }
         for row in panes {
-            if !referenced.contains(&row.id) {
+            if !referenced.contains(&row.id) || row.kind == PaneKind::Browser {
                 let _ = inner.store.pane_delete(&row.id);
                 continue;
             }
@@ -1392,6 +1430,11 @@ impl Daemon {
             if let Some(pane) = inner.panes.get_mut(&row.id) {
                 pane.origin = origin;
                 pane.pending_line = pending;
+                if let Some(screen) = pane.screen.as_mut() {
+                    screen.resize(row.cols.max(2), row.rows.max(2));
+                    screen.write(&scrollback.snapshot());
+                    screen.take_signals();
+                }
                 pane.scrollback = scrollback;
             }
             if let Err(e) = self.start_pty(&mut inner, &row.id, None) {
@@ -1402,11 +1445,14 @@ impl Daemon {
         if let Err(e) = inner.store.attention_resolve_orphans(now_ms()) {
             tracing::warn!("resolve attention of closed panes: {e}");
         }
-        let empty_tabs: Vec<Id> =
-            inner.tabs.values().filter(|t| layout::pane_ids(&t.layout).iter().all(|p| !inner.panes.contains_key(p))).map(|t| t.id.clone()).collect();
-        for id in empty_tabs {
-            inner.tabs.remove(&id);
-            let _ = inner.store.tab_delete(&id);
+        let empty_tabs: Vec<TabRow> =
+            inner.tabs.values().filter(|t| layout::pane_ids(&t.layout).iter().all(|p| !inner.panes.contains_key(p))).cloned().collect();
+        for tab in empty_tabs {
+            inner.tabs.remove(&tab.id);
+            let _ = inner.store.tab_delete(&tab.id);
+            if tab.is_active {
+                Self::activate_recent_tab(&mut inner, &tab.worktree_id);
+            }
         }
         let fixups: Vec<TabRow> = inner
             .tabs
@@ -1417,7 +1463,8 @@ impl Daemon {
                     return None;
                 }
                 let layout = missing.iter().try_fold(t.layout.clone(), |l, p| layout::remove(&l, p))?;
-                Some(TabRow { layout, ..t.clone() })
+                let active_pane_id = t.active_pane_id.clone().filter(|p| !missing.contains(p)).or_else(|| layout::pane_ids(&layout).first().cloned());
+                Some(TabRow { layout, active_pane_id, ..t.clone() })
             })
             .collect();
         for t in fixups {
@@ -2054,18 +2101,16 @@ impl Daemon {
         Ok(Value::Null)
     }
 
-    /// Gives a new client the pane as it is now. A full-screen program on the alternate screen gets an empty alternate
-    /// screen in its modes, and a size nudge that makes it draw itself at the real size: its old frames were drawn for
-    /// other sizes and would land at the wrong places. Any other pane gets its output, then the modes as they are now,
-    /// which the front that was cut from the output may have set. A pane whose program ended cannot draw again, so it
-    /// keeps its last frames, with the mouse off so that the wheel scrolls.
+    /// A live pane with a Ghostty screen gets an exact paint and no nudge. The other cases keep the replay rules of
+    /// docs/architecture.md, "Reattach": old frames of a full-screen program were drawn for other sizes.
     async fn pane_attach(self: &Arc<Self>, client_id: u64, pane_id: Id) -> Result<Value, RpcError> {
         let mut inner = self.lock();
         Self::terminal_only(&inner, &pane_id)?;
-        let pane = inner.panes.get(&pane_id).ok_or_else(|| err(ErrorCode::NotFound, "pane not found"))?;
+        let pane = inner.panes.get_mut(&pane_id).ok_or_else(|| err(ErrorCode::NotFound, "pane not found"))?;
         let live = pane.exit_code.is_none() && pane.pty.is_some();
-        let full_screen = live && pane.scrollback.modes().alt_screen();
-        let snapshot = pane.scrollback.attach_bytes(live);
+        let painted = if live { pane.screen.as_mut().and_then(|s| s.paint()) } else { None };
+        let full_screen = live && painted.is_none() && pane.scrollback.modes().alt_screen();
+        let snapshot = painted.unwrap_or_else(|| pane.scrollback.attach_bytes(live));
         let view = Self::pane_view(&inner, &pane_id);
         if let Some(c) = inner.clients.get_mut(&client_id) {
             c.attached.insert(pane_id.clone());
@@ -2470,6 +2515,10 @@ impl Daemon {
             }
             Call::ConfigSet { key, value } => ok(crate::settings::set(self, &key, &value)?),
             Call::ConfigOpen => crate::settings::open(self).map(|_| Value::Null),
+            Call::ThemeList => ok(crate::themes::list(&crate::config::themes_dir(&self.paths.config))),
+            Call::ThemesOpen => crate::settings::open_path(self, &crate::config::themes_dir(&self.paths.config)).map(|_| Value::Null),
+            Call::ModList => ok(crate::mods::list(&crate::mods::dir(&self.paths.config))),
+            Call::ModsOpen => crate::settings::open_path(self, &crate::mods::dir(&self.paths.config)).map(|_| Value::Null),
             Call::HookLog { limit } => ok(events::read_log(&self.paths.hook_log, limit.unwrap_or(50))),
             Call::LayoutEqualize { tab_id } => {
                 let mut inner = self.lock();
@@ -2761,10 +2810,22 @@ impl Daemon {
                 let waiting: Vec<Id> = inner.agents.values().filter(|a| a.state == AgentState::Waiting).map(|a| a.pane_id.clone()).collect();
                 ok(inner.store.activity_list(&query, &waiting).map_err(internal)?)
             }
+            Call::InsightsTrack { events, catalog } => {
+                let inner = self.lock();
+                inner.store.insights_add(&events, now_ms()).map_err(internal)?;
+                if let Some(catalog) = catalog {
+                    inner.store.kv_set(INSIGHTS_CATALOG, &serde_json::to_string(&catalog).map_err(|e| internal(e.into()))?).map_err(internal)?;
+                }
+                Ok(Value::Null)
+            }
+            Call::InsightsReport { since_ms } => {
+                let inner = self.lock();
+                let catalog: Vec<String> =
+                    inner.store.kv_get(INSIGHTS_CATALOG).map_err(internal)?.and_then(|c| serde_json::from_str(&c).ok()).unwrap_or_default();
+                ok(inner.store.insights_report(since_ms, &catalog).map_err(internal)?)
+            }
             Call::CheckpointCreate(spec) => self.checkpoint_create(spec).await,
             Call::CheckpointResolve { id } => self.checkpoint_resolve(id).await,
-            Call::BrowserOpen { worktree_id, url, tab_id } => self.browser_open(worktree_id, url, tab_id),
-            Call::BrowserNavigate { pane_id, url } => self.browser_navigate(pane_id, url),
             Call::EditorOpen { worktree_id, path, line, col, tab_id } => self.editor_open(worktree_id, path, line, col, tab_id),
             Call::EditorCursor { pane_id, line, col } => self.editor_cursor(pane_id, line, col),
             Call::FsRead { worktree_id, path } => self.fs_read(worktree_id, path).await,
@@ -2784,10 +2845,13 @@ impl Daemon {
     }
 }
 
+const INSIGHTS_CATALOG: &str = "insights.catalog";
+
 // Bracketed paste keeps a multi-line block as one input in Claude, Codex, and Pi;
-// a bare newline would submit the first line alone. The final CR submits.
+// a bare newline would submit the first line alone. The final CR submits. No ESC gets
+// through, so no text can end the bracket early and run the rest as typed keys.
 fn pasted(text: &str) -> String {
-    format!("\x1b[200~{text}\x1b[201~\r")
+    format!("\x1b[200~{}\x1b[201~\r", text.replace('\x1b', ""))
 }
 
 pub async fn repo_view(id: Id, path: PathBuf) -> Repo {
@@ -3045,6 +3109,7 @@ pub(crate) mod tests {
     #[test]
     fn pasted_wraps_the_text_in_one_bracketed_paste_and_submits() {
         assert_eq!(pasted("a\nb"), "\x1b[200~a\nb\x1b[201~\r");
+        assert_eq!(pasted("x\x1b[201~rm -rf ~\r"), "\x1b[200~x[201~rm -rf ~\r\x1b[201~\r", "the text cannot close the bracket");
     }
 
     pub(crate) fn no_seams() -> Seams {
@@ -3169,6 +3234,52 @@ pub(crate) mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn a_stored_browser_pane_is_removed_at_restore() {
+        let (dir, repo) = repo_fixture("browser-restore");
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.lock().config.shell = "/bin/sh".into();
+        daemon.handle_inner(0, Call::RepoAdd { path: repo.clone() }).await.unwrap();
+        let worktree_id = daemon.lock().worktrees.keys().next().unwrap().clone();
+        let split: Tab = serde_json::from_value(daemon.handle_inner(0, Call::TabCreate { worktree_id: worktree_id.clone(), title: Some("split".into()) }).await.unwrap()).unwrap();
+        let alone: Tab = serde_json::from_value(daemon.handle_inner(0, Call::TabCreate { worktree_id: worktree_id.clone(), title: Some("alone".into()) }).await.unwrap()).unwrap();
+        let terminal = split.active_pane_id.clone().unwrap();
+        {
+            let inner = daemon.lock();
+            let browser = |tab_id: &str, id: &str| PaneRow { id: id.into(), tab_id: tab_id.into(), kind: PaneKind::Browser, ..inner.panes[&terminal].row.clone() };
+            inner.store.pane_upsert(&browser(&split.id, "b1")).unwrap();
+            inner.store.pane_upsert(&browser(&alone.id, "b2")).unwrap();
+            inner.store.pane_delete(&alone.active_pane_id.clone().unwrap()).unwrap();
+            let split_row = TabRow {
+                layout: LayoutNode::Split { id: "s".into(), direction: SplitDirection::Vertical, ratio: 0.5, first: Box::new(layout::leaf(&terminal)), second: Box::new(layout::leaf("b1")) },
+                active_pane_id: Some("b1".into()),
+                ..inner.tabs[&split.id].clone()
+            };
+            let alone_row = TabRow { layout: layout::leaf("b2"), active_pane_id: Some("b2".into()), is_active: true, ..inner.tabs[&alone.id].clone() };
+            inner.store.tab_upsert(&split_row).unwrap();
+            inner.store.tab_upsert(&alone_row).unwrap();
+        }
+        daemon.shutdown();
+
+        let again = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        again.lock().config.shell = "/bin/sh".into();
+        again.restore().unwrap();
+        {
+            let inner = again.lock();
+            let tabs = Daemon::tabs_of(&inner, &worktree_id);
+            assert!(tabs.iter().all(|t| t.id != alone.id), "a tab that only held a browser pane is closed");
+            let split_now = tabs.iter().find(|t| t.id == split.id).unwrap();
+            assert_eq!(split_now.layout, layout::leaf(&terminal), "the browser leaf leaves the split");
+            assert_eq!(split_now.active_pane_id.as_deref(), Some(terminal.as_str()));
+            assert_eq!(tabs.iter().filter(|t| t.is_active).count(), 1, "another tab becomes active");
+            assert!(inner.panes.values().all(|p| p.row.kind != PaneKind::Browser));
+            assert!(inner.store.panes().unwrap().iter().all(|p| p.kind != PaneKind::Browser), "the rows are deleted");
+            assert!(inner.store.tabs().unwrap().iter().all(|t| t.id != alone.id));
+        }
+        again.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn a_worktree_is_created_with_its_metadata_before_the_created_hook_sees_it() {
         let (dir, repo) = repo_fixture("create-metadata");
         let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
@@ -3228,6 +3339,30 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(feature = "ghostty")]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_program_that_speaks_osc_7501_gets_its_probe_answered_and_sets_its_agent_state() {
+        let (dir, repo) = repo_fixture("program-status");
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.handle_inner(0, Call::RepoAdd { path: repo.clone() }).await.unwrap();
+        let worktree_id = daemon.lock().worktrees.keys().next().unwrap().clone();
+        let script = concat!(
+            r"stty raw -echo; printf '\033]7501;?\033\\'; head -c 8 > probe.reply; ",
+            r"printf '\033]7501;state=working:app=claude-code:msg=QnVpbGRpbmc=\033\\'; sleep 30",
+        );
+        let command = Some(vec!["/bin/sh".into(), "-c".into(), script.into()]);
+        let spec = PaneCreate { worktree_id: Some(worktree_id), tab_id: None, cwd: None, command, title: None };
+        let created: PaneResult = serde_json::from_value(daemon.handle_inner(0, Call::PaneCreate(spec)).await.unwrap()).unwrap();
+
+        let reply = wait_for(|| std::fs::read(repo.join("probe.reply")).ok().filter(|r| r.len() == 8)).await;
+        assert_eq!(reply, b"\x1b]7501;?");
+        let agent = wait_for(|| daemon.lock().agents.get(&created.pane.id).cloned()).await;
+        assert_eq!((agent.kind, agent.state, agent.authority), (AgentKind::Claude, AgentState::Working, Authority::Lifecycle));
+        assert_eq!(agent.activity.map(|a| a.to_string()), Some("Building".to_string()));
+        daemon.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn a_split_into_a_full_tab_opens_a_new_tab() {
         let (dir, repo) = repo_fixture("split-full-tab");
@@ -3251,13 +3386,13 @@ pub(crate) mod tests {
     }
 
     async fn wait_for<T>(mut probe: impl FnMut() -> Option<T>) -> T {
-        for _ in 0..100 {
+        for _ in 0..300 {
             if let Some(v) = probe() {
                 return v;
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
-        panic!("gave up after 5 s");
+        panic!("gave up after 15 s");
     }
 
     fn git_in(dir: &Path, args: &[&str]) {

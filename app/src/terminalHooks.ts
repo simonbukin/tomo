@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { openEndpoint } from "./actions";
+import { openExternalUrl } from "./actions";
 import { encodeBase64, rpc } from "./api";
 import { containsPoint, cssPoint, dropText } from "./fileDrop";
 import { candidatePaths, findLinks, type TermLink } from "./links";
@@ -44,7 +44,7 @@ type FileLink = Extract<TermLink, { kind: "file" }>;
 const openInExternalEditor = (link: FileLink) => rpc("open_location", { path: link.path, line: link.line, col: link.col }).catch(failToast("Could not open the file"));
 
 /**
- * The worktree of the pane when Tomo can show the file: any image, video, audio file, or PDF, and a text file
+ * The worktree of the pane when Tomo can show the file: any image, video, or audio file, and a text file
  * inside the worktree. The editor edits files of its worktree only, so other text files open in the external editor.
  */
 function tomoWorktree(link: FileLink, paneId: Id): Id | null {
@@ -59,7 +59,7 @@ function openInPane(link: FileLink, worktreeId: Id): void {
 
 /** A folder opens in Finder, a file that Tomo can show opens in a pane, and any other file opens in the external editor. */
 async function openLink(link: TermLink, paneId: Id): Promise<void> {
-  if (link.kind === "url") return openEndpoint(link.url, getState().panes[paneId]?.worktree_id);
+  if (link.kind === "url") return openExternalUrl(link.url);
   if (await invoke<boolean>("open_folder", { path: link.path }).catch(() => false)) return;
   const worktreeId = tomoWorktree(link, paneId);
   if (worktreeId) openInPane(link, worktreeId);
@@ -71,8 +71,7 @@ const copy = (text: string) => navigator.clipboard.writeText(text).catch(failToa
 function linkMenu(link: TermLink, paneId: Id): MenuItem[] {
   if (link.kind === "url") {
     return [
-      { label: "open in pane", run: () => openEndpoint(link.url, getState().panes[paneId]?.worktree_id) },
-      { label: "open in external browser", run: () => openEndpoint(link.url) },
+      { label: "open in browser", run: () => openExternalUrl(link.url) },
       { separator: true },
       { label: "copy link", run: () => void copy(link.url) },
     ];
@@ -114,7 +113,7 @@ function linkHint(term: Terminal): { show: (range: IBufferRange) => void; hide: 
 
 /**
  * URLs and existing file paths in the terminal. A plain hover draws a dotted underline; Cmd-hover draws a solid one, Cmd-click opens it: a URL
- * in the worktree browser, a file in an editor pane at its line. Right-click gives a menu. Returns the disposer.
+ * in the system browser, a file in an editor pane at its line. Right-click gives a menu. Returns the disposer.
  */
 export function registerTerminalLinks(term: Terminal, paneId: Id, host: HTMLElement): () => void {
   let meta = false;

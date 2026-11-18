@@ -136,7 +136,7 @@ wrong thing.
 Each agent presence records the authority of its current state:
 
 ```text
-1 lifecycle   hook or extension event, or process exit
+1 lifecycle   hook or extension event, OSC 7501 report, or process exit
 2 report      explicit tomo CLI report
 3 screen      reserved, not implemented
 4 heuristic   process tree and CPU activity
@@ -210,27 +210,18 @@ Why a source and not an Action id in Core: the source is provenance that any
 spawner can set, and Core never reads its `kind`. Runtime labels an
 endpoint from the source, so Runtime does not depend on Actions.
 
-## Feature boundary: Browser panes
+## Pane kinds
 
-A pane has a `kind`: `terminal`, `browser`, or `editor`. `PaneKind::has_pty`
-is false for a browser and an editor, and the PTY code, restore, and the
-terminal-only calls read it. An editor pane holds a worktree file and a
-cursor; see [editor.md](editor.md). A browser pane is a row in
-`panes` with `kind = browser` and a `url`, and no PTY. The daemon owns the
-pane and the url; the Tauri process owns the page in a child webview
-labelled `browser-<pane id>`. See [browser.md](browser.md).
+A pane has a `kind`: `terminal` or `editor`. `PaneKind::has_pty` is false
+for an editor, and the PTY code, restore, and the terminal-only calls read
+it. An editor pane holds a worktree file and a cursor; see
+[editor.md](editor.md). The code that stores a pane without a PTY is in
+`crates/tomod/src/features/surface.rs`.
 
-The browser code has three homes: `crates/tomod/src/features/browser.rs`
-(`browser_open`, `browser_navigate`, `create_browser_pane`),
-`app/src/browser/` (the pane view, the open-url calls, the CSS), and
-`app/src-tauri/src/browser.rs` (the child webviews). Browser stays a
-built-in pane kind and not an addon; see "Milestone 6 result: Browser" in
-[addons.md](addons.md).
-
-Why the daemon owns the pane but not the page: the layout, the restore
-path, and the CLI must see one kind of thing. The page itself is display
-state; a restart reloads the url and loses nothing that Tomo promised to
-keep.
+The kind `browser` is retired. An older Tomo stored browser panes. At
+restore the daemon deletes each one and removes it from the layout of its
+tab. A tab that held only browser panes closes. A reopen never makes a
+browser pane.
 
 ## Layout operations
 
@@ -373,8 +364,7 @@ one rule, in `Store::activity_list` and `needsMeItem`.
 `PaneState.stop_intent` is how `Daemon::on_exit` tells a crash from a
 stop. See [runtime.md](runtime.md) and [activity.md](activity.md).
 
-Phase 3 adds `Pane.kind` and `Pane.url`, the calls `browser_open` and
-`browser_navigate`, and the `activity_added` event.
+Phase 3 adds `Pane.kind` and the `activity_added` event.
 
 ## IPC
 
@@ -401,8 +391,8 @@ Error codes: `bad_request`, `not_found`, `conflict`, `git`, `io`,
 A client sends `hello` with `protocol: 3`. The daemon rejects other versions.
 A client sends `subscribe` to receive events and gets a full snapshot back.
 Pane output flows only to clients that sent `pane_attach` for that pane. The
-first output after attach is the stored scrollback, or a fresh frame for a
-full-screen program. See "Reattach" below.
+first output after attach is a paint of the pane's Ghostty screen, for a
+live pane with a Ghostty screen. See "Reattach" below.
 
 ### Reattach
 
@@ -413,10 +403,22 @@ A raw replay of the tail shows scattered words, and the wheel does not
 scroll. `term_modes.rs` reads every byte before the cut, so the daemon knows
 the modes as they are now.
 
-| The program in the pane | What `pane_attach` sends |
+The daemon feeds every byte into a Ghostty screen per pane, at the pane's
+size. It paints a live pane from that screen (`crates/tomod/src/vt.rs`,
+`paint`). The paint holds the history (up to `scrollback_lines`), the screen,
+the cursor, the style, and the modes. It does not hold the palette, which
+belongs to the client's theme, or the tab stops. A line that the terminal
+wrapped stays one line, so the client wraps it again at its own width. A
+full-screen program gets the shell behind it first, then its own frame on the
+alternate screen. A paint in the middle of an escape sequence ends with the
+start of that sequence, so the next output completes it. The daemon does not
+ask the program to draw again.
+
+| The pane | What `pane_attach` sends |
 |---|---|
-| uses the alternate screen | an empty alternate screen in the program's modes, then a size nudge |
-| does not | the scrollback without terminal queries, then the modes |
+| live, with a Ghostty screen | the paint |
+| live, `rio` or `xterm` engine, alternate screen | an empty alternate screen in the program's modes, then a size nudge |
+| live, `rio` or `xterm` engine, no alternate screen | the scrollback without terminal queries, then the modes |
 | ended | the scrollback without terminal queries, with the mouse off |
 
 The nudge makes the PTY one row smaller, then sets the size again after
@@ -424,6 +426,13 @@ The nudge makes the PTY one row smaller, then sets the size again after
 size. A `pane_resize` in those 50 ms wins, and the nudge does not restore the
 old size. A program that ignores SIGWINCH shows an empty screen until its
 next output.
+
+After a daemon restart, the new daemon rebuilds each screen at the pane's
+size. It writes the saved modes first, so it keeps a setup that the holder
+cut, such as the switch to the alternate screen. Then it writes the holder's
+replay. A full-screen program gets one nudge and draws itself into the
+rebuilt screen before a client attaches. A pane that a cold restart restores
+gets the saved scrollback in its screen, with the separator line.
 
 When the shell is back with no child, and the alternate screen or the mouse
 is still on, the monitor sends the sequence that turns them off. This

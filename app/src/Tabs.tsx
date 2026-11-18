@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { SortableContext } from "@dnd-kit/sortable";
-import { Globe, Plus, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { GlyphText } from "./GlyphText";
 import { rpc, rpcParsed } from "./api";
@@ -117,9 +117,7 @@ function TabItem({ tab: t, arrived, closable, editing, setEditing, commit }: { t
       ) : (
         hook && <StateMark mark={hookStatus(hook)} title={hookTitle(hook)} small={t.pinned} className={t.pinned ? "tab-pin-mark" : undefined} />
       )}
-      {lead?.kind === "browser" ? (
-        <Globe className="icon proc-icon" size={11} aria-label="Browser" />
-      ) : lead?.kind === "editor" ? (
+      {lead?.kind === "editor" ? (
         <EditorIcon path={lead.editor?.path ?? ""} />
       ) : (
         <ProcessIcon agent={lead?.agent?.kind} cmd={lead?.process_cmd} size={11} />

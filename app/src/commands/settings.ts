@@ -1,8 +1,8 @@
 import { configSchema } from "../schemas";
 import type { Action } from "../actions";
 import { rpc, rpcParsed } from "../api";
-import { failToast, setState, setUi, showStatus } from "../store";
-import { BASE_THEMES, THEME_LABELS, type ThemeName } from "../theme";
+import { failToast, getState, setState, setUi, showStatus } from "../store";
+
 
 export function openSettings(): void {
   setUi({ view: "settings" });
@@ -23,8 +23,26 @@ export function openConfigFile(): void {
   rpc("config_open").catch(failToast("Could not open the config file"));
 }
 
-export const commands: Action[] = [
+export function openModsFolder(): void {
+  rpc("mods_open").catch(failToast("Could not open the mods folder"));
+}
+
+export function openThemesFolder(): void {
+  rpc("themes_open").catch(failToast("Could not open the themes folder"));
+}
+
+const pickTheme = (name: string, label: string): Action => ({
+  id: `theme_${name}`,
+  label: `Theme: ${label}`,
+  group: "General",
+  run: () => void setConfig("theme.name", name).then((ok) => ok && showStatus(`Theme: ${label}`)),
+});
+
+export const commands = (): Action[] => [
   { id: "settings", label: "Settings...", group: "General", run: () => openSettings() },
   { id: "open_config", label: "Open config file", group: "General", run: openConfigFile },
-  ...(["system", ...BASE_THEMES] as ThemeName[]).map((name) => ({ id: `theme_${name}`, label: `Theme: ${THEME_LABELS[name]}`, group: "General" as const, run: () => void setConfig("theme.name", name).then((ok) => ok && showStatus("Theme changed")) })),
+  { id: "open_themes", label: "Open themes folder", group: "General", run: openThemesFolder },
+  { id: "open_mods", label: "Open mods folder", group: "General", run: openModsFolder },
+  pickTheme("system", "system"),
+  ...getState().themes.map((t) => pickTheme(t.name, t.label)),
 ];

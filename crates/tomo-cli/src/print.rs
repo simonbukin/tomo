@@ -231,6 +231,29 @@ pub fn runtime(list: &[RuntimeEndpoint], json: bool) {
     }
 }
 
+pub fn insights(r: &InsightsReport, days: u64, json: bool) {
+    if json {
+        return emit_json(r);
+    }
+    print!("{}", insights_text(r, days));
+}
+
+fn insights_text(r: &InsightsReport, days: u64) -> String {
+    let total: u64 = r.counts.iter().map(|c| c.count).sum();
+    let head = format!("{total} uses in the last {days} days\n");
+    let width = r.counts.iter().map(|c| c.count.to_string().len()).max().unwrap_or(1);
+    let used: String = r
+        .counts
+        .iter()
+        .map(|c| {
+            let detail = c.detail.as_deref().map(|d| format!("  ({d})")).unwrap_or_default();
+            format!("{:>width$}  {:<8} {}{detail}\n", c.count, c.kind, c.name)
+        })
+        .collect();
+    let unused = if r.unused.is_empty() { String::new() } else { format!("\nnot used ({}):\n{}\n", r.unused.len(), r.unused.join("\n")) };
+    format!("{head}{used}{unused}")
+}
+
 pub fn activity(list: &[ActivityEvent], json: bool) {
     if json {
         return emit_json(&list);

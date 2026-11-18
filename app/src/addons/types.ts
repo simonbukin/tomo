@@ -49,14 +49,6 @@ export interface WorktreeNameFieldProps {
   onHint: (hint: string | null) => void;
 }
 
-/** A browser toolbar item of one pane. `url` is the page on screen; the item resets its own page state when it changes. `setCovering(true)` hides the page while the item shows a floating surface over it. */
-export interface BrowserToolbarProps {
-  paneId: Id;
-  worktreeId: Id;
-  url: string;
-  setCovering: (covering: boolean) => void;
-}
-
 export interface TopbarProps {
   worktree: Worktree;
 }
@@ -153,6 +145,12 @@ export interface AppLine {
 }
 
 /** One built-in addon. Every slot is optional. The order of `builtins` is the render order of every slot. */
+/** What an addon adds to a worktree as a mod sees it. `watch` names the store part those fields come from. */
+export interface ModWorktreeFields {
+  fields: (s: State, w: Worktree) => Record<string, unknown>;
+  watch: (s: State) => unknown;
+}
+
 export interface Addon {
   id: string;
   /** For a person: the name Settings shows. */
@@ -160,6 +158,7 @@ export interface Addon {
   /** One line on what this addon adds, shown beside the name. */
   description: string;
   views?: readonly GlobalView[];
+  modWorktree?: ModWorktreeFields;
   commands?: readonly Action[];
   inspectorSections?: readonly InspectorSection[];
   /** Links on the name line of a worktree row and in its hover card, in `builtins` order. They read the store and start no work. */
@@ -172,8 +171,6 @@ export interface Addon {
   worktreeNameField?: ComponentType<WorktreeNameFieldProps>;
   /** The worktree top bar. `buttons` render before the editor button; `marks` render after it, before the overflow menu. */
   topbar?: { buttons?: ComponentType<TopbarProps>; marks?: ComponentType<TopbarProps> };
-  /** Controls in the browser pane toolbar, after the url field and before open-external. */
-  browserToolbar?: ComponentType<BrowserToolbarProps>;
   /** Items at the top of the worktree overflow menu. The menu adds a separator after a list that is not empty. */
   worktreeMenu?: (w: Worktree, s: State) => MenuItem[];
   /** A mark inside the control of a pane source that another addon draws, such as the arrow in an Action button. It reads the store and starts no work. */

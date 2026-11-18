@@ -9,6 +9,6 @@ import type { DiagnosticLevel } from "./DiagnosticLevel";
  */
 export type Diagnostic = { at_ms: number, level: DiagnosticLevel, 
 /**
- * Subsystem: `daemon`, `config`, `usage`, `hooks`, `runtime`, `browser`, or `integrations`.
+ * Subsystem: `daemon`, `config`, `usage`, `hooks`, `runtime`, or `integrations`.
  */
 source: string, message: string, };

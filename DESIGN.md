@@ -163,7 +163,7 @@ app/src/styles/ui.css        the shared primitives
 app/src/<feature>.css        one feature, beside its component
 ```
 
-Plain CSS with a feature namespace: `.wt-*`, `.towns-*`, `.browser-*`,
+Plain CSS with a feature namespace: `.wt-*`, `.towns-*`, `.editor-*`,
 `.activity-*`, `.rail-*`. No CSS Modules, no Tailwind, no CSS-in-JS, no token
 compiler. A class name greps, and the inspector names the file.
 

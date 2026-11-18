@@ -49,13 +49,13 @@ o=$(out 1); case "$o" in *FLOOD-DONE*) check 0 "flood completes";; *) check 1 "f
 
 # 7. scrollback boundaries on fresh panes
 Z=$($T pane create --worktree "$WT" -- /bin/sh -c 'sleep 30'); sleep 1
-z=$($RPC raw "$Z" 1 | wc -c); [ "$z" -eq 0 ] && check 0 "0-byte scrollback replays nothing" || check 1 "0-byte scrollback" "$z bytes"
+z=$($RPC attach "$Z" 1 | tr -d '[:space:]' | wc -c); [ "$z" -eq 0 ] && check 0 "a pane with no output shows no text" || check 1 "empty pane" "$z characters"
 $T pane close "$Z" --force >/dev/null
 # exactly 1 MB plus an escape split across the trim boundary and a split UTF-8 code point
 B=$($T pane create --worktree "$WT"); sleep 1.5
 $RPC send "$B" "python3 $FIX/boundary-output; echo BOUNDARY-DONE\r"
 sleep 5
-raw=$($RPC raw "$B" 1 | wc -c); [ "$raw" -ge 1000000 ] && [ "$raw" -le 1310720 ] && check 0 "replay after >1 MB stays within cap: $raw bytes" || check 1 "boundary replay size" "$raw"
+raw=$($RPC raw "$B" 1 | wc -c); [ "$raw" -gt 0 ] && [ "$raw" -le 1310720 ] && check 0 "first frame after >1 MB stays within cap: $raw bytes" || check 1 "boundary first frame size" "$raw"
 $RPC send "$B" 'echo OK-AFTER-REPLAY\r'; sleep 1
 o=$($RPC attach "$B" 1); case "$o" in *OK-AFTER-REPLAY*) check 0 "input works after a replay that starts mid-sequence";; *) check 1 "input after replay";; esac
 $T pane close "$B" --force >/dev/null

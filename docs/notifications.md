@@ -24,7 +24,7 @@ The store in `app/src/store.ts` has one function for each channel:
 | `showStatus(text)` | a small, explicit operation that succeeded | `Copied path`, `Theme changed`, `Archived aogashima`, `Sent 3 notes to Claude`, `Hooks installed` |
 | `toast({ level, title, detail?, actions?, key?, sticky? })` | a failure or an exceptional event | `Split failed`, `Storybook crashed`, `Config problem` |
 | `failToast(title)` | a `catch` handler for a failed explicit operation | `rpc(...).catch(failToast("Kill failed"))` |
-| `recordDiagnostic(level, source, message)` | Tomo internals on the client | a menu bar install failure, a browser host call failure, a reconnect |
+| `recordDiagnostic(level, source, message)` | Tomo internals on the client | a menu bar install failure, a reconnect |
 | `dismissToastKey(key)` | remove a keyed toast when its cause is gone | the daemon comes back; an attention item is resolved |
 
 Rules:
@@ -137,7 +137,6 @@ same records once.
 | `integrations` | `<agent>: <reason>` for a partial integration | warning | no |
 | `daemon` | `pane <id>: the terminal did not go quiet, so Tomo did not type <line>` | warning | no |
 | `daemon` | reconnect and disconnect, from the client | info, error | see Daemon health |
-| `browser` | a failed browser host call, from the client | error | only when the user started the call |
 | `app` | a menu bar install failure, from the client | error | no |
 
 The daemon keeps the `notice` event for events that deserve a toast: a new

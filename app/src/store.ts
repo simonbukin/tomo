@@ -7,11 +7,15 @@ import { announceAttention } from "./attention";
 import { attentionToastKey } from "./notifyRoute";
 import { addonViews, builtins, inspectorSections } from "./addons";
 import { defaultUi, sanitizeUi } from "./uiState";
+import { track, uiEvents } from "./insights";
+import type { ModMeta, Reply } from "./mods/runtime";
 import type { Diagnostic, DiagnosticLevel,
   ActivityEvent,
   AgentPresence,
   AttentionItem,
   Config,
+  ThemeFile,
+  ModFile,
   Frame,
   Id,
   Pane,
@@ -32,6 +36,10 @@ export interface State {
   connected: boolean;
   loaded: boolean;
   config: Config | null;
+  themes: ThemeFile[];
+  mods: ModFile[];
+  modMeta: Record<string, Reply<ModMeta>>;
+  modCounts: Record<string, number>;
   repos: Repo[];
   worktrees: Worktree[];
   tabs: Record<Id, Tab[]>;
@@ -84,6 +92,10 @@ let state: State = {
   connected: false,
   loaded: false,
   config: null,
+  themes: [],
+  mods: [],
+  modMeta: {},
+  modCounts: {},
   repos: [],
   worktrees: [],
   tabs: {},
@@ -157,7 +169,9 @@ export function useStore<T>(selector: (s: State) => T): T {
 
 let uiSaveTimer: number | undefined;
 export function setUi(patch: Partial<UiState>): void {
+  const before = state.ui;
   setState((s) => ({ ui: { ...s.ui, ...patch } }));
+  track(uiEvents(before, state.ui, Date.now()));
   window.clearTimeout(uiSaveTimer);
   uiSaveTimer = window.setTimeout(() => {
     rpc("ui_state_set", { state: state.ui }).catch(failQuietly("ui_state_set"));
@@ -232,6 +246,13 @@ export function applyFrame(frame: Frame): void {
     }
     case "config_changed":
       setState({ config: (d as { config: Config }).config });
+      break;
+    case "themes_changed":
+      setState({ themes: (d as { themes: ThemeFile[] }).themes });
+      break;
+    case "mods_changed":
+      setState({ mods: (d as { mods: ModFile[] }).mods });
+      void import("./mods/state").then((m) => m.syncMods());
       break;
     case "hook_ran":
       break;

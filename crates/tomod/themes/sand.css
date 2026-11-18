@@ -1,0 +1,34 @@
+/* label: Sand · scheme: light
+ * Warm paper and rust, easy on the eyes in daylight. */
+:root {
+  --bg: #f4efe4;
+  --surface: #ebe5d8;
+  --surface-hover: #e2dbcc;
+  --fg: #2a2620;
+  --fg-muted: #6b6356;
+  --fg-faint: #968c7b;
+  --border: #ddd5c5;
+  --border-strong: #c9bfac;
+  --accent: #a0522d;
+  --accent-soft: #ead3c2;
+  --working: #8a6400;
+  --waiting: #b4471f;
+  --danger: #b23a2a;
+  --success: #4f7a2e;
+  --ansi-0: #2a2620;
+  --ansi-1: #b23a2a;
+  --ansi-2: #4f7a2e;
+  --ansi-3: #8a6400;
+  --ansi-4: #2f5f8a;
+  --ansi-5: #7a4a8a;
+  --ansi-6: #2f7a72;
+  --ansi-7: #6b6356;
+  --ansi-8: #968c7b;
+  --ansi-9: #c8503a;
+  --ansi-10: #62923a;
+  --ansi-11: #a87c10;
+  --ansi-12: #3f78a8;
+  --ansi-13: #9560a8;
+  --ansi-14: #3a9188;
+  --ansi-15: #1d1a15;
+}

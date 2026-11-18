@@ -4,8 +4,7 @@ Read this before you add a feature or move one. It takes a few minutes.
 
 Status: milestone 1 (Towns), milestone 2 (GitHub), milestone 3 (Actions),
 milestone 4 (Runtime), milestone 5 (Usage), and the
-Activity kind seam are done. Milestone 6 decided
-that Browser stays a built-in pane kind; see "Milestone 6 result: Browser".
+Activity kind seam are done.
 Each daemon owns its addon state in `addons::State`; see "Addon state" and
 "Addon state result". Towns is the first
 addon and the reference for every later extraction. GitHub added the first
@@ -30,7 +29,6 @@ Related files:
 - [features/github.md](features/github.md) describes the GitHub addon.
 - [usage.md](usage.md) describes the Usage addon.
 - [actions.md](actions.md) describes the Actions addon.
-- [browser.md](browser.md) describes Browser.
 
 ## The three layers
 
@@ -88,7 +86,6 @@ source code with a clean dependency boundary.
 | actions | **done** (milestone 3) |
 | runtime | **done** (milestone 4) |
 | linear | **done**; see [linear.md](linear.md) |
-| browser | **built-in pane kind** (milestone 6 decision; its code is isolated, not an addon) |
 | activity projections | kind seam **done**; UI cleanup in milestone 8 |
 | agent providers | **provider modules** (milestone 9; they are Core, not addons) |
 | anime-chart | **not shipped** (the hackability exercise; see "Agent hackability exercise") |
@@ -109,7 +106,7 @@ source code with a clean dependency boundary.
    - `app/src/addons/index.ts`: the `builtins` list
    - `app/src/addons/activity.ts`: the Activity row views of addon kinds
    - one `@import` line for each addon in `app/src/styles/index.css`
-   - `app/src-tauri/src/lib.rs`: the host composition root: the `mod` line of each host addon module, its managed state, its command handlers, and the browser hook lists; with `build.rs` and `capabilities/` for its command names
+   - `app/src-tauri/src/lib.rs`: the host composition root: the `mod` line of each host addon module, its managed state, and its command handlers; with `build.rs` and `capabilities/` for its command names
 5. **Deleting an addon must not damage Core.** If you remove the addon
    folders and their registration lines, Tomo must still build. Everything
    except that feature must still work. The Towns deletion test below proves
@@ -124,7 +121,7 @@ where naming an addon is correct.
 
 | From | To | Reason |
 |---|---|---|
-| none | | Milestone 6 kept Browser as a built-in pane kind. An addon on top of Browser depends on Core client code, and needs no exception. |
+| none | | |
 
 Towns does not import GitHub. `town_history` gets the pull request from a
 plain function that `dispatch.rs` supplies (`town_pr`). Without GitHub, the
@@ -133,7 +130,7 @@ function is `|_, _, _| None`.
 ## Events and commands
 
 **Commands request work.** Examples: create a worktree, spawn an agent, run
-an Action, open a browser pane. A command is a typed `Call` variant, a direct
+an Action. A command is a typed `Call` variant, a direct
 function call inside the daemon, or a command in `app/src/commands/*.ts`,
 `app/src/actions.ts`, or an addon `commands` list in the GUI.
 
@@ -321,7 +318,6 @@ GitHub, Usage, Actions, and Runtime need:
 | `paletteEntries(s, w, context)` | `Palette.tsx`: the context list of the worktree on screen and the worktree sub-list, before the endpoint entries | actions |
 | `searchSources` (`{ id, label, entries(s) }`) | `localGroups` in `Palette.tsx`: one group each in a palette search, after Commands and Worktrees; the palette ranks the entries (see [search.md](search.md)) | linear, github |
 | `shortcuts(s)` | `keyBindings` in `store.ts`, `runAction` in `actions.ts`, and `ShortcutReference.tsx` | actions |
-| `browserToolbar` (`{ paneId, worktreeId, url, setCovering }`) | `BrowserPane.tsx` in `app/src/browser/`, after the url field and before open-external; the page hides while an item sets `covering` | none |
 | `paneSource { kind, restart }` | the crash toast in `attention.ts`: Restart calls the addon that owns the `kind` of the pane source | actions |
 | `onSnapshot(snapshot)` | `applySnapshot` in `store.ts`, with each `subscribe` snapshot | towns, usage, actions |
 | `onFrame` | `applyFrame` in `store.ts`, for each daemon event | towns, github, usage, actions |
@@ -351,17 +347,7 @@ result"). Import `store.ts`, `api.ts`, and leaf modules, and reach
 
 ### Tauri host
 
-```rust
-// app/src-tauri/src/lib.rs
-mod browser;
-
-pub(crate) const BROWSER_PAGE_LOADED: &[fn(&Webview, &str)] = &[];
-pub(crate) const BROWSER_CLOSED: &[fn(&AppHandle, &str)] = &[];
-```
-
-`browser.rs` calls each `BROWSER_PAGE_LOADED` entry with the webview and the
-pane id when a page finishes loading, and each `BROWSER_CLOSED` entry in
-`browser_close`. A host addon module adds its `manage` line and its command
+A host addon module adds its `manage` line and its command
 handlers in `run`, its command names in `build.rs`, and its permissions in
 `capabilities/`.
 
@@ -517,7 +503,7 @@ and Runtime would add a fourth static.
 | Option | Result |
 |---|---|
 | (a) One opaque slot in Core `Inner` (`Box<dyn Any + Send>`), filled by the composition root, with `addons::state` and `addons::state_mut` | **Chosen.** Core gets one field and one `Daemon::new` parameter, and names no addon. The state is under the Core lock, so one lock order stays. The downcast is in one place and has one concrete type. Deleting an addon deletes its field line. |
-| (b) A generic parameter, `Daemon<S>` and `Inner<S>` | Rejected. 93 lines in 13 Core files of `tomod` name `Arc<Daemon>`, `&Daemon`, or `Inner` (`daemon.rs` 50, `runtime.rs` 7, `moves.rs` 6, `features/reopen.rs` 6, `monitor.rs` 5, `settings.rs` 4, `activity.rs`, `events.rs`, `system.rs`, `server.rs`, `features/browser.rs`, `watch.rs`, `integrations.rs`). Each `Seams` function pointer, `WorktreeFile::reload`, and each task entry would get `<S>`. A type alias would make Core name `addons::State`. |
+| (b) A generic parameter, `Daemon<S>` and `Inner<S>` | Rejected. 91 lines in 12 Core files of `tomod` name `Arc<Daemon>`, `&Daemon`, or `Inner` (`daemon.rs` 50, `runtime.rs` 7, `moves.rs` 6, `features/reopen.rs` 6, `monitor.rs` 5, `settings.rs` 4, `activity.rs`, `events.rs`, `system.rs`, `server.rs`, `watch.rs`, `integrations.rs`). Each `Seams` function pointer, `WorktreeFile::reload`, and each task entry would get `<S>`. A type alias would make Core name `addons::State`. |
 | (c) A per-daemon handle outside `Inner`, passed from `main.rs` through `server.rs` to `dispatch::handle` | Rejected. Core `server.rs` would carry an addon type or a generic, and the seams that get only `&mut Inner` (`pane_exited`) could not reach the handle. It also keeps a second lock. |
 | (c) One field for each addon in `Inner` | Rejected. Core would name each addon. |
 | (c) Keep the statics, keyed by the daemon session id | Rejected. It is still process state and a second lock, and it is a registry. |
@@ -564,8 +550,7 @@ app/src/
   addons/boundary.test.ts the import check and the activity kind check
   addons/<name>/          index.ts (the Addon value), activity.ts (its kind views), views, state, CSS, data, tests
 app/src-tauri/src/
-  lib.rs                  host composition root: host addon modules, managed state, command handlers, browser hook lists
-  browser.rs              Core client: child webviews of browser panes
+  lib.rs                  host composition root: host addon modules, managed state, command handlers
   <name>.rs               the host part of an addon
 ```
 
@@ -807,7 +792,7 @@ export const animeChart: Addon = {
 Five rules that the compiler does not give you:
 
 - A command **must** have a `group` from `CommandGroup` (`Navigation`,
-  `Worktrees`, `Tabs`, `Panes`, `Agents`, `Browser`, `General`). A core test
+  `Worktrees`, `Tabs`, `Panes`, `Agents`, `General`). A core test
   fails on a command without one.
 - A command opens a view with `setUi({ view: <view id> })`. The view id is
   the value of `ui.view`, and `sanitizeUi` keeps it, because the list of
@@ -854,7 +839,7 @@ a scratch `TOMO_DATA_DIR`; never run a check against the default data dir.
    - its `@import` line in `app/src/styles/index.css`
    - its CLI subcommand block and printer
    - its entry in `run-all.sh`
-   - for a host part: its `mod`, `manage`, handler, and hook lines in `app/src-tauri/src/lib.rs`, its command names in `build.rs`, and its permissions in `capabilities/`
+   - for a host part: its `mod`, `manage`, and handler lines in `app/src-tauri/src/lib.rs`, its command names in `build.rs`, and its permissions in `capabilities/`
 3. Run `TOMO_WRITE_TYPES=1 cargo test -p tomo-proto`.
 4. Keep its SQLite tables. Do not write a migration that drops user data.
    Its activity rows stay. They read back with their kind string and render as plain rows.
@@ -1073,10 +1058,10 @@ Use an existing slot. Add a new slot only when an extraction needs it. Do not
 add a slot "for later". Add the slot to the `Addon` type, then render it at
 one site from `builtins`.
 
-Slots that exist, in the order of `app/src/addons/types.ts` (21): `views`,
+Slots that exist, in the order of `app/src/addons/types.ts` (20): `views`,
 `commands`, `inspectorSections`, `worktreeLinks`, `appLines`,
-`repoAvatar`, `worktreeNameField`, `topbar`, `browserToolbar`,
-`worktreeMenu`, `sourceMark`, `sourceMenu`, `appUrl`, `paletteEntries`,
+`repoAvatar`, `worktreeNameField`, `topbar`, `worktreeMenu`,
+`sourceMark`, `sourceMenu`, `appUrl`, `paletteEntries`,
 `shortcuts`, `paneSource`, `mount`, `bottomItem`, `diagnosticsSection`,
 `onSnapshot`, `onFrame`. Milestone 4 replaced `endpointMenu` with
 `sourceMenu`, so an addon names a pane source, not an Action.
@@ -1087,8 +1072,6 @@ Slots that later milestones will need (from the map):
 |---|---|---|
 | inspector section | **done**: `inspectorSections` (milestone 2) | none |
 | worktree signal | **done**: `worktreeSignals` (milestone 2) and `signalLine` (milestone 4). The row redesign replaced both with `worktreeLinks` and `appLines` (see "Row slots result") | none |
-| pane renderer | **not built** (milestone 6: the switch is shorter; see "Milestone 6 result: Browser") | `Layout.tsx` keeps the switch |
-| browser toolbar item | **done**: `browserToolbar` | none |
 | activity row view | **done**: `app/src/addons/activity.ts`, not an `Addon` slot (see "Activity kind seam result") | none |
 
 Each slot must have these properties:
@@ -1955,200 +1938,6 @@ None was hit. Near:
 - An addon module that `addons/index.ts` loads cannot import `actions.ts` at
   module start. Two menu items use a lazy import. See "Module load".
 
-## Milestone 6 result: Browser
-
-### Decision
-
-**Browser stays a built-in pane kind. It is not an addon.** Its code moved
-into three browser modules, and the closed `PaneKind` and the `Layout.tsx`
-switch stay. The PRD says to abstract Browser only if that makes the code
-simpler. The count below shows that an extraction adds more parts than it
-removes.
-
-Why Browser is Core and Core client, not an opinion:
-
-- A pane that has no PTY is a Core fact. `start_pty`, `pane_view.live`,
-  `terminal_only`, restore, and reopen must know it. Tabs, pane layout, and
-  layout persistence are Core, and the PRD does not move them.
-- The page is Client work: the Tauri host owns the child webviews, and the
-  main window is a child webview only because of Browser.
-
-### Question 1: a pane renderer registry
-
-A registry maps a pane kind id to a client renderer. Count of the change:
-
-| Side | Registry | Closed switch (kept) |
-|---|---|---|
-| `Layout.tsx` | a lookup in `builtins`, and a fallback for an unknown kind | 1 line: `kind === "browser"` |
-| `Addon` type and `addons/index.ts` | a `paneRenderers` field and a helper (about 5 lines) | none |
-| Type safety | `Pane.kind` must become a string so that Core names no addon; 4 GUI checks (`Layout.tsx`, `Tabs.tsx`, `commands/discovery.ts`, `browser/browser.ts`) and 12 Rust `PaneKind` matches in 4 files lose the compiler check | `"terminal" \| "browser"`, generated from the Rust enum |
-| Module load | `BrowserPane.tsx` imports `actions.ts` and `menus.ts`. A module that `addons/index.ts` loads must not do that (see "Module load"), so the pane must load lazily. That changes when `browser_create` runs, and nobody can see the result without a window. | no change |
-| Pane persistence and restore | `panes.kind` is already `TEXT`; the read must keep an unknown string | no change |
-| Layout validation | none; `layout.rs` does not read the kind | none |
-| Reopen (`tab_reopen` restores the URL) | `ClosedPane::Browser` becomes a generic `ClosedPane::Surface { kind, url }` and a generic `create_surface_pane`, or a new reopen seam | no change |
-| Drag and drop, pane zoom | none; `LayoutDnd.tsx` and `zoomed` do not read the kind | none |
-| App zoom | none; `boundsOf` in the pane scales by `appearance.zoom` | none |
-
-The registry alone does not make Browser removable: the tab preview, the four
-commands, the spawn menu, the browser menu, the File menu, and the command
-group still name Browser. The addons.md rule from milestone 0 was: "Change
-the switch to a renderer map only if the map is shorter than the switch."
-It is not shorter. **Result: keep the switch.**
-
-### Question 2: can Browser be deleted believably?
-
-Only after these changes:
-
-1. Proto: `PaneKind` becomes a string newtype (the `ActivityKind` pattern),
-   and `Pane.url` stays as a generic surface address. An addon payload on
-   `Pane` would be generic JSON, which the laws forbid.
-2. Daemon: the three kind checks in `daemon.rs` become "not a terminal".
-   Reopen gets a generic surface record. The addon gets `browser_open` and
-   `browser_navigate` through `dispatch.rs`, and Core makes `place_pane` and a
-   URL setter public to the crate.
-3. GUI: new slots for the pane renderer, the spawn menu items (two places),
-   the File menu item, and "open a URL in Tomo". The four commands move
-   after the core actions in the palette and the shortcut reference, which
-   the user sees.
-4. Tauri host: it is one crate. The eight webview commands, `build.rs`, the
-   `default.json` permissions, and `open_main_window` stay, or the deletion
-   edits four host files.
-
-What Core would still keep: a pane kind string with "no PTY" meaning, the
-`url` field and column, a generic surface create and reopen, and the host
-window layout. So the deletion removes the view and two calls, and leaves
-the rest of Browser in Core under generic names. That is the stop condition
-"addon framework code exceeds feature simplification". **Result: not
-extracted. No deletion test was run, because nothing was extracted.**
-
-### Question 3: open a URL in Tomo
-
-Eight call sites in six files open a URL in the worktree browser: terminal Cmd-click
-(`terminalHooks.ts`), the checkpoint banner and the runtime popover
-(`WorktreeHeader.tsx`), the Activity "Open App" link, the palette endpoint
-entry, two runtime menu items (`menus.ts`), and the running Action submenu
-(`addons/actions/commands.ts`). They all call `openEndpoint(url,
-worktreeId?)` in `actions.ts`.
-
-| Option | Moving parts | Verdict |
-|---|---|---|
-| A typed command in the registry | `Action.run` takes no arguments; a URL argument changes the type of every command for one kind of caller | rejected |
-| A small Core client capability, with the system browser as the fallback when no Browser addon exists | one slot ("the first addon wins") and one fallback line | the right option **if** Browser ever becomes an addon; `openEndpoint` is already the one entry point, so only its body changes |
-| Browser is a built-in client capability | none: `openEndpoint` calls `openInBrowser` directly | **chosen**, fewest moving parts |
-
-`openEndpoint` without a worktree already opens the system browser.
-
-### What moved
-
-| From | To |
-|---|---|
-| `create_browser_pane` and the `BrowserOpen` and `BrowserNavigate` arms in `daemon.rs` | `crates/tomod/src/features/browser.rs` (`create_browser_pane`, `browser_open`, `browser_navigate`); the arms call them |
-| `app/src/BrowserPane.tsx` | `app/src/browser/BrowserPane.tsx` (`git mv`, imports changed only) |
-| `normalizeUrl` in `BrowserPane.tsx`; `openBrowser`, `openInBrowser`, `browserHostFailed`, `browserCommand` in `actions.ts` | `app/src/browser/browser.ts` |
-| the `.browser-*` rules at the end of `styles/terminal.css` | `app/src/browser/browser.css`, imported directly after `terminal.css`, so the cascade order does not change (the built CSS is 61.46 kB, as before) |
-| the eight child webview commands and their helpers in `app/src-tauri/src/lib.rs` | `app/src-tauri/src/browser.rs`; the command names do not change, so `build.rs` and the capabilities do not change |
-
-What did not move, and why:
-
-- `browserMenu` stays in `menus.ts`. It uses the private helpers of that file
-  (`paneContext`, `copyMenu`, `sendToItem`), like `paneMenu`.
-- The four commands stay in `commands/discovery.ts`. The registry loads
-  `commands/*.ts` by file name, so a `commands/browser.ts` file would change
-  the command order.
-- `openEndpoint` stays in `actions.ts`, because seven callers import it.
-- `PaneKind`, `Pane.url`, `Call::BrowserOpen`, `Call::BrowserNavigate`, the
-  `panes.kind` and `panes.url` columns, `ClosedPane::Browser`, and
-  `tomo browser open` stay. They are the Core part of the pane kind.
-
-Seams: none. Slots: none. Wire, schema, and CLI: no change. The bindings did
-not change. Behavior: no change is intended; the pane code and its bounds
-logic (the frame loop and the zoom scale) are the same lines.
-
-The new module `features/browser.rs` makes `Daemon::place_pane` public to
-the crate. Browser code in `app/src/browser/browser.ts` imports `actions.ts`
-(`focusPane`, `openWorktree`), and `actions.ts` imports `openInBrowser`. The
-cycle runs nothing at module load, like the existing cycle between
-`actions.ts` and `commands/*.ts`.
-
-### Problems found in milestone 6
-
-1. **Fixed.** `normalizeUrl("localhost:3000")` returned `localhost:3000`, because
-   `localhost:` matches the scheme pattern. The webview then gets a URL
-   that `Url::parse` reads as the scheme `localhost`. `example.com/x` works.
-
-### Tests
-
-| Suite | Before milestone 6 (`39f2448`) | Milestone 6 | Merged with master `951aa1d` |
-|---|---|---|---|
-| `cargo test --workspace` | 134 (tomod 125, tomo-proto 7, tomo_app_lib 2) | 134 | 144 passed and 1 ignored (tomod 135) |
-| vitest | 33 files, 241 tests | 34 files, 252 tests | not changed by the merge |
-| `npx tsc --noEmit`, `npx vite build` | pass | pass; main JS 721.35 kB | not changed by the merge |
-| `TOMO_WRITE_TYPES=1 cargo test -p tomo-proto` | pass | pass, no change in `app/src/generated` | |
-| `browser.sh`, `continuity.sh`, `layout.sh`, `layout-move.sh` | 19, 19, 15, 47 | 19, 19, 15, 47 passed, 0 failed | |
-
-New: `app/src/browser/browser.test.tsx` (11 tests), written and green before
-the move (commit `3339cfd`). It checks `normalizeUrl`, the zoomed bounds of
-`browser_create`, the frame loop that sends only a change, the hide under the
-palette, the navigation of its own pane only, the stop and close on unmount,
-the layout switch, `openInBrowser` with and without a live pane,
-`openEndpoint` without a worktree, and the browser menu. No test was removed.
-
-### GUI checks for a human
-
-Native child webviews cannot be checked without a window. Do these in the
-installed app after a merge:
-
-1. Open a browser pane with "New browser", with `+` → browser, and with split with → browser. The page paints inside the pane box.
-2. Change the app zoom (zoom in, zoom out, reset). The page follows the box.
-3. Collapse and open the left sidebar and the right inspector, drag a splitter, and resize the window. The page follows at once, with no lag and no offset.
-4. Open the palette, a context menu, and a dialog over the pane. The page hides, and comes back when they close.
-5. Back, forward, reload (buttons and shortcuts), Enter in the URL field, and "open in external browser".
-6. Click a link inside the page: the URL field and the pane legend change. Restart the daemon: the pane comes back at the last URL.
-7. Cmd-click a URL in a terminal: the live browser pane of the worktree goes to the URL; without one, a new browser tab opens.
-8. "Open App" in the checkpoint banner and in Activity, "open" in the runtime popover and menus, and the palette endpoint entry.
-9. Switch tabs away and back (the page reloads). Close the browser tab and reopen it: same URL.
-10. Zoom a browser pane in a split, then unzoom.
-11. Hover an inactive tab whose first pane is a browser: no preview. Drag a terminal pane onto that tab.
-12. Make the pane narrow: under 360 px open-external hides; under 260 px forward hides.
-
-### Performance
-
-Measured on 2026-09-15 with `addons-bench.py`, release build, data dir
-`/tmp/tomo-addons-browser-bench`, on the tree merged with master `951aa1d`.
-As in milestones 3 and 5, `TOMO_USAGE_MOCK` pointed at a file with a far
-`fetched_at_ms`, so no window called the network. The owner used the
-machine. The change moves code and adds no work to a daemon path, so the
-numbers show noise only.
-
-| Metric | Baseline | Milestone 3 | Milestone 6 |
-|---|---|---|---|
-| Reattach | 7.66 ms | 7.76 ms | 7.51 ms |
-| of which `subscribe` | 0.51 ms | 0.39 ms | 0.37 ms |
-| of which `pane_attach` | 7.14 ms | 7.40 ms | 7.16 ms |
-| Worktree switch | 0.14 ms | 0.08 ms | 0.10 ms |
-| Worktree switch with attach | 9.26 ms | 7.53 ms | 8.20 ms |
-| Refresh | 164.31 ms | 128.08 ms | 172.83 ms (trials 134.71, 172.83, 174.24) |
-| Process poll, fresh | 23.41 ms | 19.00 ms | 10.39 ms |
-| Process poll, cached | 0.63 ms | 0.55 ms | 0.39 ms |
-| Idle CPU, no subscriber | 0.13 % | 0.12 % | **0.13 %** (0.13, 0.13, 0.13) |
-| Idle CPU, one subscriber | 1.05 % | 1.00 % | **0.78 %** (0.78, 0.68, 0.90) |
-| RSS at window end, no subscriber | 14.6 MB | 11.9 MB | **14.8 MB** (15.0, 14.8, 14.8) |
-| RSS at window end, subscribed | 14.6 MB | 13.3 MB | **14.8 MB** (14.5, 14.8, 15.0) |
-
-Gate: pass. Refresh is 8.5 ms (5 %) slower than the baseline, which is
-below the 20 % limit; one refresh sample was 331 ms while the machine was
-busy, and discovery code did not change. Idle CPU and RSS are below the
-limits. The main JS chunk is 721.35 kB and the CSS 61.46 kB. Not measured:
-GUI cold launch and GUI RSS (no GUI allowed). Not run: `scripts/perf.sh`,
-the soak, and the full `run-all.sh`.
-
-### Stop conditions
-
-Hit for the extraction path: "addon framework code exceeds feature
-simplification" and "generic JSON or strings replace typed APIs". So the
-direct implementation stays. Not hit for the isolation: no new seam, slot,
-or type; `daemon.rs` lost 66 lines and `actions.ts` 44.
-
 ## Addon state result
 
 ### What moved
@@ -2203,7 +1992,7 @@ was removed.
 ### Performance
 
 Measured on 2026-09-15 with `addons-bench.py` on commit `81c9d21` (the
-change merged with the provider fixtures, before the Browser merge), release
+change merged with the provider fixtures), release
 build, data dir `/tmp/tomo-addons-state-bench`. `TOMO_USAGE_MOCK` pointed at
 a file with a far `fetched_at_ms`, as in milestones 3 and 5. The owner used
 the machine.
@@ -2523,7 +2312,7 @@ five loops (`detect`, `marks_nested_agent`, `write_launch_files`, `install`,
 ### Decisions
 
 - **`RuntimeEndpoint.source` is new on the wire.** The GUI must match an endpoint to a pane source without reading Action state. The field is the Core `PaneSource` that the pane had when the endpoint was found, so `action_id` stays exactly `PaneSource::action_id(source)`. `docs/addons.md` foresaw this field in "The pane source". A client that is newer than its daemon sees no `source`, so it draws no endpoint arrow and lists an Action endpoint as loose; `install.sh` stops the running daemon, so the two update together.
-- **Core keeps `openEndpoint`.** Milestone 6 decided that opening a URL is a Core client capability. Runtime calls it with a lazy import, as Actions does.
+- **Core keeps `openEndpoint`.** Opening a URL is a Core client capability. Runtime calls it with a lazy import, as Actions does.
 - **The client state is a declared key, not a private store.** `State.endpoints` is declared by `app/src/addons/runtime/state.ts` through module augmentation, as GitHub declares `prs`. The header popover, the NOW signal, and the checkpoint banner are selectors that core components run through `useStore`, and a private store would not make them render again. See "Client state decision".
 - **`RuntimeProtocol::Https` is still never produced.** The probe reports `http` or `tcp`. This milestone did not change it.
 
@@ -2704,19 +2493,19 @@ crate boundary cannot reduce zero.
 |---|---|---|
 | `daemon.rs`, `store.rs`, `pty.rs`, `procs.rs`, `layout.rs`, `git.rs`, `config.rs`, `activity.rs`, `monitor.rs`, `moves.rs`, `events.rs`, `watch.rs`, `settings.rs`, `system.rs`, `agents.rs`, `login_env.rs` | `tomo-core` | no |
 | `providers/` (4 files) | `tomo-core`. Milestone 9 made providers Core: they name no addon and no addon `Call`. | no |
-| `features/` (`browser.rs`, `editor.rs`, `reopen.rs`) | `tomo-core`. The daemon side of Browser is Core. | no |
+| `features/` (`editor.rs`, `reopen.rs`) | `tomo-core` | no |
 | `main.rs`, `dispatch.rs`, `addons/` | `tomod` | no |
 | `server.rs` | `tomod`, because it calls `crate::dispatch::is_slow` and `crate::dispatch::handle` | The call forces the move. A `server.rs` that stays in `tomo-core` needs a boxed async function pointer for the handler, which is worse code. |
 
-So 24 of the 27 core files move, and 3 stay beside the 13 addon files.
+So 23 of the 26 core files move, and 3 stay beside the 13 addon files.
 
 ### Cost
 
 | Item | Count |
 |---|---|
-| Files that move | 24 |
+| Files that move | 23 |
 | `pub` items that become the public API of a library with one consumer | 253 |
-| `pub(crate)` items that widen to `pub` | 8 of 16: `new_id`, `emit_tabs`, `emit_pane`, `focus_pane`, `stop_pane`, `touch`, `spawn_in_worktree`, `push_attention`. Actions calls each one. The other 8 (`type_pending_when_quiet`, `create_tab`, `create_pane`, `place_pane`, `create_browser_pane`, `browser_open`, `browser_navigate`, `reopen_tab`) stay crate-private. |
+| `pub(crate)` items that widen to `pub` | 8 of 13: `new_id`, `emit_tabs`, `emit_pane`, `focus_pane`, `stop_pane`, `touch`, `spawn_in_worktree`, `push_attention`. Actions calls each one. The other 5 (`type_pending_when_quiet`, `create_tab`, `create_pane`, `place_pane`, `reopen_tab`) stay crate-private. |
 | Import lines that change | 31: the 28 `use crate::…` lines in `addons/` become `use tomo_core::…`, plus the 3 lines of `server.rs`. Inside a moved file `crate::` still resolves, so the moved files keep their imports. |
 | Tests that change target | 97 of the 144 `tomod` tests move to the `tomo-core` lib target. The 47 addon tests stay in the bin target. |
 
@@ -2892,14 +2681,13 @@ slot, a seam, or a composition root changes.
 | actions | **done** | none in Core; see "Milestone 3 result: Actions" |
 | runtime | **done** | none in Core; see "Milestone 4 result: Runtime" |
 | usage | **done** | none in Core; see "Milestone 5 result: Usage" |
-| browser | **built-in pane kind** | not an addon; see "Milestone 6 result: Browser" |
 | activity projections | kind seam **done** | `activityModel.ts` keeps the usage helpers `sparkCells` and `resetsIn`; the runtime helpers left in milestone 4; see "Activity kind seam result" |
 | agent providers | **provider modules** | none in Core; see "Milestone 9 result: agent providers" |
 | `tomo-core` crate | **not split** | none; the three crates stay. See "Milestone 10 result: crate structure" |
 
 ## Migration order
 
-The PRD order is: Towns, GitHub, Actions, Runtime, Usage, Browser,
+The PRD order is: Towns, GitHub, Actions, Runtime, Usage,
 Activity, providers, and an optional `tomo-core` crate.
 
 Keep that order with one change: **do the Activity kind seam before
@@ -2923,9 +2711,7 @@ The reasons for the order:
    dependency.
 4. **Usage.** It is small and has no transactional seam. It can move at any
    time after the seam pattern exists.
-5. **Browser.** It changes native webview behavior, which the agents cannot
-   see without a GUI. It needs a human check.
-6. **Activity UI, then providers, then `tomo-core`.** These are the widest
+5. **Activity UI, then providers, then `tomo-core`.** These are the widest
    changes. They are safe only after the narrower boundaries exist.
 
 ## Milestone risks and narrowest seams
@@ -2978,20 +2764,6 @@ diagnostics section slot, and `scripts/torture/usage.sh` with
 `TOMO_USAGE_MOCK` before the move. Not built: `Daemon::has_subscriber()`.
 The poll reads `inner.clients` in one line, as `monitor.rs` and `system.rs`
 do. A shared helper for the three is a Core refactor for another change.
-
-### 6. Browser (study)
-
-Done. See "Milestone 6 result: Browser". Change from the plan: Browser did
-not become an addon. `PaneKind` stays, and the code moved into three browser
-modules. The plan below is kept for the record.
-
-Risks:
-
-- The GUI behavior cannot be verified without a window. The agents can only run `browser.sh` (daemon side).
-- The native child webview must hide under every overlay (`BrowserPane.tsx`).
-- The Tauri main window is a child webview because of Browser.
-
-Narrowest seam: keep `PaneKind` as a Core discriminator, because a pane with no PTY is a real Core fact that recovery and `terminal_only` need. Move `create_browser_pane`, `BrowserOpen`, `BrowserNavigate`, and the UI into the addon. Change the `Layout.tsx` switch to a renderer map only if the map is shorter than the switch. Otherwise keep the switch and write the reason here.
 
 ### 8. Activity projections
 

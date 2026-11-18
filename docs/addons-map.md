@@ -24,7 +24,6 @@ Paths without a prefix are in `crates/tomod/src/` (daemon), `crates/tomo-proto/s
 | actions | runtime | **Removed in milestone 4.** Neither addon names the other. The Runtime addon owns `State.endpoints`, draws the arrow in an Action button through the `sourceMark` slot, gives that button its open and copy items through `sourceMenu`, and asks the owner of a pane source for restart and stop through `paneSource`. Before: the topbar arrow (`liveEndpointFor`), `runningActionItems`, and the `endpointMenu` slot read `RuntimeEndpoint.action_id` and the core client `State.endpoints` |
 | usage | agent providers | `UsageSnapshot.provider: AgentKind`; `fetch_all` names `fetch_claude`, `fetch_codex` (usage.rs:265-277); `bottomModel.ts:15` filters `"pi"` |
 | checkpoint (core) | runtime | **Removed in milestone 4.** `CheckpointBanner` and the `checkpoint_created` Activity view ask the `appUrl` slot, which returns nothing without Runtime. Before: `WorktreeHeader.tsx:141-152` and `Activity.tsx:84-86` read the first HTTP endpoint |
-| terminal (core) | browser | Cmd-click on a URL calls `openEndpoint`, which calls `openInBrowser` (`terminalHooks.ts:16`, `actions.ts:300-303`) |
 | core keys | actions | **Removed in milestone 3.** `keyBindings` and `runAction` read the `shortcuts` slot. Before: `store.ts:406-409` merged `action:<id>`, and `actions.ts:688-692` handled the `action:` prefix |
 | core attention | actions | **Changed in milestone 3.** `AttentionKind::Crash` stays a Core kind, and the Actions addon decides when to raise it. The crash toast takes its title from the pane source and gets Restart from the `paneSource` slot. Before: `attention.ts:36-39, 55-56` read `Pane.action_id` and `State.actions` |
 
@@ -237,11 +236,11 @@ explicit run.
 
 ### Tests, config, docs
 
-- Rust: 3 tests in `features/actions.rs`, `reopen.rs::panes_come_back_by_kind_and_actions_never_rerun`, `store.rs` activity and browser tests (use `action_id: None`).
+- Rust: 3 tests in `features/actions.rs`, `reopen.rs::panes_come_back_by_kind_and_actions_never_rerun`, `store.rs` activity tests (use `action_id: None`).
 - Vitest: `menus.test.ts:81-96`, `notifyRoute.test.ts`, `notify.test.ts:43-70`, `previews.test.ts:15`, `activity.test.ts:52`, `shell/shell.test.tsx:34`.
-- Torture: `actions.sh` (24), and parts of `runtime.sh`, `activity.sh`, `continuity.sh`, `browser.sh`.
+- Torture: `actions.sh` (24), and parts of `runtime.sh`, `activity.sh`, `continuity.sh`.
 - Config: `.tomo.toml` `[[actions]]` (`id`, `label`, `command`, `mode`, `show`, `shortcut`); hooks `action.*`.
-- Docs: `actions.md`, `hooks.md`, `activity.md`, `data-model.md`, `cli.md`, `browser.md`, `edge-cases.md`, `notifications.md`, `architecture.md`, `development.md`, `ui.md`, `runtime.md`.
+- Docs: `actions.md`, `hooks.md`, `activity.md`, `data-model.md`, `cli.md`, `edge-cases.md`, `notifications.md`, `architecture.md`, `development.md`, `ui.md`, `runtime.md`.
 
 ## Runtime
 
@@ -302,7 +301,7 @@ endpoint. `RuntimeList` forces a tick when the data is older than 1.5 s.
 - Vitest: `activity.test.ts`, `menus.test.ts`.
 - Torture: `runtime.sh` (28) with `scripts/fixtures/fake-server`.
 - Config: hooks `runtime.endpoint_*`.
-- Docs: `runtime.md`, `hooks.md`, `activity.md`, `cli.md`, `keyboard.md`, `ui.md`, `browser.md`, `diagnostics.md`, `notifications.md`, `architecture.md`.
+- Docs: `runtime.md`, `hooks.md`, `activity.md`, `cli.md`, `keyboard.md`, `ui.md`, `diagnostics.md`, `notifications.md`, `architecture.md`.
 
 ## Usage
 
@@ -346,51 +345,6 @@ fetches when the newest snapshot is at least 5 min old. A fetch runs
 - Torture: none.
 - Config: none (env `TOMO_USAGE_MOCK` only).
 - Docs: `usage.md` (stale about `scope`), `ui.md`, `diagnostics.md`, `notifications.md`, `cli.md`, `agent-integrations.md`, `README.md:37` (stale).
-
-## Browser
-
-**Status after milestone 6:** a built-in pane kind, not an addon. The
-**leak** rows below stay as Core and Core client code by decision. The code
-moved: `create_browser_pane` and the `BrowserOpen` and `BrowserNavigate`
-arms are in `features/browser.rs`; `BrowserPane.tsx`, `openBrowser`,
-`openInBrowser`, `browserHostFailed`, `browserCommand`, `normalizeUrl`, and
-the `.browser-*` CSS are in `app/src/browser/`; the child webview commands
-are in `app/src-tauri/src/browser.rs`. `browserMenu` stays in `menus.ts`,
-and the four browser commands stay in `commands/discovery.ts`. See
-"Milestone 6 result: Browser" in [addons.md](addons.md). The line numbers
-below are from before the change.
-
-Background work: the daemon has none. Each mounted `BrowserPane` runs a
-`requestAnimationFrame` loop that calls `browser_set_bounds` only on a change.
-The webview closes when the pane unmounts.
-
-| Location | Symbol | Class | Note |
-|---|---|---|---|
-| lib.rs:154-155 | `Call::BrowserOpen`, `BrowserNavigate` | fine (composition root) | |
-| lib.rs:762, 770-774 | `Pane.kind`, `PaneKind { Terminal, Browser }` | seam | a pane with no PTY is a Core fact |
-| lib.rs:763-765 | `Pane.url` | **leak** | |
-| daemon.rs:371, 378-379 | `pane_view` live and kind logic | leak | |
-| daemon.rs:767-772 | `start_pty` returns early for `Browser` | seam | also skips PTY on restore |
-| daemon.rs:1021-1048 | `create_browser_pane` in `daemon.rs` | **leak** | |
-| daemon.rs:1050-1056 | `terminal_only` guard (`PaneSend`, `PaneResize`, `PaneAttach`) | seam (capability check) | |
-| daemon.rs:2317-2350 | `BrowserOpen`, `BrowserNavigate` arms | leak (move) | |
-| features/reopen.rs:4-110 | `ClosedPane::Browser { cwd, url }`, `reopen_pane` calls `create_browser_pane` | **seam** | reopen must rebuild addon pane kinds |
-| store.rs:66-67, 150, 184-193, 362-404 | `PaneRow.kind`, `PaneRow.url`, `pane_kind_str`, `parse_pane_kind` | leak (keep the columns) | |
-| CLI main.rs:36-37, 319-326, 658-661 | `Cmd::Browser` | fine | |
-| src-tauri lib.rs:189-283, 321-353 | browser webview commands, `open_main_window` child layout, handler list | fine / leak (registration) | `Cargo.toml` `unstable` feature, `build.rs`, capabilities |
-| Layout.tsx:20 | `kind === "browser"` renders `<BrowserPane>` | **leak** | pane renderer slot |
-| Tabs.tsx:111 | browser skips tab preview | leak | |
-| BrowserPane.tsx:49, 113-116 | `covered` hides the webview under menus, dialogs, palette | seam (client) | |
-| actions.ts:13, 205-243, 300-303; shortcuts.ts:5 | `openBrowser`, `openInBrowser`, `browserHostFailed`, `browserCommand`, `"Browser"` group | leak (location) | |
-| commands/discovery.ts:24-44 | `new_browser`, `browser_back/forward/reload` | leak (location) | |
-| menus.ts:223, 231, 274-289; appMenu.ts:25 | spawn menu, `browserMenu`, File menu | leak | |
-| styles/terminal.css:54-62 | `.browser-*` | leak (shared file) | |
-
-- Rust: `store.rs::browser_pane_keeps_kind_and_url`, `reopen.rs::panes_come_back_by_kind_and_actions_never_rerun`.
-- Vitest: none for `BrowserPane` or `normalizeUrl`.
-- Torture: `browser.sh` (19), `continuity.sh:53-58`.
-- Config: none.
-- Docs: `browser.md`, `architecture.md`, `cli.md`, `keyboard.md`, `ui.md`, `diagnostics.md`, `notifications.md`, `state-and-recovery.md`, `README.md`.
 
 ## Activity projections
 
@@ -447,7 +401,7 @@ Six of the 16 variants belong to addons.
 
 - Rust: `store.rs::activity_lists_newest_first_and_needs_me_follows_attention_state`, `pane_view_and_waiting_resolve_return_changed_ids`, 4 tests in `features/towns.rs`.
 - Vitest: `activity.test.ts`, `delight.test.tsx`, `previews.test.ts`, `notifyRoute.test.ts`, `notify.test.ts`, `shell/shell.test.tsx`, `homeQuery.test.ts`.
-- Torture: `activity.sh` (25), parts of `runtime.sh`, `browser.sh`, `diagnostics.sh`, `agents.sh`.
+- Torture: `activity.sh` (25), parts of `runtime.sh`, `diagnostics.sh`, `agents.sh`.
 - Config: none; `KEEP = 10_000` is a constant.
 - Docs: `activity.md`, `data-model.md`, `architecture.md`, `ui.md`, `notifications.md`.
 
@@ -504,6 +458,6 @@ Background work:
 
 - Rust: 9 tests in `agents.rs`, 1 in `integrations.rs`, 2 in `features/sessions.rs`, `procs.rs::detects_agents_by_name_or_command`, 4 in `login_env.rs`, `config.rs::set_value_writes_nested_tables_and_arrays`.
 - Vitest: `menus.test.ts:36`, `Palette.test.tsx:35`, `shell/bottomModel.test.ts:116-123`.
-- Torture: `agents.sh` (18), `continuity.sh`, `activity.sh`, `browser.sh`, `layout.sh`, the soak. All use `scripts/fixtures/fake-agent`, which speaks only the Claude protocol. No script covers Codex or Pi.
+- Torture: `agents.sh` (18), `continuity.sh`, `activity.sh`, `layout.sh`, the soak. All use `scripts/fixtures/fake-agent`, which speaks only the Claude protocol. No script covers Codex or Pi.
 - Config: `[agents.<name>] command, args`.
 - Docs: `agent-integrations.md`, `state-and-recovery.md`, `data-model.md`, `cli.md`, `development.md`, `architecture.md`, `edge-cases.md`.

@@ -20,7 +20,7 @@ Tomo keeps everything (worktrees, terminals, agents and so on) organized. The re
 - **Code editor**: a CodeMirror 6 pane for quick edits, opened from the palette or a file path in a terminal.
 - **Search everything**: `⌘K` finds worktrees, files, terminal scrollback, and agent sessions as you type.
 - **Terminal links**: `⌘`-click a file path, a folder, or a URL in any terminal.
-- **Viewer**: images, video, audio, and PDFs open in a pane, and reload when they change.
+- **Viewer**: images, video, and audio open in a pane, and reload when they change.
 - **Paste and drop**: paste an image or drop a file on a terminal, and the agent gets its path.
 - **Main stays current**: each repo's main worktree fast-forwards to its upstream on its own.
 - **Archive**: checkpoint, close, and remove a worktree in one step, and keep its branch.

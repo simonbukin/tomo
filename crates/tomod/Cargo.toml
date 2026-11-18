@@ -19,7 +19,7 @@ rusqlite = { version = "0.40.2", features = ["bundled"] }
 sha2 = "0.10"
 itertools = "0.15.0"
 memchr = "2"
-rio-vt = { version = "0.5", default-features = false }
+rio-vt = { version = "0.5", default-features = false, optional = true }
 libghostty-vt = { git = "https://github.com/uzaaft/libghostty-rs", rev = "768add93c54ccdba3f5c4d8763789ab6416f3151", default-features = false, optional = true }
 sysinfo = "0.39.6"
 notify = "8.2.0"
@@ -30,5 +30,8 @@ clap = { version = "4.6.6", features = ["derive", "env"] }
 gix = { version = "0.87", default-features = false, features = ["status", "blob-diff", "max-performance-safe", "sha1"] }
 
 [features]
+default = ["ghostty"]
 # Needs zig 0.17 on PATH: libghostty-vt 1.0 (tag vt-1.0.0) builds from source.
 ghostty = ["dep:libghostty-vt"]
+# A daemon screen without zig. Not with ghostty: both link their own copy of simdutf.
+rio = ["dep:rio-vt"]

@@ -15,7 +15,7 @@ import { listenFileDrop, pasteClipboard, registerTerminalLinks } from "./termina
 import { Columns2, Rows2, X } from "lucide-react";
 import { openMenu } from "./MenuHost";
 import { IconButton } from "./components/ui";
-import { isLastPane, paneMenu } from "./menus";
+import { isLastPane, paneMenu, terminalMenu } from "./menus";
 import { ProcessIcon } from "./ProcessIcon";
 import { useShortcuts } from "./shortcuts";
 import { PaneDropZone, usePaneDrag } from "./LayoutDnd";
@@ -152,6 +152,18 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
   const shortcut = useShortcuts();
   const splits = useStore(splitsAllowed);
   const drag = usePaneDrag(paneId, pane?.tab_id ?? "", title, splits);
+  const onTerminalMenu = (e: React.MouseEvent) => {
+    const term = termRef.current;
+    if (!term || (term.modes.mouseTrackingMode !== "none" && !e.shiftKey)) return;
+    focusPane(paneId);
+    openMenu(e, terminalMenu(paneId, {
+      hasSelection: term.hasSelection(),
+      copy: () => void navigator.clipboard.writeText(term.getSelection()).catch(() => {}),
+      paste: () => void pasteClipboard(term),
+      selectAll: () => term.selectAll(),
+      clear: () => term.clear(),
+    }));
+  };
   return (
     <div className="pane-wrap" data-pane-id={paneId}>
     <div className={`pane${active ? " pane-active" : ""}${pane && !pane.live ? " pane-dead" : ""}`}>
@@ -172,7 +184,7 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
           {!lastPane && <IconButton label="Close pane" shortcut={active ? shortcut("close_pane") : undefined} onClick={() => closePane(paneId)}><X className="icon" /></IconButton>}
         </span>
       </div>
-      {sleep ? <SleepView paneId={paneId} waking={sleep === "waking"} active={active} /> : <div className="pane-body" ref={hostRef} />}
+      {sleep ? <SleepView paneId={paneId} waking={sleep === "waking"} active={active} /> : <div className="pane-body" ref={hostRef} onContextMenu={onTerminalMenu} />}
       {splits && <PaneDropZone paneId={paneId} />}
     </div>
     </div>

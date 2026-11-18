@@ -161,10 +161,10 @@ export function Home() {
             <div className="repo-list-head"><span /><span>repository</span><span>worktrees</span><span>agents</span><span>apps</span><span>last activity</span></div>
             {repoSummaries(inScope, repos, ctx, apps).map((r) => (
               <div key={r.repo.id} className="repo-list-row" title={r.repo.path} onClick={() => setUi({ view: "home", home: { ...o, scope: { kind: "repo", repoId: r.repo.id } } })} onContextMenu={(e) => openMenu(e, repoMenu(r.repo))}>
-                <RepoAvatar repo={r.repo} />
+                <span className="repo-avatar-cell"><RepoAvatar repo={r.repo} /></span>
                 <span className="name">{r.repo.name}{!r.repo.exists && <span className="faint"> · missing</span>}</span>
                 <span className="num">{r.worktrees}</span>
-                <span className="num">{r.agents}{r.attention > 0 && <span className={dotClass("needs")} />}</span>
+                <span className="num">{r.attention > 0 && <span className={dotClass("needs")} />}{r.agents}</span>
                 <span className="num">{r.apps}</span>
                 <span className="muted">{r.lastActiveMs === null ? "—" : `${durationLabel(r.lastActiveMs)} ago`}</span>
               </div>

@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "re
 import { rpc } from "./api";
 import {failQuietly, paneIds, useStore} from "./store";
 const TerminalPane = lazy(() => import("./TerminalPane").then((m) => ({ default: m.TerminalPane })));
-import { BrowserPane } from "./browser/BrowserPane";
 import { EditorPane } from "./editor/EditorPane";
 import { LayoutHidden, LayoutPreview } from "./LayoutDnd";
 import { keptTabs, stableOrder, type Candidate } from "./layoutKeep";
@@ -24,11 +23,10 @@ export function LayoutStack({ active }: { active: Tab }) {
     return () => window.clearInterval(timer);
   }, []);
   const tabsByWorktree = useStore((s) => s.tabs);
-  const browsers = useStore((s) => Object.values(s.panes).filter((p) => p.kind === "browser").map((p) => p.id).join(" "));
   const candidates = new Map(
     Object.values(tabsByWorktree)
       .flat()
-      .map((t): [string, Candidate & { tab: Tab }] => [t.id, { id: t.id, tab: t, panes: paneIds(t.layout).length, keepable: paneIds(t.layout).every((p) => !browsers.split(" ").includes(p)) }]),
+      .map((t): [string, Candidate & { tab: Tab }] => [t.id, { id: t.id, tab: t, panes: paneIds(t.layout).length }]),
   );
   const now = Date.now();
   seen.current.set(active.id, now);
@@ -67,7 +65,6 @@ export function TabLayout({ tab, hidden = false }: { tab: Tab; hidden?: boolean 
 
 function Node({ node, tabId, activePane }: { node: LayoutNode; tabId: Id; activePane: Id | null }) {
   const kind = useStore((s) => (node.type === "leaf" ? s.panes[node.pane_id]?.kind : undefined));
-  if (node.type === "leaf" && kind === "browser") return <BrowserPane paneId={node.pane_id} active={node.pane_id === activePane} />;
   if (node.type === "leaf" && kind === "editor") return <EditorPane paneId={node.pane_id} active={node.pane_id === activePane} />;
   if (node.type === "leaf") return <Suspense fallback={<div className="pane-wrap" />}><TerminalPane paneId={node.pane_id} active={node.pane_id === activePane} /></Suspense>;
   return <Split node={node} tabId={tabId} activePane={activePane} />;

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { MenuEntry, MenuItem } from "./components/ui";
 import { tidySeparators } from "./components/ui/menu";
 import { allActions } from "./actions";
-import { editorName, paneMenu, spawnMenu, tabMenu, toggledTag, worktreeMenu } from "./menus";
+import { editorName, paneMenu, spawnMenu, tabMenu, terminalMenu, toggledTag, worktreeMenu } from "./menus";
 import { getState, setState, type State } from "./store";
 import type { Pane, Tab, Worktree } from "./types";
 
@@ -58,6 +58,21 @@ describe("tab menu", () => {
   });
 });
 
+describe("terminal menu", () => {
+  const ops = (hasSelection: boolean) => ({ hasSelection, copy: () => {}, paste: () => {}, selectAll: () => {}, clear: () => {} });
+
+  it("puts the edit commands first, then the pane's own menu", () => {
+    const menu = terminalMenu("p1", ops(true), state);
+    expect(labels(menu).slice(0, 5)).toEqual(["copy", "paste", "select all", "clear scrollback", "—"]);
+    expect(labels(menu).slice(5)).toEqual(labels(paneMenu("p1", state)));
+  });
+
+  it("offers copy only with a selection", () => {
+    expect(entry(terminalMenu("p1", ops(false), state), "copy").disabled).toBe(true);
+    expect(entry(terminalMenu("p1", ops(true), state), "copy").disabled).toBe(false);
+  });
+});
+
 describe("pane menu", () => {
   it("has the PRD items, send to other tabs, and copy for cwd and session id", () => {
     const menu = paneMenu("p1", state);
@@ -77,7 +92,7 @@ describe("pane menu", () => {
     const tabsOnly = { ...state, config: { ...state.config, max_panes_per_tab: 1 } } as unknown as State;
     expect(labels(paneMenu("p1", tabsOnly))).toEqual(["zoom", "equalize", "rotate", "swap with", "—", "keep awake", "—", "rename pane...", "copy", "—", "kill process tree", "close"]);
     expect(labels(tidySeparators(paneMenu("p3", tabsOnly)))).toEqual(["rename pane...", "copy", "—", "kill process tree", "close"]);
-    expect(labels(spawnMenu("w1", tabsOnly))).toEqual(["terminal", "browser", "claude", "codex", "pi", "opencode"]);
+    expect(labels(spawnMenu("w1", tabsOnly))).toEqual(["terminal", "claude", "codex", "pi", "opencode"]);
     expect(labels(worktreeMenu(worktree, tabsOnly))).not.toContain("split right");
     const setOf = (s: State) => {
       setState(s);

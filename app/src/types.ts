@@ -56,6 +56,10 @@ export type {
   SystemStats,
   Tab,
   ThemeConfig,
+  ThemeFile,
+  ModFile,
+  InsightEvent,
+  InsightsReport,
   Worktree,
   WorktreeCreate,
   WorktreeMetadata,
@@ -110,6 +114,8 @@ export interface UiState {
   appearance: Appearance;
   /** Palette entry keys, most recent first. */
   paletteRecent: string[];
+  /** A mod's switch when the person set one: own mods are on and built-in examples off until then. */
+  modsOn: Record<string, boolean>;
 }
 
 export type FilterKind = "repo" | "tag" | "agent" | "archived" | "attention";

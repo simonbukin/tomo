@@ -33,8 +33,6 @@ enum Cmd {
     Tab(TabCmd),
     #[command(subcommand, about = "Coding agents")]
     Agent(AgentCmd),
-    #[command(subcommand, about = "Browser panes")]
-    Browser(BrowserCmd),
     #[command(about = "Processes that belong to worktrees")]
     Ps {
         #[arg(long, help = "Worktree id, or a path inside it, or '.'")]
@@ -91,6 +89,11 @@ enum Cmd {
     Action(ActionCmd),
     #[command(about = "Ports that processes in Tomo panes listen on")]
     Runtime { worktree: Option<String> },
+    #[command(about = "What you used in Tomo, and what you never used: local only")]
+    Insights {
+        #[arg(long, default_value_t = 7)]
+        days: u64,
+    },
     #[command(about = "History of meaningful events, newest first")]
     Activity {
         #[arg(long, default_value_t = 100)]
@@ -357,16 +360,6 @@ enum AgentCmd {
         resume: Option<String>,
         #[arg(last = true)]
         args: Vec<String>,
-    },
-}
-
-#[derive(Subcommand)]
-enum BrowserCmd {
-    #[command(about = "Open a browser pane in a new tab of the worktree")]
-    Open {
-        worktree: Option<String>,
-        #[arg(long, help = "Page to load (default: about:blank)")]
-        url: Option<String>,
     },
 }
 
@@ -679,7 +672,7 @@ async fn run() -> Result<()> {
             let _: Value = c.call(Call::PaneFocus { pane_id: pane_ref(pane)? }).await?;
         }
         Cmd::Pane(PaneCmd::Send { text, pane, no_newline }) => {
-            let data = if no_newline { text } else { format!("{text}\n") };
+            let data = typed(text, no_newline);
             let _: Value = c.call(Call::PaneSend { pane_id: pane_ref(pane)?, data_base64: base64::engine::general_purpose::STANDARD.encode(data) }).await?;
         }
         Cmd::Pane(PaneCmd::Close { pane, force }) => {
@@ -756,11 +749,6 @@ async fn run() -> Result<()> {
             let r: SpawnResult =
                 c.call(Call::AgentSpawn(AgentSpawn { kind, worktree_id, cwd, tab_id: None, split_from, resume, new_tab: false, extra_args: args })).await?;
             print::spawn(&r, json);
-        }
-        Cmd::Browser(BrowserCmd::Open { worktree, url }) => {
-            let worktree_id = resolve_worktree_id(&c, worktree).await?;
-            let v: Value = c.call(Call::BrowserOpen { worktree_id, url, tab_id: None }).await?;
-            print::pane_result(&v, json);
         }
         Cmd::Ps { worktree } => {
             let worktree_id = match worktree {
@@ -874,6 +862,11 @@ async fn run() -> Result<()> {
             let list: Vec<RuntimeEndpoint> = c.call(Call::RuntimeList { worktree_id }).await?;
             print::runtime(&list, json);
         }
+        Cmd::Insights { days } => {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+            let report: InsightsReport = c.call(Call::InsightsReport { since_ms: now.saturating_sub(days * 24 * 3600 * 1000) }).await?;
+            print::insights(&report, days, json);
+        }
         Cmd::Activity { limit, needs_me, worktree } => {
             let worktree_id = match worktree {
                 Some(w) => Some(resolve_worktree_id(&c, Some(w)).await?),
@@ -934,5 +927,25 @@ fn spool_hook(kind: AgentKind, pane_id: &str, payload: &Value, at_ms: u64) {
     let line = format!("{}\n", hook_spool_line(kind, pane_id, payload, at_ms));
     if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
         let _ = file.write_all(line.as_bytes());
+    }
+}
+
+/// The bytes that `pane send` types. Enter is CR: a raw-mode agent reads LF as a new line, not as submit.
+fn typed(text: String, no_newline: bool) -> String {
+    if no_newline {
+        text
+    } else {
+        format!("{text}\r")
+    }
+}
+
+#[cfg(test)]
+mod send_tests {
+    use super::typed;
+
+    #[test]
+    fn send_ends_with_the_enter_key() {
+        assert_eq!(typed("ls".into(), false), "ls\r");
+        assert_eq!(typed("ls".into(), true), "ls");
     }
 }

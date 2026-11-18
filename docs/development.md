@@ -36,9 +36,7 @@ crates/tomo-cli/           `tomo` binary
   src/client.rs            socket client, daemon autostart
   src/print.rs             human output
 app/                       Tauri client
-  src-tauri/src/lib.rs     socket bridge, `rpc` command, daemon autostart, host composition root (addon modules, browser hooks)
-  src-tauri/src/browser.rs child webviews of browser panes
-  src-tauri/src/cookies.rs cookie import from a Chromium browser into the browser panes (macOS)
+  src-tauri/src/lib.rs     socket bridge, `rpc` command, daemon autostart, host composition root (addon modules)
   src/generated/           TypeScript types generated from tomo-proto; do not edit
   src/types.ts             re-exports src/generated plus view-only types
   src/api.ts               invoke wrapper, event pump, pane output fan-out
@@ -46,7 +44,6 @@ app/                       Tauri client
   src/actions.ts           every user action; the palette and keys call these
   src/keys.ts              keybinding parse and match
   src/*.tsx                views
-  src/browser/             browser pane view, open-url calls, host call helpers, CSS
   src/addons/index.ts      the builtins list (composition root)
   src/addons/types.ts      the Addon type: the slots that addons fill
   src/addons/towns/        Japan Towns view, ceremony, create field, state, CSS, data
@@ -97,6 +94,12 @@ For an addon fix, start at `git switch -c fix/<name> simon-main` and merge back
 into `simon-main`. Every commit is signed; do not skip signing.
 
 ## Build, run, test
+
+The daemon builds libghostty-vt from source, so `zig` 0.17 must be on your
+PATH (`brew install zig`). To build without it, use
+`cargo build --no-default-features --features rio`; the daemon then keeps
+its screens with Rio, and reads no OSC 7501 reports. Do not build both
+features: each links its own copy of simdutf.
 
 ```bash
 cargo test                       # Rust unit tests (proto, daemon); fails if app/src/generated is stale
@@ -263,7 +266,6 @@ daemon numbers listed in `architecture.md`.
   This is fast but not free. A full-screen program gets no replay. It
   draws itself again after a size nudge, so its pane is empty for about
   50 ms.
-- The Ghostty screen does not follow a resize yet. Only Rio does.
 - zsh may print a stray inverse `%` on the first prompt. The shell starts
   at the stored size before the GUI reports its real size.
 - Some desktop automation tools deliver keyboard input to the webview but

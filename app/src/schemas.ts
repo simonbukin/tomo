@@ -247,6 +247,22 @@ export const hookRunSchema = z.object({
     output_tail: z.string()
 });
 
+export const themeFileSchema = z.object({
+    name: z.string(),
+    label: z.string(),
+    scheme: z.string(),
+    css: z.string(),
+    builtin: z.boolean()
+});
+
+export const modFileSchema = z.object({
+    name: z.string(),
+    label: z.string(),
+    about: z.string(),
+    source: z.string(),
+    builtin: z.boolean()
+});
+
 export const diagnosticSchema = z.object({
     at_ms: z.number(),
     level: diagnosticLevelSchema,
@@ -334,6 +350,28 @@ export const hookPaneSchema = z.object({
     id: z.string(),
     tab_id: z.string(),
     cwd: z.string()
+});
+
+export const insightCountSchema = z.object({
+    kind: z.string(),
+    name: z.string(),
+    detail: z.string().nullable(),
+    count: z.number(),
+    last_ms: z.number()
+});
+
+export const insightEventSchema = z.object({
+    at_ms: z.number(),
+    kind: z.string(),
+    name: z.string(),
+    detail: z.string().nullable()
+});
+
+export const insightsReportSchema = z.object({
+    since_ms: z.number(),
+    first_ms: z.number().nullable(),
+    counts: z.array(insightCountSchema),
+    unused: z.array(z.string())
 });
 
 export const integrationLevelSchema = z.union([z.literal("full"), z.literal("partial"), z.literal("process_only"), z.literal("unavailable")]);
@@ -452,7 +490,6 @@ export const paneSchema = z.object({
     source: paneSourceSchema.nullable(),
     process_cmd: z.string().nullable(),
     kind: paneKindSchema,
-    url: z.string().nullable(),
     editor: editorTargetSchema.nullable(),
     hook_exit_code: z.number().nullable(),
     keep_awake: z.boolean()
@@ -918,6 +955,16 @@ export const eventSchema = z.union([z.object({
         "event": z.literal("config_changed"),
         "data": z.object({
             config: configSchema
+        })
+    }), z.object({
+        "event": z.literal("themes_changed"),
+        "data": z.object({
+            themes: z.array(themeFileSchema)
+        })
+    }), z.object({
+        "event": z.literal("mods_changed"),
+        "data": z.object({
+            mods: z.array(modFileSchema)
         })
     }), z.object({
         "event": z.literal("diagnostic"),

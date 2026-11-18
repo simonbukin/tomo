@@ -66,7 +66,6 @@ pub struct PaneRow {
     pub session_ref: Option<String>,
     pub created_at_ms: u64,
     pub kind: PaneKind,
-    pub url: Option<String>,
     pub editor: Option<EditorTarget>,
     /// Set while the agent of the pane sleeps. It is written before the agent process ends.
     pub sleep: Option<SleepRow>,
@@ -143,7 +142,17 @@ CREATE TABLE IF NOT EXISTS activity (
   attention_id TEXT
 );
 CREATE INDEX IF NOT EXISTS activity_occurred_at ON activity(occurred_at_ms);
+CREATE TABLE IF NOT EXISTS insights (
+  at_ms INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  name TEXT NOT NULL,
+  detail TEXT
+);
+CREATE INDEX IF NOT EXISTS insights_at ON insights(at_ms);
 "#;
+
+/// Uses older than this leave the insights table, so it stays small.
+const INSIGHTS_KEEP_MS: u64 = 90 * 24 * 3600 * 1000;
 
 const META_SELECT: &str =
     "SELECT id, repo_id, path, gitdir, display_name, project, priority, tags, last_active_ms, first_seen_ms, archived_at_ms, archived_branch, state, infra_name FROM worktree_meta";
@@ -178,8 +187,8 @@ fn meta_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<MetaRow> {
 const META_COLUMNS: [(&str, &str); 5] =
     [("first_seen_ms", "INTEGER"), ("archived_at_ms", "INTEGER"), ("archived_branch", "TEXT"), ("state", "TEXT"), ("infra_name", "TEXT")];
 
-const PANE_COLUMNS: [(&str, &str); 6] =
-    [("kind", "TEXT"), ("url", "TEXT"), ("editor", "TEXT"), ("agent", "TEXT"), ("sleep", "TEXT"), ("keep_awake", "INTEGER NOT NULL DEFAULT 0")];
+const PANE_COLUMNS: [(&str, &str); 5] =
+    [("kind", "TEXT"), ("editor", "TEXT"), ("agent", "TEXT"), ("sleep", "TEXT"), ("keep_awake", "INTEGER NOT NULL DEFAULT 0")];
 
 const TAB_COLUMNS: [(&str, &str); 1] = [("pinned", "INTEGER NOT NULL DEFAULT 0")];
 
@@ -402,7 +411,7 @@ impl Store {
 
     pub fn panes(&self) -> Result<Vec<PaneRow>> {
         let mut st =
-            self.conn.prepare("SELECT id, tab_id, worktree_id, user_title, cwd, cols, rows, agent_kind, session_ref, created_at_ms, kind, url, editor, sleep, keep_awake FROM panes")?;
+            self.conn.prepare("SELECT id, tab_id, worktree_id, user_title, cwd, cols, rows, agent_kind, session_ref, created_at_ms, kind, editor, sleep, keep_awake FROM panes")?;
         let rows = st.query_map([], |r| {
             Ok(PaneRow {
                 id: r.get(0)?,
@@ -416,10 +425,9 @@ impl Store {
                 session_ref: r.get(8)?,
                 created_at_ms: r.get::<_, i64>(9)? as u64,
                 kind: parse_pane_kind(r.get(10)?),
-                url: r.get(11)?,
-                editor: r.get::<_, Option<String>>(12)?.and_then(|s| serde_json::from_str(&s).ok()),
-                sleep: r.get::<_, Option<String>>(13)?.and_then(|s| serde_json::from_str(&s).ok()),
-                keep_awake: r.get::<_, i64>(14)? != 0,
+                editor: r.get::<_, Option<String>>(11)?.and_then(|s| serde_json::from_str(&s).ok()),
+                sleep: r.get::<_, Option<String>>(12)?.and_then(|s| serde_json::from_str(&s).ok()),
+                keep_awake: r.get::<_, i64>(13)? != 0,
             })
         })?;
         Ok(rows.filter_map(|r| r.ok()).collect())
@@ -427,11 +435,11 @@ impl Store {
 
     pub fn pane_upsert(&self, p: &PaneRow) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO panes (id, tab_id, worktree_id, user_title, cwd, cols, rows, agent_kind, session_ref, created_at_ms, kind, url, editor, sleep, keep_awake)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+            "INSERT INTO panes (id, tab_id, worktree_id, user_title, cwd, cols, rows, agent_kind, session_ref, created_at_ms, kind, editor, sleep, keep_awake)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
              ON CONFLICT(id) DO UPDATE SET tab_id=excluded.tab_id, worktree_id=excluded.worktree_id, user_title=excluded.user_title,
                cwd=excluded.cwd, cols=excluded.cols, rows=excluded.rows, agent_kind=excluded.agent_kind,
-               session_ref=excluded.session_ref, kind=excluded.kind, url=excluded.url, editor=excluded.editor,
+               session_ref=excluded.session_ref, kind=excluded.kind, editor=excluded.editor,
                sleep=excluded.sleep, keep_awake=excluded.keep_awake",
             params![
                 p.id,
@@ -445,7 +453,6 @@ impl Store {
                 p.session_ref,
                 p.created_at_ms as i64,
                 pane_kind_str(p.kind),
-                p.url,
                 p.editor.as_ref().and_then(|e| serde_json::to_string(e).ok()),
                 p.sleep.as_ref().and_then(|z| serde_json::to_string(z).ok()),
                 p.keep_awake as i64
@@ -653,6 +660,42 @@ impl Store {
         Ok(())
     }
 
+    pub fn insights_add(&self, events: &[tomo_proto::InsightEvent], now_ms: u64) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        {
+            let mut st = tx.prepare("INSERT INTO insights (at_ms, kind, name, detail) VALUES (?1, ?2, ?3, ?4)")?;
+            for e in events {
+                st.execute(params![e.at_ms as i64, e.kind, e.name, e.detail])?;
+            }
+        }
+        tx.execute("DELETE FROM insights WHERE at_ms < ?1", params![now_ms.saturating_sub(INSIGHTS_KEEP_MS) as i64])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn insights_report(&self, since_ms: u64, catalog: &[String]) -> Result<tomo_proto::InsightsReport> {
+        let mut st = self.conn.prepare(
+            "SELECT kind, name, detail, COUNT(*), MAX(at_ms) FROM insights WHERE at_ms >= ?1
+             GROUP BY kind, name, detail ORDER BY COUNT(*) DESC, MAX(at_ms) DESC",
+        )?;
+        let counts: Vec<tomo_proto::InsightCount> = st
+            .query_map(params![since_ms as i64], |r| {
+                Ok(tomo_proto::InsightCount {
+                    kind: r.get(0)?,
+                    name: r.get(1)?,
+                    detail: r.get(2)?,
+                    count: r.get::<_, i64>(3)? as u64,
+                    last_ms: r.get::<_, i64>(4)? as u64,
+                })
+            })?
+            .filter_map(|r| r.ok())
+            .collect();
+        let first_ms: Option<i64> = self.conn.query_row("SELECT MIN(at_ms) FROM insights", [], |r| r.get(0))?;
+        let used = |entry: &String| counts.iter().any(|c| format!("{}:{}", c.kind, c.name) == *entry);
+        let unused = catalog.iter().filter(|e| !used(e)).cloned().collect();
+        Ok(tomo_proto::InsightsReport { since_ms, first_ms: first_ms.map(|v| v as u64), counts, unused })
+    }
+
     pub fn kv_get(&self, key: &str) -> Result<Option<String>> {
         Ok(self.conn.query_row("SELECT value FROM kv WHERE key = ?1", params![key], |r| r.get(0)).optional()?)
     }
@@ -667,6 +710,20 @@ impl Store {
 mod tests {
     use super::*;
     use tomo_proto::CoreActivity;
+
+    #[test]
+    fn insights_count_uses_since_a_time_and_name_what_was_never_used() {
+        let store = Store::open_in_memory().unwrap();
+        let ev = |at_ms, kind: &str, name: &str| tomo_proto::InsightEvent { at_ms, kind: kind.into(), name: name.into(), detail: None };
+        store.insights_add(&[ev(10, "command", "new_tab"), ev(20, "command", "new_tab"), ev(30, "ui", "rightSidebarOpen"), ev(5, "command", "old")], 40).unwrap();
+        let catalog = vec!["command:new_tab".to_string(), "command:zoom_pane".to_string(), "command:old".to_string()];
+        let report = store.insights_report(10, &catalog).unwrap();
+        assert_eq!(report.counts.iter().map(|c| (c.name.as_str(), c.count)).collect::<Vec<_>>(), [("new_tab", 2), ("rightSidebarOpen", 1)]);
+        assert_eq!(report.unused, ["command:zoom_pane", "command:old"], "a use before the window does not count");
+        assert_eq!(report.first_ms, Some(5));
+        store.insights_add(&[], 40 + 91 * 24 * 3600 * 1000).unwrap();
+        assert!(store.insights_report(0, &[]).unwrap().counts.is_empty(), "uses older than 90 days leave the table");
+    }
 
     #[test]
     fn metadata_round_trip_and_malformed_tags_degrade() {
@@ -940,7 +997,6 @@ mod tests {
             session_ref: None,
             created_at_ms: 1,
             kind: PaneKind::Terminal,
-            url: None,
             editor: None,
             sleep: None,
             keep_awake: false,
@@ -964,7 +1020,7 @@ mod tests {
     }
 
     #[test]
-    fn browser_pane_keeps_kind_and_url() {
+    fn a_retired_browser_pane_still_reads_back_as_browser() {
         let s = Store::open_in_memory().unwrap();
         let row = PaneRow {
             id: "p1".into(),
@@ -978,19 +1034,18 @@ mod tests {
             session_ref: None,
             created_at_ms: 1,
             kind: PaneKind::Browser,
-            url: Some("http://localhost:1420/".into()),
             editor: None,
             sleep: None,
             keep_awake: false,
         };
         s.pane_upsert(&row).unwrap();
         let back = s.panes().unwrap();
-        assert_eq!((back[0].kind, back[0].url.as_deref()), (PaneKind::Browser, Some("http://localhost:1420/")));
+        assert_eq!(back[0].kind, PaneKind::Browser);
         assert_eq!((back[0].sleep.clone(), back[0].keep_awake), (None, false));
         let asleep = SleepRow { at_ms: 9 };
         s.pane_upsert(&PaneRow { sleep: Some(asleep.clone()), keep_awake: true, ..row.clone() }).unwrap();
         assert_eq!((s.panes().unwrap()[0].sleep.clone(), s.panes().unwrap()[0].keep_awake), (Some(asleep), true), "the sleep mark and keep awake persist");
-        s.conn.execute("UPDATE panes SET kind = NULL, url = NULL", []).unwrap();
+        s.conn.execute("UPDATE panes SET kind = NULL", []).unwrap();
         assert_eq!(s.panes().unwrap()[0].kind, PaneKind::Terminal);
     }
 
@@ -1010,7 +1065,6 @@ mod tests {
             session_ref: None,
             created_at_ms: 1,
             kind: PaneKind::Editor,
-            url: None,
             editor: Some(target.clone()),
             sleep: None,
             keep_awake: false,

@@ -1,5 +1,4 @@
-import { archiveWorktree, bulkAddTag, bulkArchive, bulkPromptTags, bulkRestore, closeOtherTabs, closePane, closeTab, copyText, equalizeTab, killPaneTree, newTabIn, newTerminalIn, openEndpoint, openExternalFor, openExternalUrl, openWorktree, promptMetadata, removeRepo, renamePane, restoreWorktree, rotateSplit, setKeepAwake, setMetadata, setPinned, setRepoHidden, spawnAgent, splitPane, splitPaneById, swapPanes, toggleZoom, wakePane } from "./actions";
-import { browserCommand, importCookies, openBrowser } from "./browser/browser";
+import { archiveWorktree, bulkAddTag, bulkArchive, bulkPromptTags, bulkRestore, closeOtherTabs, closePane, closeTab, copyText, equalizeTab, killPaneTree, newTabIn, newTerminalIn, openExternalFor, openExternalUrl, openWorktree, promptMetadata, removeRepo, renamePane, restoreWorktree, rotateSplit, setKeepAwake, setMetadata, setPinned, setRepoHidden, spawnAgent, splitPane, splitPaneById, swapPanes, toggleZoom, wakePane } from "./actions";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { rpc } from "./api";
 import { openFile } from "./editor/editor";
@@ -186,13 +185,12 @@ export function spawnMenu(worktreeId: Id, s: State = getState()): MenuItem[] {
   const pane = tab?.active_pane_id ?? null;
   return [
     { label: "terminal", shortcut: shortcutIn(s, "new_tab"), run: () => newTabIn(worktreeId) },
-    { label: "browser", shortcut: shortcutIn(s, "new_browser"), run: () => openBrowser(worktreeId) },
     ...SPAWN_AGENTS.map((kind): MenuItem => ({ label: kind, run: () => spawnAgent(kind, worktreeId, { newTab: true }) })),
-    ...(splitsAllowed(s) ? splitItems(s, worktreeId, tab, pane) : []),
+    ...(splitsAllowed(s) ? splitItems(s, worktreeId, pane) : []),
   ];
 }
 
-function splitItems(s: State, worktreeId: Id, tab: Tab | null, pane: Id | null): MenuItem[] {
+function splitItems(s: State, worktreeId: Id, pane: Id | null): MenuItem[] {
   return [
     sep,
     { label: "split right", shortcut: shortcutIn(s, "new_terminal"), disabled: !pane, run: () => splitPaneById(pane!, "horizontal") },
@@ -200,7 +198,7 @@ function splitItems(s: State, worktreeId: Id, tab: Tab | null, pane: Id | null):
     {
       label: "split with",
       disabled: !pane,
-      submenu: [{ label: "browser", run: () => openBrowser(worktreeId, null, tab!.id) }, ...SPAWN_AGENTS.map((kind): MenuItem => ({ label: kind, run: () => spawnAgent(kind, worktreeId) }))],
+      submenu: SPAWN_AGENTS.map((kind): MenuItem => ({ label: kind, run: () => spawnAgent(kind, worktreeId) })),
     },
   ];
 }
@@ -215,6 +213,26 @@ function paneContext(s: State, paneId: Id) {
   const tab = pane ? (s.tabs[pane.worktree_id] ?? []).find((t) => t.id === pane.tab_id) : undefined;
   const focused = !!pane && !!tab?.is_active && tab.active_pane_id === paneId && s.ui.view === "worktree" && s.ui.activeWorktreeId === pane.worktree_id;
   return { pane, tab, key: (id: string) => (focused ? shortcutIn(s, id) : undefined) };
+}
+
+export interface TerminalOps {
+  hasSelection: boolean;
+  copy: () => void;
+  paste: () => void;
+  selectAll: () => void;
+  clear: () => void;
+}
+
+/** A right click in a terminal: the edit commands first, as in every terminal, then the pane's own menu. */
+export function terminalMenu(paneId: Id, ops: TerminalOps, s: State = getState()): MenuItem[] {
+  return [
+    { label: "copy", shortcut: "⌘C", disabled: !ops.hasSelection, run: ops.copy },
+    { label: "paste", shortcut: "⌘V", run: ops.paste },
+    { label: "select all", run: ops.selectAll },
+    { label: "clear scrollback", run: ops.clear },
+    sep,
+    ...paneMenu(paneId, s),
+  ];
 }
 
 export function paneMenu(paneId: Id, s: State = getState()): MenuItem[] {
@@ -260,7 +278,7 @@ export function paneMenu(paneId: Id, s: State = getState()): MenuItem[] {
 /** The menu of an agent or app line in the worktree hover card: its address, then its pane. */
 export function liveLineMenu(worktreeId: Id, { url, paneId }: { url?: string; paneId?: Id }, s: State = getState()): MenuItem[] {
   const address: MenuItem[] = url
-    ? [{ label: "open", run: () => openEndpoint(url, worktreeId) }, { label: "open in external browser", run: () => openExternalUrl(url) }, copyMenu([["URL", url]])]
+    ? [{ label: "open", run: () => openExternalUrl(url) }, copyMenu([["URL", url]])]
     : [];
   const pane: MenuItem[] = paneId
     ? [
@@ -271,24 +289,6 @@ export function liveLineMenu(worktreeId: Id, { url, paneId }: { url?: string; pa
       ]
     : [];
   return address.length > 0 && pane.length > 0 ? [...address, sep, ...pane] : [...address, ...pane];
-}
-
-export function browserMenu(paneId: Id, s: State = getState()): MenuItem[] {
-  const { pane, key } = paneContext(s, paneId);
-  const url = pane?.url ?? "";
-  return [
-    { label: "back", shortcut: key("browser_back"), run: () => browserCommand(paneId, "browser_back") },
-    { label: "forward", shortcut: key("browser_forward"), run: () => browserCommand(paneId, "browser_forward") },
-    { label: "reload", shortcut: key("browser_reload"), run: () => browserCommand(paneId, "browser_reload") },
-    sep,
-    { label: "open in external browser", disabled: !url || url === "about:blank", run: () => openExternalUrl(url) },
-    { label: "import cookies from browser", run: () => void importCookies(paneId) },
-    copyMenu([["URL", url]]),
-    sep,
-    sendToItem(s, pane),
-    sep,
-    { label: "close", shortcut: key("close_pane"), disabled: isLastPane(paneId, s), run: () => closePane(paneId) },
-  ];
 }
 
 export function editorMenu(paneId: Id, s: State = getState()): MenuItem[] {

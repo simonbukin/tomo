@@ -303,13 +303,12 @@ Wall time: 4 min 47 s. Overall: **PASS**.
 | actions | 24 | 0 | 0 |
 | runtime | 28 | 0 | 0 |
 | activity | 25 | 0 | 0 |
-| browser | 19 | 0 | 0 |
 | towns | 6 | 0 | 0 |
 | config | 16 | 0 | 0 |
 | diagnostics | 7 | 0 | 0 |
 | continuity | 19 | 0 | 0 |
 | system | 8 | 0 | 0 |
-| **Total** | **278** | **0** | **0** |
+| **Total** | **259** | **0** | **0** |
 
 `provenance.sh` passed on the first run.
 

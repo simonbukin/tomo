@@ -24,6 +24,7 @@ pub static PROVIDER: Provider = Provider {
     transcript_text: super::no_transcript,
     transcript_messages: Some(transcript_messages),
     sleep_safe_children: &[],
+    status_app: "opencode",
     session_saved,
     argv_session: super::no_argv_session,
 };

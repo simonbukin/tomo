@@ -29,7 +29,7 @@ The pane title is the file name. The daemon refuses `pane_send`,
 work as for any pane. `tab_reopen` brings back an editor pane with its file
 and cursor (`ClosedPane::Editor`).
 
-The code is Core, like Browser: `crates/tomod/src/features/editor_pane.rs`
+The code is Core: `crates/tomod/src/features/editor_pane.rs`
 (the calls, the file access, the watch) and `app/src/editor/` (the pane,
 the model, and the CodeMirror setup). `features/editor.rs` is a different
 thing: it starts the external `editor_command`.
@@ -91,21 +91,20 @@ A pane picks its view by the file extension (`fileView` in
 | image | png jpg jpeg gif webp avif heic heif jxl svg bmp ico tif tiff | `<img>`; a click toggles fit and actual size; the corner shows the pixel size |
 | video | mp4 m4v mov webm | `<video controls>` |
 | audio | mp3 m4a aac wav flac ogg oga opus | `<audio controls>` |
-| pdf | pdf | `<iframe>` (WebKit draws it with PDFKit) |
 | text | everything else | CodeMirror |
 
 A viewer does not read through the daemon. The Tauri host serves the file
 on the `tomo-file://localhost/<encoded absolute path>` scheme
 (`app/src-tauri/src/viewer.rs`):
 
-- Only the `main` webview may read. A page in a browser pane gets `403`.
+- Only the `main` webview may read. Any other webview gets `403`.
 - Only the extensions above are served. Any other file gets `403`.
 - A `Range` request gets `206` with at most 4 MB, so a long video seeks at
   once. A range after the end of the file gets `416`.
 
 When the watch reports `file_changed` for the file, the view loads it again.
 A format that macOS cannot play, such as mkv, opens as text and shows the
-binary error.
+binary error. A PDF does the same.
 
 ## Versions and conflicts
 
@@ -223,7 +222,7 @@ not change the tab. See [keyboard.md](keyboard.md).
 
 - Terminal Cmd-click on `path`, `path:line`, or `path:line:col` opens it in
   Tomo: a text file inside the worktree in an editor pane at that place, and
-  an image, a video, an audio file, or a PDF anywhere in a viewer. Only a
+  an image, a video, or an audio file anywhere in a viewer. Only a
   text file outside the worktree opens in `editor_command`. The right-click
   menu has `open in Tomo` and `open in zed` (the program of
   `editor_command`).

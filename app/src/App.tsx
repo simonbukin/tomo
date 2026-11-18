@@ -3,9 +3,13 @@ import { lazy, Suspense, useEffect, type ComponentType } from "react";
 import { addonViews, builtins } from "./addons";
 import { onConnection, onFrame, rpc, rpcParsed, startEventPump } from "./api";
 import { snapshotSchema } from "./schemas";
-import { applyZoom, runAction } from "./actions";
+import { allActions, applyZoom, runAction } from "./actions";
+import { setCatalog, startInsights, UI_CATALOG } from "./insights";
+import { fetchMods } from "./mods/state";
+import { useModCounts } from "./mods/slots";
 import { zoomKey } from "./appearance";
 import { applyTheme, useResolvedTheme } from "./theme";
+import type { ThemeFile } from "./types";
 import { openSplash } from "./splash";
 import { TooltipProvider } from "./components/ui";
 import { Activity } from "./Activity";
@@ -14,7 +18,6 @@ import { Apps } from "./Apps";
 import { Dialogs } from "./Dialogs";
 import { Home } from "./Home";
 import { findAction } from "./keys";
-import { BrowserHost } from "./browser/BrowserPane";
 import { EditorHost } from "./editor/EditorPane";
 import { LayoutStack } from "./Layout";
 import { MenuHost } from "./MenuHost";
@@ -49,6 +52,7 @@ const DEV_ROUTES: Record<string, () => Promise<{ default: ComponentType }>> = {
   "#ui-gallery": () => import("./dev/Gallery").then((m) => ({ default: m.Gallery })),
   "#terminal-lab": () => import("./dev/TerminalLab").then((m) => ({ default: m.TerminalLab })),
   "#editor-lab": () => import("./dev/EditorLab").then((m) => ({ default: m.EditorLab })),
+  "#mod-lab": () => import("./dev/ModLab").then((m) => ({ default: m.ModLab })),
 };
 
 const devRoute = import.meta.env.DEV ? DEV_ROUTES[window.location.hash] : undefined;
@@ -89,18 +93,26 @@ function Shell() {
   useCovers();
   const windowWidth = useWindowWidth();
   useAppMenu();
+  useModCounts();
   const theme = useResolvedTheme();
 
   useEffect(() => {
     const offFrame = onFrame(applyFrame);
     const offConn = onConnection((up) => {
       setState((s) => ({ connected: up, daemonHealth: up ? "healthy" : "reconnecting", connectionNonce: up ? s.connectionNonce + 1 : s.connectionNonce }));
-      if (up) rpcParsed("subscribe", snapshotSchema).then(applySnapshot).catch(failQuietly("subscribe"));
+      if (up) {
+        rpcParsed("subscribe", snapshotSchema).then(applySnapshot).catch(failQuietly("subscribe"));
+        rpc<ThemeFile[]>("theme_list").then((themes) => setState({ themes })).catch(failQuietly("theme_list"));
+        fetchMods();
+      }
     });
     startEventPump();
+    const stopInsights = startInsights();
+    setCatalog([...allActions({ withUnoffered: true }).map((a) => `command:${a.id}`), ...UI_CATALOG]);
     return () => {
       offFrame();
       offConn();
+      stopInsights();
     };
   }, []);
 
@@ -204,7 +216,6 @@ function Shell() {
       <ShortcutReference />
       <Dialogs />
       {builtins.map((a) => a.mount && <a.mount key={a.id} />)}
-      <BrowserHost />
       <EditorHost />
       <BottomStrip left={layout.left} />
       <ToastDock />

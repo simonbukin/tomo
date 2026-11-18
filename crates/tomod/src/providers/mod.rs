@@ -47,6 +47,8 @@ pub struct Provider {
     pub transcript_messages: Option<fn(home: &Path, session: &AgentSession) -> Vec<String>>,
     /// Child programs of the agent that a sleep may end, because they hold no work.
     pub sleep_safe_children: &'static [&'static str],
+    /// The `app` the agent names in an OSC 7501 status report.
+    pub status_app: &'static str,
     /// Whether the provider saved the session, so a resume can find it. Claude saves no file before the first turn.
     pub session_saved: fn(home: &Path, session_ref: &str) -> bool,
     /// The session that the agent's command line resumes, for an agent with no hooks to report it.
@@ -109,6 +111,10 @@ fn basename(program: &str) -> &str {
 pub fn detect(name: &str, cmd: &str) -> Option<AgentKind> {
     let program = Program { name: basename(name), argv0: basename(cmd.split_whitespace().next().unwrap_or("")), cmd };
     table().into_iter().find(|p| (p.detects)(&program)).map(|p| p.kind)
+}
+
+pub fn by_status_app(app: &str) -> Option<AgentKind> {
+    table().into_iter().find(|p| p.status_app == app).map(|p| p.kind)
 }
 
 pub fn argv_session(kind: AgentKind, cmd: &str) -> Option<String> {

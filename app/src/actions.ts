@@ -1,3 +1,4 @@
+import { commandEvent, track } from "./insights";
 import { openPalette } from "./Palette";
 import { paneResultSchema, spawnResultSchema, tabSchema, worktreeOpenedSchema, worktreeSchema } from "./schemas";
 import { builtins } from "./addons";
@@ -5,7 +6,6 @@ import { moduleCommands } from "./commands";
 import { stepZoom, type Appearance } from "./appearance";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { RpcFailure, rpc, rpcParsed } from "./api";
-import { openInBrowser } from "./browser/browser";
 import { isDirty } from "./editor/sessions";
 import {activeTab, agentsOf, clearSelection, errorText, failQuietly, failToast, getState, needsMe, paneIds, setRowError, setState, setUi, showStatus, splitsAllowed, toast} from "./store";
 import { focusTerminal, neighbor } from "./terminals";
@@ -13,7 +13,7 @@ import type { AgentKind, CheckpointMode, Id, SidebarSort, SplitDirection, Tab, W
 
 const byId = (id: Id) => getState().worktrees.find((w) => w.id === id) ?? null;
 
-export type CommandGroup = "Navigation" | "Worktrees" | "Tabs" | "Panes" | "Agents" | "Browser" | "Editor" | "General";
+export type CommandGroup = "Navigation" | "Worktrees" | "Tabs" | "Panes" | "Agents" | "Editor" | "General";
 
 export interface Action {
   id: string;
@@ -294,12 +294,6 @@ export function archiveWorktree(worktreeId: Id): void {
       },
     },
   });
-}
-
-/** Opens a runtime endpoint in the worktree's browser surface, or externally when no worktree is known. */
-export function openEndpoint(url: string, worktreeId?: Id): void {
-  if (worktreeId) void openInBrowser(worktreeId, url);
-  else openUrl(url).catch(failToast("Could not open link"));
 }
 
 export function resolveCheckpoint(id: Id): void {
@@ -677,6 +671,7 @@ export function allActions({ withUnoffered = false } = {}): Action[] {
 }
 
 export function runAction(id: string): void {
+  track([commandEvent(id, Date.now())]);
   const a = builtins.flatMap((addon) => addon.shortcuts?.(getState()) ?? []).find((x) => x.id === id) ?? allActions().find((x) => x.id === id);
   if (!a) return;
   if (a.whenWorktree && !currentWorktree()) {

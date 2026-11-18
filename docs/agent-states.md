@@ -108,7 +108,7 @@ dead. A row shows every subagent one level in under its agent.
 ## A worktree
 
 The worktree mark comes from its **agents only**. Shells, Actions (a dev
-server, a storybook), editor and browser panes do not change it.
+server, a storybook) and editor panes do not change it.
 
 Priority, first match wins:
 

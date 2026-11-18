@@ -15,6 +15,8 @@ use ts_rs::TS;
 
 pub mod activity;
 pub use activity::*;
+pub mod insights;
+pub use insights::*;
 
 pub mod addons {
     pub mod actions;
@@ -399,6 +401,24 @@ pub enum Call {
         worktree_id: Option<Id>,
     },
     ActivityList(ActivityQuery),
+    /// Records what the person used in a client, on this machine only. `catalog` names everything there is
+    /// to use, so a report can list what nobody used.
+    InsightsTrack {
+        events: Vec<InsightEvent>,
+        #[serde(default)]
+        catalog: Option<Vec<String>>,
+    },
+    InsightsReport {
+        since_ms: u64,
+    },
+    /// Every theme: the built-in ones, then the files in `<data dir>/themes`.
+    ThemeList,
+    /// Opens `<data dir>/themes` in the configured editor.
+    ThemesOpen,
+    /// Every mod: the built-in examples, then the files in `<data dir>/mods`.
+    ModList,
+    /// Opens `<data dir>/mods` in the configured editor.
+    ModsOpen,
     CheckpointCreate(CheckpointSpec),
     CheckpointResolve {
         id: Id,
@@ -423,17 +443,6 @@ pub enum Call {
     },
     /// Machine pressure now: CPU, memory, optional GPU, the daemon's own memory, and the heaviest worktree.
     SystemStats,
-    BrowserOpen {
-        worktree_id: Id,
-        #[serde(default)]
-        url: Option<String>,
-        #[serde(default)]
-        tab_id: Option<Id>,
-    },
-    BrowserNavigate {
-        pane_id: Id,
-        url: String,
-    },
     /// Opens a text file of a worktree in an editor pane. `path` is relative to the worktree, or absolute inside it.
     EditorOpen {
         worktree_id: Id,
@@ -658,6 +667,14 @@ pub enum Event {
     ConfigChanged {
         config: Config,
     },
+    /// A theme file in `<data dir>/themes` changed. Carries every theme, built-in ones too.
+    ThemesChanged {
+        themes: Vec<ThemeFile>,
+    },
+    /// A mod file in `<data dir>/mods` changed. Carries every mod, built-in examples too.
+    ModsChanged {
+        mods: Vec<ModFile>,
+    },
     Diagnostic {
         diagnostic: Diagnostic,
     },
@@ -727,7 +744,7 @@ pub enum NoticeLevel {
 pub struct Diagnostic {
     pub at_ms: u64,
     pub level: DiagnosticLevel,
-    /// Subsystem: `daemon`, `config`, `usage`, `hooks`, `runtime`, `browser`, or `integrations`.
+    /// Subsystem: `daemon`, `config`, `usage`, `hooks`, `runtime`, or `integrations`.
     pub source: String,
     pub message: String,
 }
@@ -964,13 +981,34 @@ impl Default for NotificationSettings {
 }
 
 /// `[theme]` after validation. Invalid values are already dropped and reported by `config_check`.
+/// A theme is CSS: it sets the color tokens on `:root`, and it can set `--ansi-0` to `--ansi-15` for terminals and
+/// any rule that changes the shape of the app. `scheme` is `dark` or `light`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ThemeFile {
+    pub name: String,
+    pub label: String,
+    pub scheme: String,
+    pub css: String,
+    pub builtin: bool,
+}
+
+/// A mod is an ES module that the app runs in a worker. `label` and `about` come from its header comment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ModFile {
+    pub name: String,
+    pub label: String,
+    pub about: String,
+    pub source: String,
+    pub builtin: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct ThemeConfig {
-    /// Base theme id: `system`, `slab-dark`, or `slab-light`.
+    /// `system`, or the name of a theme from `theme_list`.
     pub name: String,
-    /// Base theme for a light OS appearance when `name` is `system`.
+    /// The theme for a light OS appearance when `name` is `system`.
     pub light: String,
-    /// Base theme for a dark OS appearance when `name` is `system`.
+    /// The theme for a dark OS appearance when `name` is `system`.
     pub dark: String,
     /// Token overrides keyed by token name (`bg`, `surface`, ...). Values are `#rgb` or `#rrggbb`.
     pub colors: BTreeMap<String, String>,
@@ -1171,9 +1209,6 @@ pub struct Pane {
     pub process_cmd: Option<String>,
     #[serde(default)]
     pub kind: PaneKind,
-    /// Current URL of a browser surface.
-    #[serde(default)]
-    pub url: Option<String>,
     /// The file and cursor of an editor surface.
     #[serde(default)]
     pub editor: Option<EditorTarget>,
@@ -1222,12 +1257,13 @@ pub struct FileWritten {
 pub enum PaneKind {
     #[default]
     Terminal,
+    /// A pane of this kind comes from an older Tomo. The daemon removes it at restore.
     Browser,
     Editor,
 }
 
 impl PaneKind {
-    /// A browser or an editor is a surface in the GUI: it has no PTY, no shell, and no pid.
+    /// An editor is a surface in the GUI: it has no PTY, no shell, and no pid.
     pub fn has_pty(self) -> bool {
         self == PaneKind::Terminal
     }
@@ -1694,6 +1730,10 @@ mod bindings {
         ThemeConfig::export_all(&cfg).unwrap();
         ActivityEvent::export_all(&cfg).unwrap();
         ActivityQuery::export_all(&cfg).unwrap();
+        InsightsReport::export_all(&cfg).unwrap();
+        InsightEvent::export_all(&cfg).unwrap();
+        ThemeFile::export_all(&cfg).unwrap();
+        ModFile::export_all(&cfg).unwrap();
         CoreActivity::export_all(&cfg).unwrap();
         ActionActivity::export_all(&cfg).unwrap();
         RuntimeActivity::export_all(&cfg).unwrap();

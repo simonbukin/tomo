@@ -185,7 +185,6 @@ pub const THEME_TOKENS: [&str; 14] = [
     "danger",
     "success",
 ];
-const BASE_THEMES: [&str; 3] = ["system", "slab-dark", "slab-light"];
 /// Accent presets from before slab, which has no hue. A preset now gives a warning and no color.
 const RETIRED_ACCENT_PRESETS: [&str; 4] = ["murasaki", "sora", "sakura", "sumi"];
 const SETTABLE_KEYS: [&str; 15] = [
@@ -285,7 +284,7 @@ pub fn default_branch(prefix: &str, worktree_name: &str) -> String {
 pub fn load_checked(path: &Path) -> Result<(Config, Vec<ConfigIssue>)> {
     match std::fs::read_to_string(path) {
         Ok(text) => {
-            let (cfg, issues) = parse(&text);
+            let (cfg, issues) = parse_with(&text, &crate::themes::names(&themes_dir(path)));
             for i in &issues {
                 tracing::warn!("{}: {}: {}", path.display(), i.key, i.message);
             }
@@ -303,17 +302,27 @@ pub fn load(path: &Path) -> Result<Config> {
     load_checked(path).map(|(cfg, _)| cfg)
 }
 
+/// The folder of a person's own themes, next to config.toml.
+pub fn themes_dir(config: &Path) -> PathBuf {
+    config.parent().map(|d| d.join("themes")).unwrap_or_else(|| PathBuf::from("themes"))
+}
+
 pub fn parse(text: &str) -> (Config, Vec<ConfigIssue>) {
+    parse_with(text, &crate::themes::names(Path::new("")))
+}
+
+/// `themes` names every theme the config may pick.
+pub fn parse_with(text: &str, themes: &[String]) -> (Config, Vec<ConfigIssue>) {
     match toml::from_str::<FileConfig>(text) {
-        Ok(file) => merge(file),
+        Ok(file) => merge(file, themes),
         Err(e) => {
-            let (cfg, _) = merge(FileConfig::default());
+            let (cfg, _) = merge(FileConfig::default(), themes);
             (cfg, vec![issue(IssueLevel::Error, "config.toml", format!("{}; Tomo uses the defaults", e.message()))])
         }
     }
 }
 
-fn merge(file: FileConfig) -> (Config, Vec<ConfigIssue>) {
+fn merge(file: FileConfig, themes: &[String]) -> (Config, Vec<ConfigIssue>) {
     let mut keybindings = default_keybindings();
     keybindings.extend(file.keybindings);
     let mut agents = default_agents();
@@ -329,7 +338,7 @@ fn merge(file: FileConfig) -> (Config, Vec<ConfigIssue>) {
             timeout_s: h.timeout_s.unwrap_or(60),
         })
         .collect();
-    let (theme, theme_issues) = parse_theme(file.theme.as_ref());
+    let (theme, theme_issues) = parse_theme(file.theme.as_ref(), themes);
     let (font_family, font_size, vt_engine, terminal_issues) = parse_terminal(file.terminal.as_ref(), file.font_family, file.font_size);
     let cfg = Config {
         shell: file.shell.or_else(|| std::env::var("SHELL").ok()).unwrap_or_else(|| "/bin/zsh".into()),
@@ -370,11 +379,12 @@ fn unknown_keys<'a>(section: &'a str, table: &'a toml::Table, known: &'a [&'a st
         .map(move |k| issue(IssueLevel::Warning, &format!("{section}.{k}"), "unknown key; Tomo ignores it"))
 }
 
-fn theme_id(name: &str) -> Option<&'static str> {
+fn theme_id(name: &str, themes: &[String]) -> Option<String> {
     match name.trim().to_lowercase().replace([' ', '_'], "-").as_str() {
-        "dark" | "murasaki-dark" | "ink" => Some("slab-dark"),
-        "light" | "murasaki-light" | "paper" => Some("slab-light"),
-        other => BASE_THEMES.into_iter().find(|t| *t == other),
+        "dark" | "murasaki-dark" | "ink" => Some("slab-dark".into()),
+        "light" | "murasaki-light" | "paper" => Some("slab-light".into()),
+        "system" => Some("system".into()),
+        other => themes.iter().find(|t| *t == other).cloned(),
     }
 }
 
@@ -382,16 +392,16 @@ fn is_hex_color(s: &str) -> bool {
     s.strip_prefix('#').is_some_and(|h| (h.len() == 3 || h.len() == 6) && h.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
-fn theme_name_at(table: &toml::Table, key: &str, fallback: &str, allow_system: bool) -> Checked<String> {
+fn theme_name_at(table: &toml::Table, key: &str, fallback: &str, allow_system: bool, themes: &[String]) -> Checked<String> {
     let refuse = |message: String| Err((fallback.to_string(), issue(IssueLevel::Error, &format!("theme.{key}"), message)));
     match table.get(key) {
         None => Ok(fallback.to_string()),
-        Some(toml::Value::String(s)) => match theme_id(s).filter(|id| allow_system || *id != "system") {
-            Some(id) => Ok(id.to_string()),
-            None => refuse(format!(
-                "unknown theme {s:?}; use {}",
-                BASE_THEMES.iter().filter(|t| allow_system || **t != "system").copied().collect::<Vec<_>>().join(", ")
-            )),
+        Some(toml::Value::String(s)) => match theme_id(s, themes).filter(|id| allow_system || id != "system") {
+            Some(id) => Ok(id),
+            None => {
+                let choices: Vec<&str> = allow_system.then_some("system").into_iter().chain(themes.iter().map(String::as_str)).collect();
+                refuse(format!("unknown theme {s:?}; use {}", choices.join(", ")))
+            }
         },
         Some(v) => refuse(format!("must be a theme name, not {v}")),
     }
@@ -409,22 +419,22 @@ fn theme_color(key: &str, value: &toml::Value) -> Result<(String, String), Confi
     }
 }
 
-fn parse_theme(value: Option<&toml::Value>) -> (ThemeConfig, Vec<ConfigIssue>) {
+fn parse_theme(value: Option<&toml::Value>, themes: &[String]) -> (ThemeConfig, Vec<ConfigIssue>) {
     let base = ThemeConfig::default();
     let table = match value {
         None => return (base, vec![]),
         Some(toml::Value::String(s)) => {
-            return match theme_id(s) {
-                Some(id) => (ThemeConfig { name: id.into(), ..base }, vec![]),
+            return match theme_id(s, themes) {
+                Some(id) => (ThemeConfig { name: id, ..base }, vec![]),
                 None => (base, vec![issue(IssueLevel::Error, "theme", format!("unknown theme {s:?}; Tomo uses system"))]),
             }
         }
         Some(toml::Value::Table(t)) => t,
         Some(v) => return (base, vec![issue(IssueLevel::Error, "theme", format!("must be a [theme] table, not {v}"))]),
     };
-    let (name, name_issue) = settle(theme_name_at(table, "name", &base.name, true));
-    let (light, light_issue) = settle(theme_name_at(table, "light", &base.light, false));
-    let (dark, dark_issue) = settle(theme_name_at(table, "dark", &base.dark, false));
+    let (name, name_issue) = settle(theme_name_at(table, "name", &base.name, true, themes));
+    let (light, light_issue) = settle(theme_name_at(table, "light", &base.light, false, themes));
+    let (dark, dark_issue) = settle(theme_name_at(table, "dark", &base.dark, false, themes));
     let (colors, color_issues): (Vec<_>, Vec<_>) = THEME_TOKENS.iter().filter_map(|t| table.get(*t).map(|v| theme_color(t, v))).partition(Result::is_ok);
     let known: Vec<&str> = ["name", "light", "dark"].into_iter().chain(THEME_TOKENS).collect();
     let issues = [name_issue, light_issue, dark_issue]

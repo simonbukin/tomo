@@ -23,3 +23,9 @@ base64 = "0.22"
 lto = "thin"
 codegen-units = 4
 strip = true
+
+# The daemon parses every byte of every pane with libghostty. Its build picks Zig's Debug mode
+# for a debug profile, which is too slow for a fast program; these settings make it ReleaseFast.
+[profile.dev.package.libghostty-vt-sys]
+opt-level = 3
+debug = false

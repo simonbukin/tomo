@@ -1,6 +1,6 @@
-//! `tomo-file://localhost/<encoded absolute path>`: the bytes of a local image, video, audio, or PDF file, for the
-//! viewer of a file pane. Only the main webview may read, and only files of those types, so a page in a browser
-//! pane cannot read the disk through it. A media element asks for byte ranges, so a long video seeks at once.
+//! `tomo-file://localhost/<encoded absolute path>`: the bytes of a local image, video, or audio file, for the
+//! viewer of a file pane. Only the main webview may read, and only files of those types, so no other webview
+//! can read the disk through it. A media element asks for byte ranges, so a long video seeks at once.
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
@@ -34,7 +34,6 @@ pub fn mime_of(path: &Path) -> Option<&'static str> {
         "wav" => "audio/wav",
         "flac" => "audio/flac",
         "ogg" | "oga" | "opus" => "audio/ogg",
-        "pdf" => "application/pdf",
         _ => return None,
     })
 }
@@ -135,7 +134,7 @@ mod tests {
         assert_eq!((part.status(), part.body().as_slice()), (StatusCode::PARTIAL_CONTENT, &b"234"[..]));
         assert_eq!(part.headers()[header::CONTENT_RANGE], "bytes 2-4/10");
         assert_eq!(get("main", &png, Some("bytes=20-")).status(), StatusCode::RANGE_NOT_SATISFIABLE);
-        assert_eq!(get("browser-p1", &png, None).status(), StatusCode::FORBIDDEN);
+        assert_eq!(get("other", &png, None).status(), StatusCode::FORBIDDEN);
         assert_eq!(get("main", &dir.join("secret.txt").to_string_lossy(), None).status(), StatusCode::FORBIDDEN);
         assert_eq!(get("main", &dir.join("gone.png").to_string_lossy(), None).status(), StatusCode::NOT_FOUND);
         assert_eq!(get("main", "relative.png", None).status(), StatusCode::FORBIDDEN);

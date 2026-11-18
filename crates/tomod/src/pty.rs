@@ -39,7 +39,11 @@ impl Scrollback {
     /// The bytes to keep on disk across a daemon restart: the modes first, so `from_bytes` reads them back even when
     /// the setup was cut from the bytes long ago.
     pub fn persisted(&self) -> Vec<u8> {
-        [self.screen(), &self.modes.restore(), &self.bytes].concat()
+        [self.screen_and_modes(), self.bytes.clone()].concat()
+    }
+
+    pub fn screen_and_modes(&self) -> Vec<u8> {
+        [self.screen(), &self.modes.restore()].concat()
     }
 
     /// The bytes for a read-only view at the size the pane had: the frames land on the alternate screen when the
@@ -232,10 +236,15 @@ pub type ExitSink = Box<dyn FnOnce(Option<i32>) + Send>;
 /// connection to that holder: dropping it leaves the child running, and `hangup` ends it.
 pub struct PtySession {
     pub pid: u32,
-    conn: Mutex<UnixStream>,
+    conn: UnixStream,
+    frames: Mutex<std::sync::mpsc::Sender<Frame>>,
+    queued: Arc<std::sync::atomic::AtomicUsize>,
     /// Set by `detach`: the connection ends because this daemon leaves, not because the child exited.
     detached: Arc<std::sync::atomic::AtomicBool>,
 }
+
+/// Input that waits for a pane that does not read. Below the holder's own limit, so the holder keeps reading frames.
+const INPUT_QUEUE_LIMIT: usize = 8 << 20;
 
 /// Starts a holder for `spec` and waits until it listens. Tests run the same server in a thread,
 /// because a test binary cannot serve as `tomod pty-holder`.
@@ -332,24 +341,48 @@ impl PtySession {
             };
             on_exit(code);
         })?;
-        Ok((PtySession { pid, conn: Mutex::new(conn), detached }, replay))
+        let mut writer = conn.try_clone()?;
+        let (frames, outgoing) = std::sync::mpsc::channel::<Frame>();
+        let queued = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let sent = queued.clone();
+        std::thread::Builder::new().name(format!("pty-write-{pid}")).spawn(move || {
+            for frame in outgoing {
+                let input = match &frame {
+                    Frame::Input(bytes) => bytes.len(),
+                    _ => 0,
+                };
+                let written = holder::write_frame(&mut writer, &frame);
+                sent.fetch_sub(input, std::sync::atomic::Ordering::SeqCst);
+                if written.is_err() {
+                    break;
+                }
+            }
+        })?;
+        Ok((PtySession { pid, conn, frames: Mutex::new(frames), queued, detached }, replay))
     }
 
-    fn send(&self, frame: &Frame) -> Result<()> {
-        holder::write_frame(&mut *self.conn.lock().unwrap_or_else(|p| p.into_inner()), frame).context("write to the pane holder")
+    /// Queues `frame` for the writer thread: a holder that does not read must never block the caller, which can
+    /// hold the daemon lock.
+    fn send(&self, frame: Frame) -> Result<()> {
+        self.frames.lock().unwrap_or_else(|p| p.into_inner()).send(frame).map_err(|_| anyhow::anyhow!("the pane holder is gone"))
     }
 
     pub fn write(&self, data: &[u8]) -> Result<()> {
-        self.send(&Frame::Input(data.to_vec()))
+        use std::sync::atomic::Ordering::SeqCst;
+        if self.queued.load(SeqCst) + data.len() > INPUT_QUEUE_LIMIT {
+            anyhow::bail!("the pane does not read its input");
+        }
+        self.queued.fetch_add(data.len(), SeqCst);
+        self.send(Frame::Input(data.to_vec()))
     }
 
     pub fn resize(&self, cols: u16, rows: u16) -> Result<()> {
-        self.send(&Frame::Resize { cols, rows })
+        self.send(Frame::Resize { cols, rows })
     }
 
     /// Hangs up the terminal, as closing a terminal window does.
     pub fn hangup(&self) {
-        let _ = self.send(&Frame::Close);
+        let _ = self.send(Frame::Close);
     }
 
     /// Hangs up the holder at `socket` without attaching, for a holder that no pane owns. It waits for the welcome
@@ -366,7 +399,7 @@ impl PtySession {
     /// Ends the connection without touching the child: the pane lives on in its holder.
     pub fn detach(&self) {
         self.detached.store(true, std::sync::atomic::Ordering::SeqCst);
-        let _ = self.conn.lock().unwrap_or_else(|p| p.into_inner()).shutdown(std::net::Shutdown::Both);
+        let _ = self.conn.shutdown(std::net::Shutdown::Both);
     }
 }
 
@@ -495,6 +528,48 @@ mod tests {
         session.detach();
         assert!(erx.recv_timeout(std::time::Duration::from_millis(500)).is_err(), "a daemon that leaves is not a pane that exited");
         session.hangup();
+    }
+
+    #[test]
+    fn input_that_the_program_does_not_read_blocks_neither_the_caller_nor_a_hangup() {
+        let (sink, exit, _rx, erx) = sinks();
+        let args = vec!["-c".to_string(), "stty raw -echo; sleep 30".to_string()];
+        let spawn = Spawn { program: "/bin/sh", args: &args, cwd: Path::new("/"), env: &[], env_remove: &[], cols: 80, rows: 24 };
+        let (session, _) = PtySession::spawn(spawn, &socket("not-reading"), sink, exit).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let session = Arc::new(session);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let writing = session.clone();
+        std::thread::spawn(move || {
+            let accepted: Vec<bool> = (0..12).map(|_| writing.write(&vec![b'x'; 1 << 20]).is_ok()).collect();
+            let _ = tx.send(accepted);
+        });
+        let accepted = rx.recv_timeout(std::time::Duration::from_secs(3)).expect("writes return at once, whatever the program does");
+        assert!(accepted.iter().any(|ok| !ok), "past the limit, a write says that the pane does not read");
+        session.hangup();
+        assert!(erx.recv_timeout(std::time::Duration::from_secs(5)).is_ok(), "a hangup still reaches the holder");
+    }
+
+    #[test]
+    fn the_last_output_arrives_before_the_exit() {
+        for round in 0..20 {
+            let (sink, exit, rx, erx) = sinks();
+            let args = vec!["-c".to_string(), "head -c 200000 /dev/zero | tr '\\0' x; printf THE-END; exit 3".to_string()];
+            let spawn = Spawn { program: "/bin/sh", args: &args, cwd: Path::new("/"), env: &[], env_remove: &[], cols: 80, rows: 24 };
+            let (_session, replay) = PtySession::spawn(spawn, &socket(&format!("last-output-{round}")), sink, exit).unwrap();
+            assert_eq!(erx.recv_timeout(std::time::Duration::from_secs(10)).unwrap(), Some(3));
+            let seen: Vec<u8> = replay.into_iter().chain(rx.try_iter().flatten()).collect();
+            assert!(String::from_utf8_lossy(&seen).contains("THE-END"), "round {round}: the output before the exit was lost");
+        }
+    }
+
+    #[test]
+    fn a_signal_death_reports_128_plus_the_signal() {
+        let (sink, exit, _rx, erx) = sinks();
+        let args = vec!["-c".to_string(), "kill -9 $$".to_string()];
+        let spawn = Spawn { program: "/bin/sh", args: &args, cwd: Path::new("/"), env: &[], env_remove: &[], cols: 80, rows: 24 };
+        let (_session, _) = PtySession::spawn(spawn, &socket("signal-death"), sink, exit).unwrap();
+        assert_eq!(erx.recv_timeout(std::time::Duration::from_secs(5)).unwrap(), Some(137), "as a shell reports a SIGKILL");
     }
 
     #[test]

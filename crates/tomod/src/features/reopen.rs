@@ -1,7 +1,7 @@
 //! A bounded stack of recently closed tabs, so that a close can be undone.
 //!
 //! The stack lives in daemon memory only. At close time the daemon knows the
-//! cwd, the agent session, and the browser URL of every pane, so it records
+//! cwd, the agent session, and the editor file of every pane, so it records
 //! them here. A reopen builds new panes from the record; it never reruns the
 //! command that a pane source started.
 
@@ -28,10 +28,6 @@ pub enum ClosedPane {
         kind: AgentKind,
         session_ref: String,
     },
-    Browser {
-        cwd: PathBuf,
-        url: String,
-    },
     Editor {
         cwd: PathBuf,
         target: EditorTarget,
@@ -49,22 +45,22 @@ pub struct ClosedTab {
     pub pinned: bool,
 }
 
+/// `None` for a retired browser pane: a reopen leaves it out of the layout.
 pub fn closed_pane(
     kind: PaneKind,
     cwd: PathBuf,
     title: Option<String>,
-    url: Option<String>,
     editor: Option<EditorTarget>,
     agent: Option<(AgentKind, Option<String>)>,
-) -> ClosedPane {
+) -> Option<ClosedPane> {
     match (kind, agent) {
-        (PaneKind::Editor, _) => match editor {
+        (PaneKind::Editor, _) => Some(match editor {
             Some(target) => ClosedPane::Editor { cwd, target },
             None => ClosedPane::Terminal { cwd, title },
-        },
-        (PaneKind::Browser, _) => ClosedPane::Browser { cwd, url: url.unwrap_or_else(|| "about:blank".to_string()) },
-        (PaneKind::Terminal, Some((kind, Some(session_ref)))) => ClosedPane::Agent { cwd, title, kind, session_ref },
-        (PaneKind::Terminal, _) => ClosedPane::Terminal { cwd, title },
+        }),
+        (PaneKind::Browser, _) => None,
+        (PaneKind::Terminal, Some((kind, Some(session_ref)))) => Some(ClosedPane::Agent { cwd, title, kind, session_ref }),
+        (PaneKind::Terminal, _) => Some(ClosedPane::Terminal { cwd, title }),
     }
 }
 
@@ -114,7 +110,7 @@ pub fn remember(inner: &mut Inner, tab: &TabRow) {
             let p = inner.panes.get(&id)?;
             let agent =
                 inner.agents.get(&id).filter(|a| a.state != AgentState::Exited).map(|a| (a.kind, a.session_ref.clone().or_else(|| p.row.session_ref.clone())));
-            Some((id, closed_pane(p.row.kind, p.row.cwd.clone(), p.row.user_title.clone(), p.row.url.clone(), p.row.editor.clone(), agent)))
+            closed_pane(p.row.kind, p.row.cwd.clone(), p.row.user_title.clone(), p.row.editor.clone(), agent).map(|pane| (id, pane))
         })
         .collect();
     let index = ordered_tabs(inner, &tab.worktree_id).iter().position(|t| t.id == tab.id).unwrap_or(0);
@@ -144,9 +140,8 @@ impl Daemon {
             ClosedPane::Terminal { cwd, title } => {
                 self.create_pane(inner, tab_id, worktree_id, cwd.clone(), PaneSpec { title: title.clone(), ..PaneSpec::default() })
             }
-            ClosedPane::Browser { cwd, url } => Daemon::create_browser_pane(inner, tab_id, worktree_id, cwd.clone(), url.clone()),
             ClosedPane::Editor { cwd, target } => {
-                let row = crate::features::browser::surface_row(tab_id, worktree_id, cwd.clone(), PaneKind::Editor, None, Some(target.clone()));
+                let row = crate::features::surface::editor_row(tab_id, worktree_id, cwd.clone(), target.clone());
                 let id = Daemon::insert_surface_pane(inner, row)?;
                 self.editors_changed.notify_one();
                 Ok(id)
@@ -254,20 +249,17 @@ mod tests {
     #[test]
     fn panes_come_back_by_kind_and_actions_never_rerun() {
         let cwd = PathBuf::from("/w");
+        assert_eq!(closed_pane(PaneKind::Browser, cwd.clone(), None, None, None), None, "a browser pane never comes back");
         assert_eq!(
-            closed_pane(PaneKind::Browser, cwd.clone(), None, Some("http://localhost:3000".into()), None, None),
-            ClosedPane::Browser { cwd: cwd.clone(), url: "http://localhost:3000".into() }
+            closed_pane(PaneKind::Terminal, cwd.clone(), None, None, Some((AgentKind::Claude, Some("s1".into())))),
+            Some(ClosedPane::Agent { cwd: cwd.clone(), title: None, kind: AgentKind::Claude, session_ref: "s1".into() })
         );
         assert_eq!(
-            closed_pane(PaneKind::Terminal, cwd.clone(), None, None, None, Some((AgentKind::Claude, Some("s1".into())))),
-            ClosedPane::Agent { cwd: cwd.clone(), title: None, kind: AgentKind::Claude, session_ref: "s1".into() }
-        );
-        assert_eq!(
-            closed_pane(PaneKind::Terminal, cwd.clone(), None, None, None, Some((AgentKind::Codex, None))),
-            ClosedPane::Terminal { cwd: cwd.clone(), title: None }
+            closed_pane(PaneKind::Terminal, cwd.clone(), None, None, Some((AgentKind::Codex, None))),
+            Some(ClosedPane::Terminal { cwd: cwd.clone(), title: None })
         );
         let target = EditorTarget { path: "src/a.rs".into(), line: 3, col: 1 };
-        assert_eq!(closed_pane(PaneKind::Editor, cwd.clone(), None, None, Some(target.clone()), None), ClosedPane::Editor { cwd: cwd.clone(), target });
-        assert_eq!(closed_pane(PaneKind::Terminal, cwd.clone(), Some("App".into()), None, None, None), ClosedPane::Terminal { cwd, title: Some("App".into()) });
+        assert_eq!(closed_pane(PaneKind::Editor, cwd.clone(), None, Some(target.clone()), None), Some(ClosedPane::Editor { cwd: cwd.clone(), target }));
+        assert_eq!(closed_pane(PaneKind::Terminal, cwd.clone(), Some("App".into()), None, None), Some(ClosedPane::Terminal { cwd, title: Some("App".into()) }));
     }
 }

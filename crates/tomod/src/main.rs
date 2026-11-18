@@ -14,6 +14,7 @@ mod login_env;
 mod monitor;
 mod moves;
 mod procs;
+mod program_status;
 mod providers;
 mod pty;
 mod server;
@@ -24,6 +25,9 @@ mod subagents;
 mod sync;
 mod system;
 mod term_modes;
+mod mods;
+mod themes;
+mod user_files;
 mod trail;
 mod vt;
 mod watch;
@@ -134,6 +138,8 @@ async fn run(args: Args) -> Result<()> {
     tokio::spawn(watch::run(daemon.clone()));
     tokio::spawn(features::editor_pane::watch(daemon.clone()));
     tokio::spawn(settings::watch(daemon.clone()));
+    tokio::spawn(themes::watch(daemon.clone()));
+    tokio::spawn(mods::watch(daemon.clone()));
 
     let mut sigterm = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     tokio::select! {

@@ -27,7 +27,7 @@ or a function from `actions.ts`. To add a command, add it to a file in
 command has no group.
 
 Groups, in display order: `Navigation`, `Worktrees`, `Tabs`, `Panes`,
-`Agents`, `Browser`, `Editor`, `General`. `COMMAND_GROUPS` in `actions.ts` gives
+`Agents`, `Editor`, `General`. `COMMAND_GROUPS` in `actions.ts` gives
 the groups for the commands in the `actions` list.
 
 ## Keybindings
@@ -133,7 +133,6 @@ store state as a parameter, so tests call them with a fixture state.
 | Worktree | open, new tab, new terminal, new claude, new codex, new pi · tags ›, rename · open in (editor), reveal in finder, copy › (path, branch, worktree id) · archive or restore |
 | Tab | rename, pin tab or unpin tab · move left, move right · close, close others |
 | Pane | split right, split down, zoom, equalize, rotate, swap with › · send to › · rename pane, copy › (cwd, session id) · kill process tree, close |
-| Browser pane | back, forward, reload · open in external browser, copy › (url) · send to › · close |
 | Editor pane | save · open in (editor), reveal in finder, copy › (path, relative path) · send to › · close |
 | File (inspector) | open in pane, open in editor, reveal in finder · copy path, copy relative path |
 | Running Action | open, focus logs, restart, stop · copy › (url, port) |

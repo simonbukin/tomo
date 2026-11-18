@@ -44,7 +44,7 @@ Verdict counts: **14 met, 4 partly met, 0 not met, 1 not verifiable here.**
 | 10 | Usage semantics are separate from the generic Agent abstraction | met | `crates/tomod/src/addons/usage/`; `addons::State.usage`; `OWNED_NOUNS` "usage" holds `weekly`, `5-hour`, and `allowance`; "Not moved, with the reason" in "Milestone 9 result" | The Core agent code names no window, quota, or allowance word. The provider table has no usage capability, by decision, so Core never names `UsageSnapshot`. `UsageSnapshot.provider: AgentKind` stays, because a provider id is Core identity. |
 | 12 | Activity needs no core taxonomy growth, or the deferral is documented | met | `ActivityKind` is a string newtype and `CoreActivity` is a closed enum of 9 kinds in `crates/tomo-proto/src/activity.rs`; each addon owns an enum in `addons/<name>.rs`; `app/src/activityKinds.ts` and `app/src/addons/activity.ts`; `core_activity_code_does_not_name_addon_kinds` and its vitest twin | A new addon adds a kind without a change in Core. The 15 stored strings do not change, and an unknown kind reads back as itself. The remaining milestone 8 UI cleanup is documented in "Candidates", although that row is now stale (see section 5). |
 | 13 | Addon composition stays static and boring | met | `builtins` in `app/src/addons/index.ts` (one array of 6); `seams()`, `migrate()`, `start()` in `crates/tomod/src/addons/mod.rs`; the `match` in `dispatch.rs`; `pub mod addons` in `tomo-proto/src/lib.rs` | Composition is six literal lists. Nothing scans a folder, reads a manifest, or registers at run time. Order is the array order. |
-| 14 | No plugin framework has been introduced | met | The same composition roots; "Question 1: a pane renderer registry" and "Decision: the shape of addon state" in [addons.md](addons.md) | No manifest, loader, version rule, or sandbox exists. Two designs that would have been a framework were examined and rejected: a pane renderer registry keyed by a string `PaneKind`, and a `HashMap<TypeId, Box<dyn Any>>` addon registry. |
+| 14 | No plugin framework has been introduced | met | The same composition roots; "Decision: the shape of addon state" in [addons.md](addons.md) | No manifest, loader, version rule, or sandbox exists. One design that would have been a framework was examined and rejected: a `HashMap<TypeId, Box<dyn Any>>` addon registry. |
 | 15 | No generic service locator exists | met | `Inner.addons: Box<dyn Any + Send>` in `daemon.rs:89`; `addons::state` and `addons::state_mut` in `addons/mod.rs:26-32`; the decision table in "Addon state" | **I agree with the argument.** The slot holds one concrete type, `addons::State`, which the composition root names and builds. There is no key, no lookup, and no run-time registration, so a reader cannot ask "who provides X". The cost is real but small: the compiler cannot prove that the slot is full, so a caller that forgets it panics at the first access. See section 5. |
 | 16 | No untyped protocol regression occurred | partly met | `Call`, `Event`, and `Snapshot` stay closed enums and structs with `ts-rs` bindings; `ActivityKind.ts` is now `string`; `PaneSource.kind` is a `String` | No generic `{kind, payload}` envelope exists anywhere on the wire. But two types became strings: the activity kind and the pane source kind. Each has a written reason, and each keeps a compile-time check on both sides (an owner enum in Rust, an exhaustive `Record` in TypeScript). At the wire level it is still a loss of type strength. |
 | 17 | `docs/addons.md` clearly teaches the architecture | met | The file; "Agent hackability exercise" in it | An agent built a whole addon from the file alone in 9 minutes, and the 12 gaps it found are now closed. The file is 3335 lines, so PRD section 35 ("a few minutes") holds only for the first third; the rest is a milestone record. |
@@ -59,7 +59,7 @@ Verdict counts: **14 met, 4 partly met, 0 not met, 1 not verifiable here.**
 | Law | Verdict | Evidence |
 |---|---|---|
 | Core provides reality, lifetime, and coordination | met | Repos, worktrees, PTYs, panes, tabs, layout, processes, agents, attention, hooks, and recovery stay in `crates/tomod/src/*.rs` beside `addons/`. `providers/` is Core by the milestone 9 decision. |
-| Clients render Tomo | met | The GUI renders addon parts only through the 21 slots of `Addon` in `app/src/addons/types.ts`. [client-independence.md](client-independence.md) lists what stays presentation-coupled and why. |
+| Clients render Tomo | met | The GUI renders addon parts only through the 20 slots of `Addon` in `app/src/addons/types.ts`. [client-independence.md](client-independence.md) lists what stays presentation-coupled and why. |
 | Addons interpret and compose Tomo | met | Six addon folders in three places each: `crates/tomo-proto/src/addons/<name>.rs`, `crates/tomod/src/addons/<name>/`, `app/src/addons/<name>/`. |
 | Core must never depend on an addon | met | The 7 Rust and Tauri checks and the 8 TypeScript checks of section 3. |
 | Events report facts, commands request actions | met | Every addon join is a synchronous seam or a typed `Call`, never an event. `Seams` in `daemon.rs` is six fields of plain `fn` pointers. The PRD warned against "emit an event and hope the addon commits later"; the `worktree_created` seam exists for that reason. |
@@ -69,7 +69,7 @@ Verdict counts: **14 met, 4 partly met, 0 not met, 1 not verifiable here.**
 | No background work without a reason | met | The background table in [addons.md](addons.md) "Performance law". Only Usage adds a task, and [usage.md](usage.md) gives its cadence. Runtime rides the existing monitor tick through `process_polled`. |
 | Types before generic JSON envelopes | partly met | No envelope exists. Two narrow widenings do: `ActivityKind` (a string newtype with per-owner enums) and `PaneSource.kind` (a `String`, so Core names no addon). Both are documented decisions. |
 | Deleting an addon should not damage Tomo | met | Six deletion tests; see section 3. |
-| An abstraction is good only if it makes a feature simpler | met | Milestone 6 rejected the pane renderer registry, because the map was not shorter than the switch. Each milestone counts its slot lines against the lines that left the client core, and the slot code is always smaller. |
+| An abstraction is good only if it makes a feature simpler | met | Each milestone counts its slot lines against the lines that left the client core, and the slot code is always smaller. |
 
 ### The non-goals (PRD section 3)
 
@@ -78,10 +78,10 @@ All 18 are avoided. Notes on the four that need one:
 | Non-goal | Verdict | Note |
 |---|---|---|
 | dynamic plugin discovery, manifests, runtime loading, marketplace, package manager, WASM host, dynamic Rust libraries, extension semver | avoided | Nothing reads a folder or a manifest. An addon is a `pub mod` line and an array entry. |
-| sandboxing, permissions system | avoided | `app/src-tauri/capabilities/` is the Tauri permission file of the app, and it is older than this refactor. It is a registration line, not an addon permission model. `capabilities/browser.json` stays an open security surface; see section 4. |
+| sandboxing, permissions system | avoided | `app/src-tauri/capabilities/` is the Tauri permission file of the app, and it is older than this refactor. It is a registration line, not an addon permission model. |
 | generic service locator, dependency injection framework | avoided | See bullet 15 above and "Decision: the shape of addon state". |
 | generic workflow engine | avoided | `Seams` has six fields with one fixed call site each. No engine orders them. |
-| arbitrary third-party UI injection | avoided | 21 named slots, each with one render site, one order rule, and a documented owner. There is no `registerArbitraryReactAnywhere`. |
+| arbitrary third-party UI injection | avoided | 20 named slots, each with one render site, one order rule, and a documented owner. There is no `registerArbitraryReactAnywhere`. |
 | remote execution, TUI, mobile app | avoided | The client proof is a Python script in the harness, not a second client. |
 | new product features | avoided | The one addon built for the exercise, `anime-chart`, was removed in `e9c25dd`. `Pane.source` and `RuntimeEndpoint.source` are provenance fields, not features. Three bug fixes changed behavior; each has its own commit and test. |
 
@@ -122,7 +122,6 @@ the 58 patterns, and the other 56 would stay greps.
 | Actions | `d1b0879` | outside the folders: 1283 deleted, 7 added | 9 files, one test file deleted | 127 Rust tests, 30 files and 212 vitest tests. `continuity.sh` 17/2/1: the two failures run `tomo action run`. Two expected warnings. |
 | Runtime | `a4055be` | 27 files, 1223 deleted, 11 added | 8 files, two test files deleted | 149 Rust tests, 35 files and 256 vitest tests, `terminal.sh`, `actions.sh`, `continuity.sh`, `provenance.sh` green. Two expected warnings. |
 | anime-chart | `e9c25dd` and `2b19364` | 11 files, 220 deleted, 5 added | 4 files | 156 Rust tests, 38 files and 272 vitest tests. One expected warning, then the dead seam went too. |
-| Browser | none | — | — | Not extracted, by the milestone 6 decision. No deletion test was run, because nothing moved out of Core. |
 
 Three observations. No deletion test ran on `7a2ff88`; each ran at its own
 milestone commit. Each removal leaves one to three compiler warnings for Core
@@ -185,9 +184,8 @@ that, and only the process monitor sees a Codex exit.
 
 ### GUI checks that a human must still do
 
-Native child webviews and real input need a window. 16 checks are open:
+Real input needs a window. 4 checks are open:
 
-- **Browser, 12 checks.** "GUI checks for a human" in "Milestone 6 result: Browser": open a browser pane three ways, app zoom, sidebar and splitter and window resize, overlays that hide the page, the navigation controls, a link click and a daemon restart, terminal Cmd-click, "Open App" from the banner and from Activity, tab switch and reopen, zoom in a split, tab preview and a pane drag, and the narrow-pane rules.
 - **Terminal, 4 checks.** "Phase 2.5 smoke" in [terminal-evaluation.md](terminal-evaluation.md), from the earlier shell work: paste (multi-line and bracketed, into `vim` and a shell), IME composition for CJK input, mouse selection and copy across a split, and the WebGL fallback to canvas.
 - [edge-cases.md](edge-cases.md) also keeps 9 manual daemon checks that the harness does not cover.
 
@@ -207,7 +205,7 @@ time.
 3. `docs/addons.md` "Add a UI contribution" lists `endpointMenu` as a slot
    that exists. The `Addon` type has no `endpointMenu`; milestone 4 replaced
    it with `sourceMenu`. The same list omits `signalLine`, `sourceMark`,
-   `sourceMenu`, and `appUrl`. The type has 21 slots; the list names 18.
+   `sourceMenu`, and `appUrl`. The type has 20 slots; the list names 17.
 4. `docs/development.md` omits `crates/tomod/src/addons/runtime/` and
    `app/src/addons/runtime/` from
    its layout block.
