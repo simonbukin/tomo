@@ -654,7 +654,7 @@ async fn run() -> Result<()> {
                     c.call(Call::WorktreeCreate(spec)).await?
                 }
                 None => match machine {
-                    Some(machine) => c.call(Call::On { machine, call: Box::new(Call::SpaceCreate { name, folder }) }).await?,
+                    Some(machine) => c.call(Call::OnMachine { machine, call: Box::new(Call::SpaceCreate { name, folder }) }).await?,
                     None => {
                         let folder = folder.map(Ok).unwrap_or_else(std::env::current_dir)?;
                         let folder = std::fs::canonicalize(&folder).unwrap_or(folder);
@@ -698,7 +698,7 @@ async fn run() -> Result<()> {
             let machines: Vec<Machine> = c.call(Call::MachineList).await?;
             let m = machines.iter().find(|m| m.name == name).ok_or_else(|| anyhow!("no machine named {name}"))?;
             let version = update_machine(&m.target)?;
-            let stopped: Result<Value> = c.call(Call::On { machine: name.clone(), call: Box::new(Call::DaemonStop) }).await;
+            let stopped: Result<Value> = c.call(Call::OnMachine { machine: name.clone(), call: Box::new(Call::DaemonStop) }).await;
             if stopped.is_err() {
                 let _: Value = c.call(Call::MachineDial { name: name.clone() }).await?;
             }

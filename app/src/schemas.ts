@@ -319,8 +319,8 @@ export const helloSchema = z.object({
     version: z.string(),
     daemon_pid: z.number(),
     session_id: z.string(),
-    machine_id: z.string(),
-    machine_name: z.string()
+    machine_id: z.string().nullable(),
+    machine_name: z.string().nullable()
 });
 
 export const hookAgentSchema = z.object({

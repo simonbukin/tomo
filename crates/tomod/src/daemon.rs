@@ -26,14 +26,38 @@ pub struct Client {
     pub tx: mpsc::UnboundedSender<String>,
     pub subscribed: bool,
     pub attached: HashSet<Id>,
-    /// Who called, from the hello: `app`, `cli`, or `unknown`, and the pane a CLI runs in.
-    pub source: &'static str,
+    /// Who called, from the hello, and the pane a CLI runs in.
+    pub source: Source,
     pub pane: Option<Id>,
+}
+
+/// A peer is the daemon of another machine, on its line to this one (`machines.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    App,
+    Cli,
+    Peer,
+    Unknown,
+}
+
+impl Source {
+    pub fn name(self) -> &'static str {
+        match self {
+            Source::App => "app",
+            Source::Cli => "cli",
+            Source::Peer => "peer",
+            Source::Unknown => "unknown",
+        }
+    }
 }
 
 impl Client {
     pub fn new(tx: mpsc::UnboundedSender<String>) -> Self {
-        Self { tx, subscribed: false, attached: HashSet::new(), source: "unknown", pane: None }
+        Self { tx, subscribed: false, attached: HashSet::new(), source: Source::Unknown, pane: None }
+    }
+
+    pub fn is_peer(&self) -> bool {
+        self.source == Source::Peer
     }
 }
 
@@ -176,7 +200,7 @@ pub struct Seams {
     pub hook_events: Vec<&'static str>,
     /// Keeps the addon part of another machine's state, from an event that Core does not know. False drops the
     /// event: it is about that machine as a whole, not about one of its spaces. See `remote.rs`.
-    pub mirror_event: Option<fn(&mut Value, &Event) -> bool>,
+    pub mirror_event: Option<fn(&mut Value, &Event) -> crate::remote::Relay>,
 }
 
 #[derive(Clone, Copy)]
@@ -376,7 +400,7 @@ impl Daemon {
         let Ok(text) = serde_json::to_string(&frame) else { return };
         let merged = merged.and_then(|f| serde_json::to_string(&f).ok()).unwrap_or_else(|| text.clone());
         for client in inner.clients.values().filter(|c| c.subscribed) {
-            let _ = client.tx.send(if client.source == crate::machines::PEER { text.clone() } else { merged.clone() });
+            let _ = client.tx.send(if client.is_peer() { text.clone() } else { merged.clone() });
         }
     }
 
@@ -2620,7 +2644,7 @@ impl Daemon {
         let inner = self.lock();
         let Some(client) = inner.clients.get(&client_id) else { return };
         let agent = client.pane.as_ref().is_some_and(|p| inner.agents.get(p).is_some_and(|a| a.state != AgentState::Exited));
-        let source = if agent { "agent" } else { client.source };
+        let source = if agent { "agent" } else { client.source.name() };
         let event = tomo_proto::InsightEvent { at_ms: now_ms(), name, source: source.into(), props: Default::default() };
         if let Err(e) = inner.store.insights_add(&[event], now_ms()) {
             tracing::warn!("record insights event: {e}");
@@ -2642,8 +2666,8 @@ impl Daemon {
                     version: VERSION.into(),
                     daemon_pid: std::process::id(),
                     session_id: self.session_id.clone(),
-                    machine_id: self.machine_id.clone(),
-                    machine_name: crate::machines::host_name(),
+                    machine_id: Some(self.machine_id.clone()),
+                    machine_name: Some(crate::machines::host_name()),
                 })
             }
             Call::Status => {
@@ -3094,12 +3118,12 @@ pub(crate) fn tracked_call(call: &Call) -> Option<String> {
 }
 
 /// `tomo-app/<version>` is the app; `tomo-cli/<version> pane=<id>` is the CLI, run in that pane.
-fn client_identity(hello: &str) -> (&'static str, Option<Id>) {
+fn client_identity(hello: &str) -> (Source, Option<Id>) {
     let source = match hello.split('/').next() {
-        Some("tomo-app") => "app",
-        Some("tomo-cli") => "cli",
-        Some("tomo-peer") => crate::machines::PEER,
-        _ => "unknown",
+        Some("tomo-app") => Source::App,
+        Some("tomo-cli") => Source::Cli,
+        Some("tomo-peer") => Source::Peer,
+        _ => Source::Unknown,
     };
     let pane = hello.split_whitespace().find_map(|w| w.strip_prefix("pane=")).filter(|p| !p.is_empty()).map(str::to_string);
     (source, pane)
@@ -3784,10 +3808,11 @@ pub(crate) mod tests {
 
     #[test]
     fn a_hello_names_the_client_and_its_pane() {
-        assert_eq!(client_identity("tomo-app/0.1.0"), ("app", None));
-        assert_eq!(client_identity("tomo-cli/0.1.0 pane=abc"), ("cli", Some("abc".to_string())));
-        assert_eq!(client_identity("tomo-cli/0.1.0 pane="), ("cli", None));
-        assert_eq!(client_identity("something"), ("unknown", None));
+        assert_eq!(client_identity("tomo-app/0.1.0"), (Source::App, None));
+        assert_eq!(client_identity("tomo-cli/0.1.0 pane=abc"), (Source::Cli, Some("abc".to_string())));
+        assert_eq!(client_identity("tomo-cli/0.1.0 pane="), (Source::Cli, None));
+        assert_eq!(client_identity("tomo-peer/0.1.0 host=studio"), (Source::Peer, None));
+        assert_eq!(client_identity("something"), (Source::Unknown, None));
     }
 
     #[cfg(feature = "ghostty")]

@@ -2,7 +2,7 @@
 
 use crate::addons::{actions, github, runtime};
 use crate::daemon::{ok, Daemon};
-use crate::machines::{self, PEER};
+use crate::machines;
 use serde_json::Value;
 use std::sync::Arc;
 use tomo_proto::{Call, RpcError, Snapshot};
@@ -14,10 +14,10 @@ pub fn is_slow(call: &Call) -> bool {
 
 pub async fn handle(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<Value, RpcError> {
     let tracked = crate::daemon::tracked_call(&call);
-    let remote = machines::route(&daemon.lock(), client_id, &call);
-    let result = match remote {
-        Some(sent) => machines::answer(sent.and_then(|(machine, call)| machines::send(daemon, client_id, &machine, call))).await,
-        None => route(daemon, client_id, call).await,
+    let route = machines::route(&daemon.lock(), client_id, &call);
+    let result = match machines::send_routed(daemon, client_id, route) {
+        Some(sent) => machines::answer(sent).await,
+        None => route_here(daemon, client_id, call).await,
     };
     if let Some(name) = tracked.filter(|_| result.is_ok()) {
         daemon.record_call(client_id, name);
@@ -25,7 +25,7 @@ pub async fn handle(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<
     result
 }
 
-async fn route(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<Value, RpcError> {
+async fn route_here(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<Value, RpcError> {
     match call {
         Call::Subscribe => {
             let core = daemon.subscribe(client_id)?;
@@ -74,5 +74,5 @@ async fn route(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<Value
 }
 
 fn is_peer(inner: &crate::daemon::Inner, client_id: u64) -> bool {
-    inner.clients.get(&client_id).is_some_and(|c| c.source == PEER)
+    inner.clients.get(&client_id).is_some_and(|c| c.is_peer())
 }

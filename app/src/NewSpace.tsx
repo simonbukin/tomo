@@ -69,7 +69,7 @@ export async function startSpace(id: string, agent: AgentKind | null, task: stri
 }
 
 function createSpace(machine: string | null, params: { name: string | null; folder: string | null }): Promise<Worktree> {
-  return machine ? rpcParsed("on", worktreeSchema, { machine, call: { method: "space_create", params } }) : rpcParsed("space_create", worktreeSchema, params);
+  return machine ? rpcParsed("on_machine", worktreeSchema, { machine, call: { method: "space_create", params } }) : rpcParsed("space_create", worktreeSchema, params);
 }
 
 function LooseSpace({ close, machine }: { close: () => void; machine: string | null }) {

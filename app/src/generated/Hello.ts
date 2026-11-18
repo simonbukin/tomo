@@ -7,8 +7,8 @@ export type Hello = { protocol: number, version: string, daemon_pid: number, ses
 /**
  * Permanent for the data folder of the daemon. Empty from a daemon older than machines.
  */
-machine_id: string, 
+machine_id: string | null, 
 /**
  * The host name of the machine that runs the daemon.
  */
-machine_name: string, };
+machine_name: string | null, };

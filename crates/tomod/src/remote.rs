@@ -84,6 +84,14 @@ pub fn machines_named(v: &Value, known: &[&str]) -> Vec<String> {
     out
 }
 
+/// What happens to an event of another machine that only an addon knows. `Drop`: it is about that machine as a
+/// whole, such as its review list, and not about one of its spaces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Relay {
+    Forward,
+    Drop,
+}
+
 #[derive(Debug)]
 pub enum Effect {
     /// Send the merged list of every machine again.
@@ -128,7 +136,7 @@ impl Mirror {
     }
 
     /// `addon` keeps the addon part for an event that Core does not know, and says if the event goes on to clients.
-    pub fn apply(&mut self, event: Event, now: u64, addon: impl FnOnce(&mut Value, &Event) -> bool) -> Vec<Effect> {
+    pub fn apply(&mut self, event: Event, now: u64, addon: impl FnOnce(&mut Value, &Event) -> Relay) -> Vec<Effect> {
         use Effect::*;
         match event {
             Event::ReposChanged { repos } => {
@@ -201,8 +209,8 @@ impl Mirror {
             | Event::SearchResults { .. }
             | Event::MachinesChanged { .. } => vec![],
             other => match addon(&mut self.addons, &other) {
-                true => vec![Forward(other)],
-                false => vec![],
+                Relay::Forward => vec![Forward(other)],
+                Relay::Drop => vec![],
             },
         }
     }
@@ -289,7 +297,7 @@ mod tests {
         }))
         .unwrap();
         let mut m = Mirror { attention: vec![item], ..Mirror::default() };
-        let effects = m.apply(Event::AttentionCleared, 0, |_, _| true);
+        let effects = m.apply(Event::AttentionCleared, 0, |_, _| Relay::Forward);
         assert!(matches!(effects.as_slice(), [Effect::Forward(Event::AttentionResolved { id })] if id == "studio/a1"));
         assert!(m.attention.is_empty());
     }
@@ -297,7 +305,7 @@ mod tests {
     #[test]
     fn a_pane_that_exits_stays_with_its_code() {
         let mut m = Mirror { panes: vec![pane("studio/p1", "studio/w1")], ..Mirror::default() };
-        m.apply(Event::PaneExited { pane_id: "studio/p1".into(), exit_code: Some(2) }, 0, |_, _| true);
+        m.apply(Event::PaneExited { pane_id: "studio/p1".into(), exit_code: Some(2) }, 0, |_, _| Relay::Forward);
         assert_eq!((m.panes[0].live, m.panes[0].exit_code), (false, Some(2)));
     }
 
@@ -309,7 +317,7 @@ mod tests {
             "layout": { "type": "leaf", "pane_id": "studio/p2" }
         }))
         .unwrap_or_else(|e| panic!("tab fixture: {e}"));
-        m.apply(Event::TabsChanged { worktree_id: "studio/w1".into(), tabs: vec![tab] }, 0, |_, _| true);
+        m.apply(Event::TabsChanged { worktree_id: "studio/w1".into(), tabs: vec![tab] }, 0, |_, _| Relay::Forward);
         let ids: Vec<&str> = m.panes.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, ["studio/p2", "studio/p3"], "p1 left its tab; p3 is in another space");
     }
@@ -317,7 +325,7 @@ mod tests {
     #[test]
     fn the_settings_of_a_machine_stay_on_that_machine() {
         let mut m = Mirror::default();
-        assert!(m.apply(Event::SystemStats { stats: SystemStats::default() }, 0, |_, _| true).is_empty());
-        assert!(m.apply(Event::AttentionCleared, 0, |_, _| true).is_empty());
+        assert!(m.apply(Event::SystemStats { stats: SystemStats::default() }, 0, |_, _| Relay::Forward).is_empty());
+        assert!(m.apply(Event::AttentionCleared, 0, |_, _| Relay::Forward).is_empty());
     }
 }

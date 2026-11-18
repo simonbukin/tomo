@@ -88,7 +88,7 @@ pub enum Call {
     Status,
     Subscribe,
     /// Sends `call` to the daemon of another machine, and gives back its answer with the ids of that machine.
-    On {
+    OnMachine {
         machine: String,
         call: Box<Call>,
     },
@@ -832,10 +832,10 @@ pub struct Hello {
     pub session_id: Id,
     /// Permanent for the data folder of the daemon. Empty from a daemon older than machines.
     #[serde(default)]
-    pub machine_id: String,
+    pub machine_id: Option<String>,
     /// The host name of the machine that runs the daemon.
     #[serde(default)]
-    pub machine_name: String,
+    pub machine_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

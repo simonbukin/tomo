@@ -20,7 +20,7 @@ A machine name has 1 to 32 lowercase letters, digits or dashes.
 - The daemon here mirrors the things of the other daemon (`remote.rs`). Every id of that machine has
   `<name>/` in front here: `studio/83e9…`. A bare id is a thing of this Mac.
 - A call with an id of a machine goes down its line without the prefix (`machines.rs`, `route` and `send`). The
-  answer comes back with the prefix. `on {machine, call}` sends a call that has no id, such as `space_create` or
+  answer comes back with the prefix. `on_machine {machine, call}` sends a call that has no id, such as `space_create` or
   `repo_add`.
 - The call goes on the line at once, so the calls of one client keep their order. The wait for the answer runs
   apart, so a slow call on a machine does not stop the other calls of that client.
