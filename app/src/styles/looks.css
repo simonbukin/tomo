@@ -312,6 +312,7 @@
 [data-look="herdr"] .machine-row > .mod-list-about { grid-column: 1 / -1; }
 [data-look="herdr"] :is(.mod-list-where, .addon-slots) { font-family: var(--font-ui); font-size: 11.5px; }
 [data-look="herdr"] .settings-key { height: 40px; }
+[data-look="herdr"] .settings-pair { gap: 8px; }
 [data-look="herdr"] .key-capture { height: 24px; border-radius: var(--control-radius); background: var(--chrome); }
 [data-look="herdr"] .token { font-family: var(--font-ui); }
 [data-look="herdr"] .token input[type="color"] { border-radius: 50%; overflow: hidden; }
