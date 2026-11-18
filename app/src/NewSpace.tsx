@@ -7,7 +7,7 @@ import { openWorktree } from "./actions";
 import { Button, DialogActions, DialogTitle, SkeletonRows } from "./components/ui";
 import { CreateWorktree } from "./Dialogs";
 import { ProcessIcon } from "./ProcessIcon";
-import { ago } from "./RightSidebar";
+import { ago } from "./previewModel";
 import { scannedSessionSchema, spaceImportedSchema, worktreeSchema } from "./schemas";
 import { agentName, chosenSession, filterSessions, groupByFolder, importableRows, moveSelection, sessionKey, splitFolder } from "./sessionImport";
 import { closedSpaces, machineOf } from "./spaces";
