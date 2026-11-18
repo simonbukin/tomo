@@ -22,6 +22,8 @@ describe("empty states", () => {
     expect(homeEmpty(1, 3, 0)).toBe("no-matches");
     expect(homeEmpty(1, 0, 2)).toBeNull();
     expect(homeEmpty(1, 3, 3)).toBeNull();
+    expect(homeEmpty(0, 2, 2), "loose spaces and no repository").toBeNull();
+    expect(homeEmpty(0, 2, 0)).toBe("no-matches");
   });
 
   it("renders a title, a detail, and one action", () => {

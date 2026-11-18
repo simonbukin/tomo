@@ -148,7 +148,7 @@ export function Home() {
           </div>
         </header>
       )}
-      {overview && repos.length > 0 && <HomeOverview />}
+      {overview && empty !== "no-repos" && <HomeOverview />}
       {empty === "no-repos" && (
         <div className="home-empty rise">
           <Wordmark height={28} />

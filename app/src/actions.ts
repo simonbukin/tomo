@@ -66,7 +66,7 @@ export function showHomeSection(id: string): void {
   );
 }
 
-/** The person stops looking at Home, or at the window. The next "since you left" summary starts here. Before the first snapshot, a save would write the default UI state over the saved one. */
+/** The person stops looking at the window. `setUi` sets the mark when the person leaves Home. The next "since you left" summary starts here. Before the first snapshot, a save would write the default UI state over the saved one. */
 export function markSeen(): void {
   if (getState().loaded) setUi({ homeSeenMs: Date.now() });
 }

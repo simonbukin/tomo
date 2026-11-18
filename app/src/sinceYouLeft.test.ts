@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AWAY_MS, FIRST_LOOK_BACK_MS, sinceLabel, sinceOnReturn, sinceStart, sinceYouLeft, type KindRule, type SinceInput, type SinceItem } from "./sinceYouLeft";
+import { AWAY_MS, FIRST_LOOK_BACK_MS, markOnLeave, sinceLabel, sinceOnReturn, sinceStart, sinceYouLeft, type KindRule, type SinceInput, type SinceItem } from "./sinceYouLeft";
 import type { ActivityEvent, AgentPresence, AgentState, AttentionItem } from "./types";
 
 const agent = (pane: string, state: AgentState, over: Partial<AgentPresence> = {}): AgentPresence =>
@@ -112,6 +112,15 @@ describe("sinceOnReturn", () => {
     expect(sinceOnReturn(100, 5_000, 5_000 + AWAY_MS)).toBe(5_000);
     expect(sinceOnReturn(100, 5_000, 5_000 + AWAY_MS - 1)).toBe(100);
     expect(sinceOnReturn(100, null, 9_999_999)).toBe(100);
+  });
+});
+
+describe("markOnLeave", () => {
+  it("sets the mark only when the person leaves Home, after the first snapshot", () => {
+    expect(markOnLeave("home", "worktree", true, 42)).toEqual({ homeSeenMs: 42 });
+    expect(markOnLeave("home", "home", true, 42)).toBeNull();
+    expect(markOnLeave("worktree", "settings", true, 42)).toBeNull();
+    expect(markOnLeave("home", "worktree", false, 42)).toBeNull();
   });
 });
 

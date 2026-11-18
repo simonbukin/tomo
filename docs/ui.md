@@ -123,7 +123,8 @@ views: their data shows on Home, on the rows, and in the palette. A saved
 `view` that is not a view now opens Home.
 
 With no search, no filter, and no scope, Home shows these sections, in this
-order (`app/src/HomeOverview.tsx`):
+order (`app/src/HomeOverview.tsx`). Loose spaces are enough: Home shows
+`No repositories yet.` only when there is no repository and no active space.
 
 1. **Since you left.** `now` lists what needs you and what ended without
    you: waiting agents, open checkpoints, crashes, finished turns, and agents
@@ -147,10 +148,11 @@ order (`app/src/HomeOverview.tsx`):
    the GitHub addon. See [features/github.md](features/github.md#reviews).
 
 The mark of the summary is `homeSeenMs` in UI state. Tomo sets it when the
-person leaves Home and when the window loses focus. While Home shows, the
-mark stays the same, so a line does not leave while a person reads it. When
-the window gets focus back after 60 s or more, the summary starts from the
-moment that it lost focus. With no mark yet, the summary looks back 12 h. The
+person leaves Home (`setUi` changes `view` from `home`) and when the window
+loses focus. A search or a scope inside Home hides the overview and does not
+move the mark. While Home shows, the mark stays the same, so a line does not
+leave while a person reads it. When the window gets focus back after 60 s or
+more, the summary starts from the moment that it lost focus. With no mark yet, the summary looks back 12 h. The
 pure rules are in `app/src/sinceYouLeft.ts` with unit tests.
 
 A search, a filter, or a scope (a repo or a tag) shows the list or the board

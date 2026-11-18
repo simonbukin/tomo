@@ -45,6 +45,13 @@ export const sinceStart = (seenMs: number | null, nowMs: number): number => seen
 /** A shorter absence, such as a look at another window, is not leaving. */
 export const AWAY_MS = 60_000;
 
+/**
+ * The new mark when the view changes: now, when the person leaves Home, else none. A search or a scope inside Home
+ * is not leaving. Before the first snapshot there is no mark: a save would write the default UI state over the saved one.
+ */
+export const markOnLeave = (before: string, after: string, loaded: boolean, nowMs: number): { homeSeenMs: number } | null =>
+  loaded && before === "home" && after !== "home" ? { homeSeenMs: nowMs } : null;
+
 /** The start of the summary when the window gets focus back: the moment it lost focus, if the person was away long enough. */
 export const sinceOnReturn = (current: number, seenMs: number | null, nowMs: number): number => (seenMs !== null && nowMs - seenMs >= AWAY_MS ? seenMs : current);
 

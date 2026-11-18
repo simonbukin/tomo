@@ -3,6 +3,7 @@ import { rpc } from "./api";
 import { needsMeItems } from "./activityModel";
 import { defaultUi } from "./uiState";
 import { record, uiEvents } from "./insights";
+import { markOnLeave } from "./sinceYouLeft";
 import type { Diagnostic, DiagnosticLevel,
   ActivityEvent,
   AgentPresence,
@@ -159,7 +160,8 @@ export function useStore<T>(selector: (s: State) => T): T {
 let uiSaveTimer: number | undefined;
 export function setUi(patch: Partial<UiState>): void {
   const before = state.ui;
-  setState((s) => ({ ui: { ...s.ui, ...patch } }));
+  const mark = markOnLeave(before.view, patch.view ?? before.view, state.loaded, Date.now());
+  setState((s) => ({ ui: { ...s.ui, ...patch, ...mark } }));
   record(uiEvents(before, state.ui, Date.now()));
   window.clearTimeout(uiSaveTimer);
   uiSaveTimer = window.setTimeout(() => {

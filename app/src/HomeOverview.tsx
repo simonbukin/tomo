@@ -4,7 +4,7 @@ import { z } from "zod";
 import { homeSections, homeSince } from "./addons";
 import { activityView } from "./activityKinds";
 import { fetchActivity } from "./activityFetch";
-import { homeSectionId, markSeen, openExternalUrl, openWorktree, showHomeSection } from "./actions";
+import { homeSectionId, openExternalUrl, openWorktree, showHomeSection } from "./actions";
 import { rpcParsed } from "./api";
 import { IconButton } from "./components/ui";
 import { machineSpaces } from "./homeScope";
@@ -60,17 +60,15 @@ export function HomeSection({ id, label, aside, children }: { id: string; label:
 
 /**
  * The start of the summary. It is fixed while Home shows, so a line does not leave while a person reads it. It moves
- * when the window comes back after an absence, and the person leaving Home sets the next one.
+ * when the window comes back after an absence. `setUi` sets the next one when the person leaves Home; a search
+ * that hides this overview does not.
  */
 function useSince(): number {
   const [since, setSince] = useState(() => sinceStart(getState().ui.homeSeenMs, Date.now()));
   useEffect(() => {
     const back = () => setSince((current) => sinceOnReturn(current, getState().ui.homeSeenMs, Date.now()));
     window.addEventListener("focus", back);
-    return () => {
-      window.removeEventListener("focus", back);
-      markSeen();
-    };
+    return () => window.removeEventListener("focus", back);
   }, []);
   return since;
 }
