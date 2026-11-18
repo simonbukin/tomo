@@ -1,5 +1,5 @@
-import { Plus } from "lucide-react";
-import { dialMachine, machineErrorKey, removeMachine } from "./actions";
+import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { dialMachine, machineErrorKey, removeMachine, toggleRepoCollapsed } from "./actions";
 import { RevealButton } from "./components/ui";
 import { dotClass, type Status } from "./glyphs";
 import { openMenu } from "./MenuHost";
@@ -29,10 +29,18 @@ export function machineTitle(m: Machine): string {
   return [`${m.name} · ${m.target}`, about, m.problem].filter(Boolean).join("\n");
 }
 
-const newSpaceOn = (name: string) => setState({ dialog: { kind: "new-space", mode: "loose", machine: name } });
+const newSpaceOn = (name: string | null) => setState({ dialog: { kind: "new-space", mode: "loose", machine: name } });
 
-export function MachineHead({ machine: m }: { machine: Machine }) {
+/** The collapse key of a machine section in `collapsedRepos`. `null` is this Mac. */
+export const machineSectionKey = (name: string | null): string => `machine:${name ?? ""}`;
+
+/** The head of the spaces of one machine. `machine` is `null` for this Mac, which shows a head only beside others. */
+export function MachineHead({ machine: m, open }: { machine: Machine | null; open: number }) {
+  const key = machineSectionKey(m?.name ?? null);
+  const collapsed = useStore((s) => s.ui.collapsedRepos.includes(key));
+  const toggle = () => toggleRepoCollapsed(key);
   const menu = (e: React.MouseEvent) =>
+    m &&
     openMenu(
       e,
       [
@@ -43,16 +51,38 @@ export function MachineHead({ machine: m }: { machine: Machine }) {
       ],
       "machine",
     );
+  const connected = !m || m.state === "connected";
   return (
-    <div className="section-label machine-head" title={machineTitle(m)} onContextMenu={menu} data-state={m.state}>
-      <span className={dotClass(DOT[m.state])} aria-label={STATE_TEXT[m.state]} />
-      <span className="machine-name">{m.name}</span>
-      {m.state !== "connected" && <span className="faint">{STATE_TEXT[m.state]}</span>}
-      <RowError worktreeId={machineErrorKey(m.name)} />
-      <RevealButton label="new space" name={`New space on ${m.name}`} className="repo-add" disabled={m.state !== "connected"} onClick={() => newSpaceOn(m.name)}>
+    <div className="section-label machine-head" title={m ? machineTitle(m) : undefined} onClick={toggle} onContextMenu={menu} data-state={m?.state ?? "here"} data-down={connected ? undefined : ""}>
+      <span className="repo-toggle">{collapsed ? <ChevronRight className="icon chevron" /> : <ChevronDown className="icon chevron" />}</span>
+      {m && <span className={dotClass(DOT[m.state])} aria-label={STATE_TEXT[m.state]} />}
+      <span className="machine-name">{m?.name ?? "this Mac"}</span>
+      {m && !connected && <span className="faint">{STATE_TEXT[m.state]}</span>}
+      {collapsed && open > 0 && <span className="faint">{open}</span>}
+      {m && <RowError worktreeId={machineErrorKey(m.name)} />}
+      <RevealButton
+        label="new space"
+        name={m ? `New space on ${m.name}` : "New space"}
+        className="repo-add"
+        disabled={!connected}
+        onClick={(e) => {
+          e.stopPropagation();
+          newSpaceOn(m?.name ?? null);
+        }}
+      >
         <Plus className="icon" />
       </RevealButton>
     </div>
+  );
+}
+
+/** A connected machine with no open space: one quiet row that makes a space there. */
+export function MachineEmpty({ machine: m }: { machine: Machine }) {
+  if (m.state !== "connected") return null;
+  return (
+    <button type="button" className="machine-empty" onClick={() => newSpaceOn(m.name)}>
+      no open spaces · new space
+    </button>
   );
 }
 

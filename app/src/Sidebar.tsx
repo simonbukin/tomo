@@ -1,6 +1,6 @@
 import { SpaceAvatar } from "./SpaceAvatar";
 import { isLooseGroup, isOpenSpace, looseGroup, machineOf } from "./spaces";
-import { MachineHead } from "./MachineHead";
+import { MachineEmpty, MachineHead, machineSectionKey } from "./MachineHead";
 import { AppWindow, ArrowDownUp, Bot, ChevronDown, ChevronRight, Ellipsis, History, House, Layers, Pin, Plus, Star, type LucideIcon } from "lucide-react";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { restrictToFirstScrollableAncestor, restrictToVerticalAxis } from "@dnd-kit/modifiers";
@@ -128,18 +128,24 @@ export function Sidebar() {
         )}
         <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis, restrictToFirstScrollableAncestor]} onDragEnd={onDragEnd}>
           <SortableContext items={lensed.map((g) => repoKey(g.key))} strategy={verticalListSortingStrategy}>
-            {groups.filter((g) => !g.machine).map((g) => (
-              <Group key={g.key} group={g} active={active} sortable={draggable && g.key !== PINNED_GROUP} />
+            {groups.filter((g) => g.key === PINNED_GROUP).map((g) => (
+              <Group key={g.key} group={g} active={active} />
             ))}
+            {ui.lens === "repo" && machines.length > 0 && <MachineHead machine={null} open={openIn(groups, undefined)} />}
+            {!(ui.lens === "repo" && machines.length > 0 && ui.collapsedRepos.includes(machineSectionKey(null))) &&
+              groups.filter((g) => !g.machine && g.key !== PINNED_GROUP).map((g) => <Group key={g.key} group={g} active={active} sortable={draggable} />)}
             {ui.lens === "repo" &&
-              machines.map((m) => (
-                <Fragment key={`machine:${m.name}`}>
-                  <MachineHead machine={m} />
-                  {groups.filter((g) => g.machine === m.name).map((g) => (
-                    <Group key={g.key} group={g} active={active} sortable={draggable} />
-                  ))}
-                </Fragment>
-              ))}
+              machines.map((m) => {
+                const own = groups.filter((g) => g.machine === m.name);
+                const collapsed = ui.collapsedRepos.includes(machineSectionKey(m.name));
+                return (
+                  <Fragment key={machineSectionKey(m.name)}>
+                    <MachineHead machine={m} open={openIn(groups, m.name)} />
+                    {!collapsed && own.map((g) => <Group key={g.key} group={g} active={active} sortable={draggable} />)}
+                    {!collapsed && own.length === 0 && <MachineEmpty machine={m} />}
+                  </Fragment>
+                );
+              })}
           </SortableContext>
         </DndContext>
         {groups.every((g) => g.items.length === 0) && (
@@ -153,6 +159,9 @@ export function Sidebar() {
 }
 
 /** One place to go. The id is the view id, so the row and its command agree. */
+const openIn = (groups: LensGroup[], machine: string | undefined): number =>
+  groups.filter((g) => g.machine === machine && g.key !== PINNED_GROUP).reduce((n, g) => n + g.items.length, 0);
+
 function Destination({ id, label, icon: Icon, count = 0, current, shortcut }: { id: string; label: string; icon: LucideIcon; count?: number; current: boolean; shortcut?: string }) {
   return (
     <button type="button" className="side-row" aria-current={current ? "page" : undefined} title={shortcut ? `${label} · ${shortcut}` : label} onClick={() => setUi({ view: id })}>
