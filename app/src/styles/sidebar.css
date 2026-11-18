@@ -11,10 +11,10 @@
 
 /* ---- destinations: one row per place, above the worktree tree */
 .side-nav { display: flex; flex-direction: column; flex: none; box-shadow: inset 0 -1px 0 var(--line); }
-.side-row { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: var(--inset); height: var(--u); margin: calc(var(--row-gap) / 2) var(--row-inset); padding: 0 calc(var(--inset) - var(--row-inset)); border-radius: var(--row-radius); background: none; color: var(--fg); font-size: var(--fs-2); font-weight: 500; text-align: left; justify-content: stretch; }
+.side-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 9px; height: var(--u); margin: calc(var(--row-gap) / 2) var(--row-inset); padding: 0 calc(var(--inset) - var(--row-inset)); border-radius: var(--row-radius); background: none; color: var(--fg); font-size: var(--fs-2); font-weight: 500; text-align: left; justify-content: stretch; }
 .side-row:hover { background: var(--bg-2); color: var(--fg); }
 .side-row[aria-current] { background: var(--select-bg); color: var(--select-fg); }
-.side-row .icon { width: 14px; height: 14px; }
+.side-row .icon { width: 14px; height: 14px; justify-self: center; }
 .side-lens { display: flex; align-items: center; height: var(--u); padding-left: var(--inset); font-size: var(--fs-2); font-weight: 700; color: var(--fg); background: var(--bg-1); box-shadow: inset 0 -1px 0 var(--line); flex: none; }
 .side-lens::first-letter { text-transform: uppercase; }
 .side-lens-actions { display: inline-flex; align-items: stretch; margin-left: auto; height: 100%; }
@@ -31,10 +31,10 @@
 .repo-avatar { flex: none; }
 
 /* ---- needs you: the spaces that wait for the person, above every other group. Hidden when empty. */
-.needs-head { gap: 10px; padding: 0 12px 0 var(--inset); box-shadow: inset 0 -1px 0 var(--line); background: color-mix(in srgb, var(--waiting) 8%, var(--chrome)); font-weight: 400; }
-.needs-icon { width: 12px; height: 12px; flex: none; color: var(--waiting); }
+.needs-head { gap: 9px; padding: 0 12px 0 var(--inset); box-shadow: inset 0 -1px 0 var(--line); background: color-mix(in srgb, var(--waiting) 8%, var(--chrome)); font-weight: 400; }
+.needs-head .needs-icon { width: 18px; height: 12px; flex: none; color: var(--waiting); }
 .needs-name { font-family: var(--font-meta); font-size: var(--fs-1); font-weight: 700; color: var(--waiting); }
-.needs-count { margin-left: auto; font-family: var(--mono); font-size: var(--fs-1); font-variant-numeric: tabular-nums; color: var(--fg-2); }
+.needs-count { width: 18px; margin-left: auto; text-align: center; font-family: var(--mono); font-size: var(--fs-1); font-variant-numeric: tabular-nums; color: var(--fg-2); }
 
 .machine-head { gap: var(--sp-2); padding: 0 0 0 var(--inset); box-shadow: inset 0 -1px 0 var(--line); background: var(--bg-1); font-weight: 400; cursor: pointer; }
 .machine-head:hover { background: var(--bg-2); }
