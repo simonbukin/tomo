@@ -80,6 +80,10 @@ async fn replay_hook_spool(daemon: &std::sync::Arc<daemon::Daemon>) {
     }
 }
 
+/// The exit code when another daemon holds the data folder. The systemd unit does not restart on it
+/// (`RestartPreventExitStatus`), so a service and a daemon that `tomo` started cannot start each other in a loop.
+const ALREADY_RUNNING: i32 = 3;
+
 fn try_lock(file: &std::fs::File) -> bool {
     use std::os::unix::io::AsRawFd;
     unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) == 0 }
@@ -112,7 +116,7 @@ async fn run(args: Args) -> Result<()> {
     let lock = std::fs::OpenOptions::new().create(true).write(true).truncate(false).open(paths.data_dir.join("tomod.lock"))?;
     if !try_lock(&lock) || UnixStream::connect(&paths.socket).await.is_ok() {
         eprintln!("tomod already running at {}", paths.socket.display());
-        return Ok(());
+        std::process::exit(ALREADY_RUNNING);
     }
     let _ = std::fs::remove_file(&paths.socket);
     let listener = UnixListener::bind(&paths.socket).with_context(|| format!("bind {}", paths.socket.display()))?;
