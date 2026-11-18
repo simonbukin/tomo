@@ -13,6 +13,13 @@ import { LeftRail } from "../shell/LeftRail";
 import { BottomStrip } from "../shell/BottomStrip";
 import { aPane } from "../test-fixtures";
 import { WorktreeHeader } from "../WorktreeHeader";
+import { CenterHead } from "../shell/TopStrip";
+import { TabBar } from "../Tabs";
+import { LayoutStack } from "../Layout";
+import { LayoutDnd } from "../LayoutDnd";
+import { getTerminal } from "../terminals";
+import { applyTheme, resolveTheme } from "../theme";
+import type { Config, Pane, Tab, ThemeFile } from "../types";
 import type { AgentPresence, AgentState, Frame, GitSummary, HomeOptions, Repo, Subagent, Worktree } from "../types";
 
 const REPO: Repo = { id: "r1", path: "/Users/you/Projects/tomo", name: "tomo", exists: true, remote_url: "git@github.com:you/tomo.git" };
@@ -141,6 +148,77 @@ const MACHINES = [
   { name: "nas", target: "you@nas", state: "connected", problem: null, host_name: "nas", version: "0.1.0" },
 ] as const;
 
+/** The tabs and panes of the workspace scene: an agent split beside a shell, and three more tabs. */
+const WORKSPACE_ID = "crowd";
+const WORKSPACE_CWD = "/Users/you/tomo/worktrees/tomo/crowd";
+const WORKSPACE_PANES: Pane[] = [
+  aPane({ id: "crowd-p0", tab_id: "ws-1", worktree_id: WORKSPACE_ID, title: "claude", cwd: WORKSPACE_CWD }),
+  aPane({ id: "ws-shell", tab_id: "ws-1", worktree_id: WORKSPACE_ID, title: "zsh", cwd: WORKSPACE_CWD }),
+  aPane({ id: "crowd-p1", tab_id: "ws-2", worktree_id: WORKSPACE_ID, title: "codex", cwd: WORKSPACE_CWD }),
+  aPane({ id: "crowd-p2", tab_id: "ws-3", worktree_id: WORKSPACE_ID, title: "pi", cwd: WORKSPACE_CWD }),
+  aPane({ id: "ws-dev", tab_id: "ws-4", worktree_id: WORKSPACE_ID, title: "pnpm dev", process_cmd: "pnpm", cwd: `${WORKSPACE_CWD}/app` }),
+];
+const leaf = (pane_id: string) => ({ type: "leaf", pane_id }) as const;
+const WORKSPACE_TABS: Tab[] = [
+  { id: "ws-1", worktree_id: WORKSPACE_ID, title: "claude", position: 0, layout: { type: "split", id: "ws-split", direction: "horizontal", ratio: 0.58, first: leaf("crowd-p0"), second: leaf("ws-shell") }, active_pane_id: "crowd-p0", is_active: true, pinned: false },
+  { id: "ws-2", worktree_id: WORKSPACE_ID, title: "codex", position: 1, layout: leaf("crowd-p1"), active_pane_id: "crowd-p1", is_active: false, pinned: false },
+  { id: "ws-3", worktree_id: WORKSPACE_ID, title: "pi", position: 2, layout: leaf("crowd-p2"), active_pane_id: "crowd-p2", is_active: false, pinned: false },
+  { id: "ws-4", worktree_id: WORKSPACE_ID, title: "pnpm dev", position: 3, layout: leaf("ws-dev"), active_pane_id: "ws-dev", is_active: false, pinned: false },
+];
+const WORKSPACE_TEXT: Record<string, string> = {
+  "crowd-p0": "\x1b[90m> \x1b[0mfind the hook table and check the reduced-motion guard\r\n\r\n\x1b[35m*\x1b[0m Read app/src/styles/tokens.css\r\n\x1b[35m*\x1b[0m Read app/src/theme.ts\r\n\x1b[33m*\x1b[0m Thinking...\r\n",
+  "ws-shell": "\x1b[32m~/tomo/crowd\x1b[0m \x1b[34mfeat/thing\x1b[0m $ git status --short\r\n \x1b[31mM\x1b[0m app/src/styles/tokens.css\r\n \x1b[31mM\x1b[0m app/src/theme.ts\r\n\x1b[32m~/tomo/crowd\x1b[0m \x1b[34mfeat/thing\x1b[0m $ ",
+};
+
+const GALLERY_CONFIG = { font_family: "Menlo, monospace", font_size: 12, scrollback_lines: 1000, editor_command: [], keybindings: {}, theme: { name: "slab-dark", light: "slab-light", dark: "slab-dark", colors: {} } } as unknown as Config;
+
+declare global {
+  interface Window {
+    gallery?: { theme: (file: ThemeFile) => void };
+  }
+}
+
+/** Applies a theme file the way the app does, so a screenshot shows the theme on every surface and in the terminals. */
+function useGalleryTheme(): void {
+  useEffect(() => {
+    window.gallery = {
+      theme: (file) => {
+        const config = { ...(getState().config ?? GALLERY_CONFIG), theme: { name: file.name, light: "slab-light", dark: "slab-dark", colors: {} } } as Config;
+        const themes = [...getState().themes.filter((t) => t.name !== file.name), file];
+        setState({ config, themes });
+        applyTheme(document.documentElement, resolveTheme(config.theme, file.scheme === "dark", themes));
+      },
+    };
+    return () => {
+      delete window.gallery;
+    };
+  }, []);
+}
+
+/** The whole window around one worktree: sidebar, head, tab bar, a split of two panes, and the bottom strip. */
+function Workspace() {
+  const worktree = getState().worktrees.find((w) => w.id === WORKSPACE_ID)!;
+  useEffect(() => {
+    const timer = window.setTimeout(() => Object.entries(WORKSPACE_TEXT).forEach(([id, text]) => getTerminal(id)?.term?.write(text)), 600);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <div className="app gallery-workspace" data-left="open" data-right="closed">
+      <div className="shell-keep">
+        <Sidebar />
+      </div>
+      <main className="center">
+        <CenterHead worktree={worktree} layout={{ left: "open", right: "closed", leftCol: 268, rightCol: 0 }} />
+        <LayoutDnd>
+          <TabBar worktreeId={WORKSPACE_ID} />
+          <LayoutStack active={WORKSPACE_TABS[0]} />
+        </LayoutDnd>
+      </main>
+      <BottomStrip left="open" />
+    </div>
+  );
+}
+
 function seed(): void {
   const board = rowBoard(Date.now());
   const worktrees = SCENES.map((s) => s.worktree);
@@ -155,7 +233,9 @@ function seed(): void {
     machines: MACHINES.map((m) => ({ ...m })),
     agents: Object.fromEntries(agents.map((a) => [a.pane_id, a])),
     attention: [CRASH, ...board.attention],
-    panes: Object.fromEntries(panes.map((p) => [p.id, p])),
+    config: getState().config ?? GALLERY_CONFIG,
+    tabs: { [WORKSPACE_ID]: WORKSPACE_TABS },
+    panes: Object.fromEntries([...panes, ...WORKSPACE_PANES.map((p) => ({ ...p, agent: agents.find((a) => a.pane_id === p.id) ?? null }))].map((p) => [p.id, p])),
     rowErrors: board.rowErrors,
     resources: Object.fromEntries(Object.entries(board.rssBytes).map(([id, rss]) => [id, { worktree_id: id, rss_bytes: rss, cpu_percent: 0, process_count: 1 }])),
     ui: { ...defaultUi, view: "home", activeWorktreeId: worktrees[0].id, collapsedRepos: [BOARD_REPO.id] },
@@ -230,6 +310,7 @@ const HOME_VIEWS: { label: string; home: Partial<HomeOptions> }[] = [
 export function Gallery() {
   const [ready, setReady] = useState(false);
   const [inspector, setInspector] = useState(SCENES[1].worktree.id);
+  useGalleryTheme();
   useEffect(() => {
     seed();
     setReady(true);
@@ -252,6 +333,8 @@ export function Gallery() {
       <div className="app gallery-header">
         <WorktreeHeader worktree={SCENES.find((sc) => sc.worktree.id === "storybook")!.worktree} />
       </div>
+      <h2 className="gallery-head">workspace</h2>
+      <Workspace />
       <h2 className="gallery-head">sidebar</h2>
       <div className="gallery-picker">
         {MOTION.map((m) => (
