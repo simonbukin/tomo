@@ -1,0 +1,18 @@
+/* label: Slab dark · scheme: dark
+ * The default: square, ink on stone, selection by inversion. */
+:root {
+  --bg: #0e0e0e;
+  --surface: #151515;
+  --surface-hover: #1d1d1d;
+  --fg: #ecebe8;
+  --fg-muted: #9d9c97;
+  --fg-faint: #6d6c68;
+  --border: #2a2a2a;
+  --border-strong: #3a3a3a;
+  --accent: #ecebe8;
+  --accent-soft: #292929;
+  --working: #7fd28a;
+  --waiting: #e8b14c;
+  --danger: #ff7a66;
+  --success: #7fd28a;
+}

@@ -6,12 +6,13 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { allActions, applyZoom } from "./actions";
 import { rpc, rpcParsed } from "./api";
 import { openConfigFile, setConfig } from "./commands/settings";
-import { Button, IconButton, Select } from "./components/ui";
+import { Button, IconButton } from "./components/ui";
 import { describeBinding } from "./keys";
 import { bindingFromEvent, SETTINGS_SECTIONS, splitList, type SettingsSection } from "./settingsModel";
 import { failToast, getState, setState, setUi, showStatus, toast, useStore } from "./store";
-import { BASE_THEMES, THEME_LABELS, TOKENS, useResolvedTheme, type ThemeName, type Token } from "./theme";
-import type { Config, ConfigIssue, IntegrationStatus } from "./types";
+import { resolveTheme, TOKENS, useResolvedTheme, type Token } from "./theme";
+import { openThemesFolder } from "./commands/settings";
+import type { Config, ConfigIssue, IntegrationStatus, ThemeFile } from "./types";
 
 /** Settings reads and writes config.toml through the daemon; only zoom stays in UI state. */
 export function Settings() {
@@ -132,28 +133,79 @@ function ColorField({ token, value, overridden }: { token: Token; value: string;
   );
 }
 
+function ThemeCard({ theme, selected, onPick }: { theme: ThemeFile; selected: boolean; onPick: () => void }) {
+  const { palette: p } = resolveTheme({ name: theme.name, light: theme.name, dark: theme.name, colors: {} }, theme.scheme === "dark", [theme]);
+  return (
+    <button type="button" role="radio" aria-checked={selected} className="theme-card" onClick={onPick} data-insight={`Theme ${theme.name}`}>
+      <span className="theme-swatch" style={{ background: p.bg, color: p.fg, boxShadow: `inset 0 0 0 1px ${p.border}` }} aria-hidden>
+        <span className="theme-swatch-chrome" style={{ background: p.surface }}>
+          <i style={{ background: p.working }} />
+          <i style={{ background: p.waiting }} />
+        </span>
+        <span className="theme-swatch-text">Aa</span>
+        <span className="theme-swatch-accent" style={{ background: p.accent }} />
+      </span>
+      <span className="theme-card-label">
+        {theme.label}
+        {!theme.builtin && <span className="theme-card-own">yours</span>}
+      </span>
+    </button>
+  );
+}
+
+function ThemePicker({ label, themes, value, onPick }: { label: string; themes: ThemeFile[]; value: string; onPick: (name: string) => void }) {
+  const move = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step || themes.length === 0) return;
+    e.preventDefault();
+    const at = Math.max(0, themes.findIndex((t) => t.name === value));
+    const next = themes[(at + step + themes.length) % themes.length];
+    onPick(next.name);
+    requestAnimationFrame(() => (e.currentTarget.querySelector<HTMLElement>(`[aria-checked="true"]`) ?? e.currentTarget).focus());
+  };
+  return (
+    <div className="theme-grid" role="radiogroup" aria-label={label} onKeyDown={move}>
+      {themes.map((t) => (
+        <ThemeCard key={t.name} theme={t} selected={t.name === value} onPick={() => onPick(t.name)} />
+      ))}
+    </div>
+  );
+}
+
 function AppearanceSection({ config }: { config: Config }) {
   const theme = config.theme;
   const resolved = useResolvedTheme();
   const zoom = useStore((s) => s.ui.appearance.zoom);
-  const names = (["system", ...BASE_THEMES] as ThemeName[]).map((value) => ({ value, label: THEME_LABELS[value] }));
-  const bases = BASE_THEMES.map((value) => ({ value, label: THEME_LABELS[value] }));
+  const themes = useStore((s) => s.themes);
+  const system = theme.name === "system";
+  const ofScheme = (scheme: string) => themes.filter((t) => t.scheme === scheme);
   return (
     <div className="settings-grid">
-      <Row label="theme">
-        <Select<ThemeName> aria-label="Theme" size="sm" value={theme.name as ThemeName} onValueChange={(v) => setConfig("theme.name", v)} options={names} />
+      <Row label="follow macOS" note="switches between the two themes with the macOS appearance">
+        <label className="check">
+          <input type="checkbox" checked={system} onChange={(e) => setConfig("theme.name", e.target.checked ? "system" : resolved.id)} /> a light and a dark theme
+        </label>
       </Row>
-      {theme.name === "system" && (
+      {system ? (
         <>
           <Row label="light theme">
-            <Select aria-label="Light theme" size="sm" value={theme.light as (typeof BASE_THEMES)[number]} onValueChange={(v) => setConfig("theme.light", v)} options={bases} />
+            <ThemePicker label="Light theme" themes={ofScheme("light")} value={theme.light} onPick={(v) => setConfig("theme.light", v)} />
           </Row>
-          <Row label="dark theme" note="system follows the macOS appearance">
-            <Select aria-label="Dark theme" size="sm" value={theme.dark as (typeof BASE_THEMES)[number]} onValueChange={(v) => setConfig("theme.dark", v)} options={bases} />
+          <Row label="dark theme">
+            <ThemePicker label="Dark theme" themes={ofScheme("dark")} value={theme.dark} onPick={(v) => setConfig("theme.dark", v)} />
           </Row>
         </>
+      ) : (
+        <Row label="theme">
+          <ThemePicker label="Theme" themes={themes} value={theme.name} onPick={(v) => setConfig("theme.name", v)} />
+        </Row>
       )}
-      <Row label="colors" note="a color here overrides the base theme in [theme]">
+      <Row label="your themes" note="a CSS file in the themes folder becomes a theme here as soon as you save it">
+        <Button variant="link" onClick={openThemesFolder}>
+          Open themes folder
+        </Button>
+      </Row>
+      <Row label="colors" note="a color here overrides the theme, in [theme]">
         <div className="token-grid">
           {TOKENS.map((t) => (
             <ColorField key={t} token={t} value={resolved.palette[t]} overridden={t in theme.colors} />

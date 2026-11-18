@@ -1,0 +1,34 @@
+/* label: Dusk · scheme: dark
+ * Low contrast violet for late hours. */
+:root {
+  --bg: #1b1a24;
+  --surface: #23212f;
+  --surface-hover: #2c2a3a;
+  --fg: #e6e3f0;
+  --fg-muted: #a29db8;
+  --fg-faint: #6f6a86;
+  --border: #2f2c3e;
+  --border-strong: #3d394f;
+  --accent: #b8a6f0;
+  --accent-soft: #3a3354;
+  --working: #f2c879;
+  --waiting: #f28f8f;
+  --danger: #f07070;
+  --success: #8fd1a4;
+  --ansi-0: #3a374a;
+  --ansi-1: #f07a8a;
+  --ansi-2: #8fd1a4;
+  --ansi-3: #f2c879;
+  --ansi-4: #9db4f5;
+  --ansi-5: #b8a6f0;
+  --ansi-6: #86d0d6;
+  --ansi-7: #d9d5e8;
+  --ansi-8: #6f6a86;
+  --ansi-9: #ff98a6;
+  --ansi-10: #a8e3ba;
+  --ansi-11: #f8d896;
+  --ansi-12: #b6c8fb;
+  --ansi-13: #cdbff7;
+  --ansi-14: #a1e1e6;
+  --ansi-15: #f4f2fa;
+}

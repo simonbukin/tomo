@@ -1,0 +1,47 @@
+/* label: Porcelain · scheme: light
+ * Graphite in light: white cards on a warm grey ground. */
+:root {
+  --bg: #ffffff;
+  --surface: #f3f3f3;
+  --surface-hover: #ededed;
+  --fg: #1b1b1e;
+  --fg-muted: #69696a;
+  --fg-faint: #969698;
+  --border: #e8e8e8;
+  --border-strong: #d9d9d9;
+  --accent: #1f62d0;
+  --accent-soft: #cfdcf5;
+  --working: #9a6700;
+  --waiting: #c93c2c;
+  --danger: #c93c2c;
+  --success: #1a7f37;
+  --ansi-0: #25272c;
+  --ansi-1: #c62a2a;
+  --ansi-2: #1a7f37;
+  --ansi-3: #8f5d00;
+  --ansi-4: #1f62d0;
+  --ansi-5: #7a45c8;
+  --ansi-6: #0f6f74;
+  --ansi-7: #5f6068;
+  --ansi-8: #7b7e87;
+  --ansi-9: #d1242f;
+  --ansi-10: #1f883d;
+  --ansi-11: #9a6700;
+  --ansi-12: #0969da;
+  --ansi-13: #8250df;
+  --ansi-14: #1b7c83;
+  --ansi-15: #111214;
+}
+
+/* shape: panes are cards on a darker ground; selection is a tint, not an inversion */
+:root {
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-md: 10px;
+  --chrome: color-mix(in srgb, var(--bg) 40%, #e8e8e2);
+  --canvas: color-mix(in srgb, var(--bg) 80%, #e8e8e2);
+  --tint: color-mix(in srgb, var(--fg) 9%, transparent);
+  --tint-hover: color-mix(in srgb, var(--fg) 5.5%, transparent);
+  --dur-hover: 0ms;
+  --backdrop: rgba(0, 0, 0, 0.18);
+}

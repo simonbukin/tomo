@@ -240,6 +240,14 @@ export const hookRunSchema = z.object({
     output_tail: z.string()
 });
 
+export const themeFileSchema = z.object({
+    name: z.string(),
+    label: z.string(),
+    scheme: z.string(),
+    css: z.string(),
+    builtin: z.boolean()
+});
+
 export const diagnosticSchema = z.object({
     at_ms: z.number(),
     level: diagnosticLevelSchema,
@@ -833,6 +841,11 @@ export const eventSchema = z.union([z.object({
         "event": z.literal("config_changed"),
         "data": z.object({
             config: configSchema
+        })
+    }), z.object({
+        "event": z.literal("themes_changed"),
+        "data": z.object({
+            themes: z.array(themeFileSchema)
         })
     }), z.object({
         "event": z.literal("diagnostic"),

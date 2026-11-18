@@ -2514,6 +2514,8 @@ impl Daemon {
             }
             Call::ConfigSet { key, value } => ok(crate::settings::set(self, &key, &value)?),
             Call::ConfigOpen => crate::settings::open(self).map(|_| Value::Null),
+            Call::ThemeList => ok(crate::themes::list(&crate::config::themes_dir(&self.paths.config))),
+            Call::ThemesOpen => crate::settings::open_path(self, &crate::config::themes_dir(&self.paths.config)).map(|_| Value::Null),
             Call::HookLog { limit } => ok(events::read_log(&self.paths.hook_log, limit.unwrap_or(50))),
             Call::LayoutEqualize { tab_id } => {
                 let mut inner = self.lock();

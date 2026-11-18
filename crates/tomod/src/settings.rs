@@ -75,17 +75,22 @@ fn write_in_place(path: &Path, text: &str) -> std::io::Result<()> {
 
 pub fn open(daemon: &Daemon) -> Result<(), RpcError> {
     let path = daemon.paths.config.clone();
-    let editor = daemon.lock().config.editor_command.clone();
     if !path.exists() {
         let _ = config::load(&path);
     }
-    let argv = editor_argv(&editor, &path);
+    open_path(daemon, &path)
+}
+
+/// Opens a file or a folder in the configured editor, else in the macOS default app for it.
+pub fn open_path(daemon: &Daemon, path: &Path) -> Result<(), RpcError> {
+    let editor = daemon.lock().config.editor_command.clone();
+    let argv = editor_argv(&editor, path);
     let spawn = |argv: &[String]| {
         argv.split_first()
             .map(|(program, args)| Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().is_ok())
             .unwrap_or(false)
     };
-    let fallback = ["open".to_string(), "-t".to_string(), path.to_string_lossy().into_owned()];
+    let fallback: Vec<String> = ["open"].into_iter().chain((!path.is_dir()).then_some("-t")).map(String::from).chain([path.to_string_lossy().into_owned()]).collect();
     if spawn(&argv) || spawn(&fallback) {
         Ok(())
     } else {

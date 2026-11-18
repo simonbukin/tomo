@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyTheme, cssVar, cssVars, mixHex, resolveTheme, THEMES, TOKENS, xtermTheme } from "./theme";
+import { applyTheme, cssVar, cssVars, mixHex, resolveTheme, themeStyle, themeTokens, THEMES, TOKENS, xtermTheme } from "./theme";
+import type { ThemeFile } from "./types";
 
 const config = (patch: Record<string, unknown> = {}) => ({ name: "system", light: "slab-light", dark: "slab-dark", colors: {}, ...patch }) as never;
 
@@ -61,13 +62,47 @@ describe("token mapping", () => {
     expect(Object.keys(cssVars(THEMES["slab-light"].palette))).toHaveLength(TOKENS.length);
   });
 
-  it("applies the scheme and the variables to the root element", () => {
-    const root = document.createElement("html");
+  it("applies the scheme and one style with the theme's CSS, then the resolved palette", () => {
+    const root = document.documentElement;
+    root.style.setProperty("--bg", "#123456");
     const theme = resolveTheme(config({ name: "slab-dark" }), false);
     applyTheme(root, theme);
     expect(root.dataset.theme).toBe("dark");
-    expect(root.style.getPropertyValue("--bg")).toBe("#0e0e0e");
+    expect(root.style.getPropertyValue("--bg"), "no inline variable is left to beat the theme").toBe("");
+    const css = document.getElementById("tomo-theme")?.textContent ?? "";
+    expect(css).toContain("--bg: #0e0e0e;");
     expect(xtermTheme(theme)).toMatchObject({ background: "#0e0e0e", foreground: THEMES["slab-dark"].palette.fg });
+    applyTheme(root, theme);
+    expect(document.querySelectorAll("#tomo-theme")).toHaveLength(1);
+  });
+
+  const night: ThemeFile = {
+    name: "night",
+    label: "Night",
+    scheme: "dark",
+    builtin: false,
+    css: `/* scheme: dark */\n:root { --bg: #101010; --accent: #ff00aa; ${Array.from({ length: 16 }, (_, i) => `--ansi-${i}: #0000${(i + 10).toString(16).padStart(2, "0")};`).join(" ")} }\n.pane { border-radius: 8px; }`,
+  };
+
+  it("reads a theme's tokens and terminal colors from its CSS", () => {
+    const { palette, ansi } = themeTokens(night.css);
+    expect(palette).toEqual({ bg: "#101010", accent: "#ff00aa" });
+    expect(ansi).toHaveLength(16);
+    expect(themeTokens(":root { --ansi-0: #000; }").ansi, "all 16 or none").toEqual([]);
+  });
+
+  it("picks a theme from the list, keeps slab for what it does not set, and lets a config color win", () => {
+    const theme = resolveTheme(config({ name: "night", colors: { accent: "#00ff00" } }), false, [night]);
+    expect(theme.id).toBe("night");
+    expect(theme.palette.bg).toBe("#101010");
+    expect(theme.palette.fg).toBe(THEMES["slab-dark"].palette.fg);
+    expect(theme.palette.accent).toBe("#00ff00");
+    expect(themeStyle(theme).indexOf(".pane { border-radius: 8px; }")).toBeLessThan(themeStyle(theme).indexOf("--accent: #00ff00;"));
+    expect(xtermTheme(theme)).toMatchObject({ black: "#00000a", brightWhite: "#000019" });
+  });
+
+  it("falls back to slab for a theme name that is not in the list", () => {
+    expect(resolveTheme(config({ name: "gone" }), true, [night]).id).toBe("slab-dark");
   });
 
   it("mixes hex colors like color-mix", () => {

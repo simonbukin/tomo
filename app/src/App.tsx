@@ -7,6 +7,7 @@ import { allActions, applyZoom, runAction } from "./actions";
 import { setCatalog, startInsights, UI_CATALOG } from "./insights";
 import { zoomKey } from "./appearance";
 import { applyTheme, useResolvedTheme } from "./theme";
+import type { ThemeFile } from "./types";
 import { openSplash } from "./splash";
 import { TooltipProvider } from "./components/ui";
 import { Activity } from "./Activity";
@@ -96,7 +97,10 @@ function Shell() {
     const offFrame = onFrame(applyFrame);
     const offConn = onConnection((up) => {
       setState((s) => ({ connected: up, daemonHealth: up ? "healthy" : "reconnecting", connectionNonce: up ? s.connectionNonce + 1 : s.connectionNonce }));
-      if (up) rpcParsed("subscribe", snapshotSchema).then(applySnapshot).catch(failQuietly("subscribe"));
+      if (up) {
+        rpcParsed("subscribe", snapshotSchema).then(applySnapshot).catch(failQuietly("subscribe"));
+        rpc<ThemeFile[]>("theme_list").then((themes) => setState({ themes })).catch(failQuietly("theme_list"));
+      }
     });
     startEventPump();
     const stopInsights = startInsights();

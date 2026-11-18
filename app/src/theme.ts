@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useMemo, useSyncExternalStore } from "react";
 import { useStore } from "./store";
-import type { ThemeConfig } from "./types";
+import type { ThemeConfig, ThemeFile } from "./types";
 
 export const TOKENS = ["bg", "surface", "surface_hover", "fg", "fg_muted", "fg_faint", "border", "border_strong", "accent", "accent_soft", "working", "waiting", "danger", "success"] as const;
 export type Token = (typeof TOKENS)[number];
@@ -10,10 +10,8 @@ export type Scheme = "light" | "dark";
 
 export const BASE_THEMES = ["slab-dark", "slab-light"] as const;
 export type BaseThemeId = (typeof BASE_THEMES)[number];
-export type ThemeName = BaseThemeId | "system";
 
-export const THEME_LABELS: Record<ThemeName, string> = { system: "system", "slab-dark": "slab dark", "slab-light": "slab light" };
-
+/** The slab palettes: the first paint before the daemon sends its themes, and the base under every theme. */
 export const THEMES: Record<BaseThemeId, { scheme: Scheme; palette: Palette }> = {
   "slab-dark": {
     scheme: "dark",
@@ -27,7 +25,9 @@ export const THEMES: Record<BaseThemeId, { scheme: Scheme; palette: Palette }> =
 
 export const defaultThemeConfig: ThemeConfig = { name: "system", light: "slab-light", dark: "slab-dark", colors: {} };
 
-const isBase = (id: string): id is BaseThemeId => (BASE_THEMES as readonly string[]).includes(id);
+/** Until the daemon answers, the two slab themes are all there is. */
+export const FALLBACK_THEMES: ThemeFile[] = BASE_THEMES.map((name) => ({ name, label: name.replace("-", " "), scheme: THEMES[name].scheme, css: "", builtin: true }));
+
 const isHex = (v: string) => /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v);
 
 function rgb(hex: string): [number, number, number] {
@@ -43,22 +43,39 @@ export function mixHex(a: string, b: string, weight: number): string {
 }
 
 export interface ResolvedTheme {
-  id: BaseThemeId;
+  id: string;
   scheme: Scheme;
   palette: Palette;
+  /** The 16 terminal colors, black to bright white, when the theme sets them. */
+  ansi: string[];
+  css: string;
 }
 
-/** The theme to paint for this `[theme]` config and OS appearance. Anything unknown or malformed falls back to slab. */
-export function resolveTheme(config: ThemeConfig | null | undefined, osDark: boolean): ResolvedTheme {
+const declaration = /--([a-z0-9-]+)\s*:\s*(#[0-9a-f]{3}(?:[0-9a-f]{3})?)\s*;/gi;
+
+/** The color tokens and terminal colors that a theme's CSS declares, read without a DOM. */
+export function themeTokens(css: string): { palette: Partial<Palette>; ansi: string[] } {
+  const found = new Map([...css.matchAll(declaration)].map((m) => [m[1].toLowerCase(), m[2]] as const));
+  const palette = Object.fromEntries(TOKENS.flatMap((t) => (found.has(cssVar(t).slice(2)) ? [[t, found.get(cssVar(t).slice(2))!]] : [])));
+  const ansi = Array.from({ length: 16 }, (_, i) => found.get(`ansi-${i}`));
+  return { palette, ansi: ansi.every(Boolean) ? (ansi as string[]) : [] };
+}
+
+/** The theme to paint for this `[theme]` config, OS appearance, and theme list. An unknown name falls back to slab. */
+export function resolveTheme(config: ThemeConfig | null | undefined, osDark: boolean, themes: readonly ThemeFile[] = FALLBACK_THEMES): ResolvedTheme {
   const c = config ?? defaultThemeConfig;
-  const picked = c.name === "system" || !isBase(c.name) ? (osDark ? c.dark : c.light) : c.name;
-  const id: BaseThemeId = isBase(picked) ? picked : osDark ? "slab-dark" : "slab-light";
-  const { scheme, palette: base } = THEMES[id];
+  const picked = c.name === "system" ? (osDark ? c.dark : c.light) : c.name;
+  const fallback = osDark ? "slab-dark" : "slab-light";
+  const file = themes.find((t) => t.name === picked) ?? FALLBACK_THEMES.find((t) => t.name === fallback)!;
+  const scheme: Scheme = file.scheme === "light" ? "light" : "dark";
+  const base = THEMES[scheme === "light" ? "slab-light" : "slab-dark"].palette;
+  const { palette: declared, ansi } = themeTokens(file.css);
+  const themed: Palette = { ...base, ...declared };
   const overrides = Object.fromEntries(TOKENS.map((t) => [t, c.colors?.[t]]).filter((e): e is [Token, string] => typeof e[1] === "string" && isHex(e[1])));
-  const merged: Palette = { ...base, ...overrides };
-  const accentChanged = merged.accent !== base.accent && !overrides.accent_soft;
+  const merged: Palette = { ...themed, ...overrides };
+  const accentChanged = merged.accent !== themed.accent && !overrides.accent_soft;
   const palette = accentChanged ? { ...merged, accent_soft: mixHex(merged.accent, merged.bg, scheme === "dark" ? 0.18 : 0.14) } : merged;
-  return { id, scheme, palette };
+  return { id: file.name, scheme, palette, ansi, css: file.css };
 }
 
 export const cssVar = (token: Token) => `--${token.replace(/_/g, "-")}`;
@@ -67,18 +84,34 @@ export function cssVars(palette: Palette): Record<string, string> {
   return Object.fromEntries(TOKENS.map((t) => [cssVar(t), palette[t]]));
 }
 
+const ANSI_NAMES = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white", "brightBlack", "brightRed", "brightGreen", "brightYellow", "brightBlue", "brightMagenta", "brightCyan", "brightWhite"] as const;
+
 export function xtermTheme(theme: ResolvedTheme) {
   const p = theme.palette;
-  return { background: p.bg, foreground: p.fg, cursor: p.fg, cursorAccent: p.bg, selectionBackground: p.accent_soft };
+  const ansi = Object.fromEntries(theme.ansi.map((color, i) => [ANSI_NAMES[i], color]));
+  return { background: p.bg, foreground: p.fg, cursor: p.fg, cursorAccent: p.bg, selectionBackground: p.accent_soft, ...ansi };
 }
+
+const STYLE_ID = "tomo-theme";
 
 // The splash in index.html reads this before the daemon answers, so the window opens on the
 // ground the app last settled on rather than on whatever the OS prefers.
 const SCHEME_KEY = "tomo.theme.scheme";
 
+/** The theme's own CSS first, then the resolved palette, so that a `[theme]` color wins over the theme. */
+export function themeStyle(theme: ResolvedTheme): string {
+  const vars = Object.entries(cssVars(theme.palette)).map(([name, value]) => `${name}: ${value};`).join(" ");
+  return `${theme.css}\n:root { ${vars} }\n`;
+}
+
 export function applyTheme(root: HTMLElement, theme: ResolvedTheme): void {
   root.dataset.theme = theme.scheme;
-  Object.entries(cssVars(theme.palette)).forEach(([name, value]) => root.style.setProperty(name, value));
+  root.dataset.themeName = theme.id;
+  TOKENS.forEach((t) => root.style.removeProperty(cssVar(t)));
+  const doc = root.ownerDocument;
+  const style = doc.getElementById(STYLE_ID) ?? doc.head.appendChild(Object.assign(doc.createElement("style"), { id: STYLE_ID }));
+  const css = themeStyle(theme);
+  if (style.textContent !== css) style.textContent = css;
   try {
     localStorage.setItem(SCHEME_KEY, theme.scheme);
   } catch {
@@ -99,6 +132,7 @@ function onSchemeChange(listener: () => void): () => void {
 
 export function useResolvedTheme(): ResolvedTheme {
   const config = useStore((s) => s.config?.theme);
+  const themes = useStore((s) => s.themes);
   const osDark = useSyncExternalStore(onSchemeChange, prefersDark);
-  return useMemo(() => resolveTheme(config, osDark), [config, osDark]);
+  return useMemo(() => resolveTheme(config, osDark, themes), [config, osDark, themes]);
 }

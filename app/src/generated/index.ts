@@ -93,6 +93,7 @@ export * from "./Subagent";
 export * from "./SystemStats";
 export * from "./Tab";
 export * from "./ThemeConfig";
+export * from "./ThemeFile";
 export * from "./Worktree";
 export * from "./WorktreeCreate";
 export * from "./WorktreeMetadata";

@@ -1,0 +1,34 @@
+/* label: Contrast · scheme: dark
+ * Black, white, and strong rules: for glare or tired eyes. */
+:root {
+  --bg: #000000;
+  --surface: #111111;
+  --surface-hover: #1f1f1f;
+  --fg: #ffffff;
+  --fg-muted: #d0d0d0;
+  --fg-faint: #a0a0a0;
+  --border: #5c5c5c;
+  --border-strong: #8a8a8a;
+  --accent: #ffd60a;
+  --accent-soft: #3d3500;
+  --working: #4cff7a;
+  --waiting: #ffb020;
+  --danger: #ff5c5c;
+  --success: #4cff7a;
+  --ansi-0: #000000;
+  --ansi-1: #ff5c5c;
+  --ansi-2: #4cff7a;
+  --ansi-3: #ffd60a;
+  --ansi-4: #5cb8ff;
+  --ansi-5: #e07cff;
+  --ansi-6: #3fe0e0;
+  --ansi-7: #e0e0e0;
+  --ansi-8: #808080;
+  --ansi-9: #ff8a8a;
+  --ansi-10: #8aff9f;
+  --ansi-11: #ffe55c;
+  --ansi-12: #8ccdff;
+  --ansi-13: #eba3ff;
+  --ansi-14: #7af0f0;
+  --ansi-15: #ffffff;
+}

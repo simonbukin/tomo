@@ -1,0 +1,47 @@
+/* label: Moss · scheme: dark
+ * Graphite with a green cast. */
+:root {
+  --bg: #151c19;
+  --surface: #212825;
+  --surface-hover: #2a302e;
+  --fg: #e6ece7;
+  --fg-muted: #979a99;
+  --fg-faint: #676c6a;
+  --border: #283029;
+  --border-strong: #343c37;
+  --accent: #99b9cd;
+  --accent-soft: #354a40;
+  --working: #e5c07b;
+  --waiting: #f0705f;
+  --danger: #f0705f;
+  --success: #a6bd91;
+  --ansi-0: #3f4a44;
+  --ansi-1: #d98a8a;
+  --ansi-2: #9fc28e;
+  --ansi-3: #d6bf86;
+  --ansi-4: #99b9cd;
+  --ansi-5: #b1a6cc;
+  --ansi-6: #8cc2b4;
+  --ansi-7: #cdd7ce;
+  --ansi-8: #7d8a83;
+  --ansi-9: #eea3a3;
+  --ansi-10: #b7d8a5;
+  --ansi-11: #e8d4a3;
+  --ansi-12: #b3d0e2;
+  --ansi-13: #c8bde3;
+  --ansi-14: #a6d8ca;
+  --ansi-15: #eef2ee;
+}
+
+/* shape: panes are cards on a darker ground; selection is a tint, not an inversion */
+:root {
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-md: 10px;
+  --chrome: color-mix(in srgb, var(--bg) 68%, black);
+  --canvas: color-mix(in srgb, var(--bg) 84%, black);
+  --tint: color-mix(in srgb, var(--fg) 9%, transparent);
+  --tint-hover: color-mix(in srgb, var(--fg) 5.5%, transparent);
+  --dur-hover: 0ms;
+  --backdrop: rgba(0, 0, 0, 0.35);
+}

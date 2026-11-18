@@ -399,6 +399,10 @@ pub enum Call {
     InsightsReport {
         since_ms: u64,
     },
+    /// Every theme: the built-in ones, then the files in `<data dir>/themes`.
+    ThemeList,
+    /// Opens `<data dir>/themes` in the configured editor.
+    ThemesOpen,
     CheckpointCreate(CheckpointSpec),
     CheckpointResolve {
         id: Id,
@@ -635,6 +639,10 @@ pub enum Event {
     },
     ConfigChanged {
         config: Config,
+    },
+    /// A theme file in `<data dir>/themes` changed. Carries every theme, built-in ones too.
+    ThemesChanged {
+        themes: Vec<ThemeFile>,
     },
     Diagnostic {
         diagnostic: Diagnostic,
@@ -942,13 +950,24 @@ impl Default for NotificationSettings {
 }
 
 /// `[theme]` after validation. Invalid values are already dropped and reported by `config_check`.
+/// A theme is CSS: it sets the color tokens on `:root`, and it can set `--ansi-0` to `--ansi-15` for terminals and
+/// any rule that changes the shape of the app. `scheme` is `dark` or `light`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ThemeFile {
+    pub name: String,
+    pub label: String,
+    pub scheme: String,
+    pub css: String,
+    pub builtin: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct ThemeConfig {
-    /// Base theme id: `system`, `slab-dark`, or `slab-light`.
+    /// `system`, or the name of a theme from `theme_list`.
     pub name: String,
-    /// Base theme for a light OS appearance when `name` is `system`.
+    /// The theme for a light OS appearance when `name` is `system`.
     pub light: String,
-    /// Base theme for a dark OS appearance when `name` is `system`.
+    /// The theme for a dark OS appearance when `name` is `system`.
     pub dark: String,
     /// Token overrides keyed by token name (`bg`, `surface`, ...). Values are `#rgb` or `#rrggbb`.
     pub colors: BTreeMap<String, String>,
@@ -1667,6 +1686,7 @@ mod bindings {
         ActivityQuery::export_all(&cfg).unwrap();
         InsightsReport::export_all(&cfg).unwrap();
         InsightEvent::export_all(&cfg).unwrap();
+        ThemeFile::export_all(&cfg).unwrap();
         CoreActivity::export_all(&cfg).unwrap();
         ActionActivity::export_all(&cfg).unwrap();
         RuntimeActivity::export_all(&cfg).unwrap();

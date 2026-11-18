@@ -13,6 +13,7 @@ import type { Diagnostic, DiagnosticLevel,
   AgentPresence,
   AttentionItem,
   Config,
+  ThemeFile,
   Frame,
   Id,
   Pane,
@@ -33,6 +34,7 @@ export interface State {
   connected: boolean;
   loaded: boolean;
   config: Config | null;
+  themes: ThemeFile[];
   repos: Repo[];
   worktrees: Worktree[];
   tabs: Record<Id, Tab[]>;
@@ -85,6 +87,7 @@ let state: State = {
   connected: false,
   loaded: false,
   config: null,
+  themes: [],
   repos: [],
   worktrees: [],
   tabs: {},
@@ -235,6 +238,9 @@ export function applyFrame(frame: Frame): void {
     }
     case "config_changed":
       setState({ config: (d as { config: Config }).config });
+      break;
+    case "themes_changed":
+      setState({ themes: (d as { themes: ThemeFile[] }).themes });
       break;
     case "hook_ran":
       break;
