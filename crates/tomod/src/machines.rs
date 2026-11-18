@@ -101,6 +101,9 @@ pub struct Remote {
     /// The output offset there after the last output that this side relayed, for each attached pane. A redial to the
     /// same session resumes from it.
     offsets: HashMap<Id, u64>,
+    /// The `pane_attach` calls on the line that wait for their answer, by call id. The line can carry live output of
+    /// the pane before the paint, and the screens here are clear, so that output is no resume point.
+    painting: HashMap<u64, Id>,
 }
 
 /// The features that this side of a line takes and uses. `TOMO_LINE_FEATURES` (a comma list, empty for none) acts as
@@ -194,6 +197,7 @@ fn new_remote(row: MachineRow, generation: u64) -> Remote {
         srtt: None,
         session: None,
         offsets: HashMap::new(),
+        painting: HashMap::new(),
     }
 }
 
@@ -418,6 +422,9 @@ fn send(daemon: &Daemon, client_id: u64, machine: &str, mut call: Value) -> Resu
     r.next_id += 1;
     let id = r.next_id;
     call["id"] = json!(id);
+    if let (Some("pane_attach"), Some(pane_id)) = (call["method"].as_str(), call["params"]["pane_id"].as_str()) {
+        r.painting.insert(id, format!("{machine}{MACHINE_SEP}{pane_id}"));
+    }
     let (tx, rx) = oneshot::channel();
     r.pending.insert(id, tx);
     let _ = line.send(call.to_string());
@@ -633,6 +640,7 @@ fn set_state(daemon: &Daemon, name: &str, generation: u64, state: MachineState, 
         _ => {
             r.line = None;
             r.ping = None;
+            r.painting.clear();
             r.srtt = None;
             r.machine.rtt_ms = None;
             fail_pending(std::mem::take(&mut r.pending), name);
@@ -942,13 +950,15 @@ fn install(
     let attached: std::collections::BTreeSet<Id> = inner.clients.values().flat_map(|c| c.attached.iter()).filter(|p| machine_of(p) == Some(name)).cloned().collect();
     let r = inner.remotes.get_mut(name).filter(|r| r.generation == generation).ok_or(Removed)?;
     let same_session = r.session.as_deref() == Some(hello.session_id.as_str()) && hello.features.iter().any(|f| f == FEATURE_RESUME);
-    let offsets = match same_session {
-        true => std::mem::take(&mut r.offsets),
-        false => HashMap::new(),
-    };
+    if !same_session {
+        r.offsets.clear();
+    }
     r.session = Some(hello.session_id.clone());
-    let attaches: Vec<(Id, Option<Resume>)> =
-        attached.into_iter().map(|pane| (pane.clone(), offsets.get(&pane).map(|&offset| Resume { session_id: hello.session_id.clone(), offset }))).collect();
+    let resume_at = |pane: &Id| r.offsets.get(pane).map(|&offset| Resume { session_id: hello.session_id.clone(), offset });
+    let attaches: Vec<(Id, Option<Resume>)> = attached.into_iter().map(|pane| {
+        let resume = resume_at(&pane);
+        (pane, resume)
+    }).collect();
     for (pane, _) in attaches.iter().filter(|(_, resume)| resume.is_none()) {
         emit_remote(&mut inner, Event::PaneOutput { pane_id: pane.clone(), data_base64: B64.encode(CLEAR_BEFORE_REPAINT), offset: None });
     }
@@ -997,7 +1007,9 @@ fn take_heard(daemon: &Arc<Daemon>, name: &str, generation: u64, heard: Heard) -
 /// Keeps the offset there for a resume, and sends the output to the clients here that show the pane.
 fn relay_output(inner: &mut Inner, name: &str, pane_id: Id, data_base64: String, offset: Option<u64>) {
     if let (Some(r), Some(offset)) = (inner.remotes.get_mut(name), offset) {
-        r.offsets.insert(pane_id.clone(), offset);
+        if !r.painting.values().any(|p| *p == pane_id) {
+            r.offsets.insert(pane_id.clone(), offset);
+        }
     }
     emit_remote(inner, Event::PaneOutput { pane_id, data_base64, offset: None });
 }
@@ -1016,6 +1028,9 @@ fn take_frame(daemon: &Arc<Daemon>, name: &str, generation: u64, line: &str) -> 
         }
     }
     let r = inner.remotes.get_mut(name).ok_or(Removed)?;
+    if let Frame::Response { id, .. } | Frame::Error { id, .. } = &frame {
+        r.painting.remove(id);
+    }
     match frame {
         Frame::Response { id, result } => {
             if let Some(tx) = r.pending.remove(&id) {
@@ -1200,6 +1215,47 @@ mod tests {
         track_attach(&mut daemon.lock(), 2, "studio", &json!({ "method": "pane_attach", "params": { "pane_id": "p1" } }));
         let mut line = redial(&daemon, "s2", &[FEATURE_RESUME]).await;
         assert_eq!(attaches(&mut line), [Value::Null], "a client that attached while the line was down needs a paint");
+        daemon.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn output_before_the_paint_of_an_attach_is_no_resume_point() {
+        let (daemon, dir) = test_daemon("paint");
+        let mut line = connect(&daemon, "studio", None);
+        let (_one, _two) = (client(&daemon, 1), client(&daemon, 2));
+        daemon.lock().remotes.get_mut("studio").unwrap().session = Some("s1".into());
+        let attach = json!({ "method": "pane_attach", "params": { "pane_id": "studio/p1" } });
+        let answer = |id: u64| json!({ "id": id, "result": {} }).to_string();
+
+        let _sent = send(&daemon, 1, "studio", attach.clone()).unwrap();
+        let first = sent_id(&mut line);
+        take_frame(&daemon, "studio", 1, &output_frame("p1", b"paint", 10)).unwrap();
+        take_frame(&daemon, "studio", 1, &answer(first)).unwrap();
+        take_frame(&daemon, "studio", 1, &output_frame("p1", b"live", 14)).unwrap();
+        let mut redialed = redial(&daemon, "s1", &[FEATURE_RESUME]).await;
+        assert_eq!(attaches(&mut redialed), [json!({ "session_id": "s1", "offset": 14 })], "output after the answer is a resume point");
+
+        let _sent = send(&daemon, 2, "studio", attach).unwrap();
+        take_frame(&daemon, "studio", 1, &output_frame("p1", b"live", 20)).unwrap();
+        let mut redialed = redial(&daemon, "s1", &[FEATURE_RESUME]).await;
+        assert_eq!(attaches(&mut redialed), [Value::Null], "the clients here were cleared for a paint that did not come");
+        daemon.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_resume_point_of_an_old_session_is_never_used_in_a_new_one() {
+        let (daemon, dir) = test_daemon("old-session");
+        let _line = connect(&daemon, "studio", None);
+        let _app = client(&daemon, 1);
+        daemon.lock().clients.get_mut(&1).unwrap().attached.insert("studio/p1".into());
+        daemon.lock().remotes.get_mut("studio").unwrap().session = Some("s1".into());
+        take_frame(&daemon, "studio", 1, &output_frame("p1", b"x", 5000)).unwrap();
+        let mut redialed = redial(&daemon, "s2", &[FEATURE_RESUME]).await;
+        assert_eq!(attaches(&mut redialed), [Value::Null]);
+        let mut redialed = redial(&daemon, "s2", &[FEATURE_RESUME]).await;
+        assert_eq!(attaches(&mut redialed), [Value::Null], "the line dropped again before the paint came");
         daemon.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
     }
