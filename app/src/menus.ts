@@ -215,6 +215,26 @@ function paneContext(s: State, paneId: Id) {
   return { pane, tab, key: (id: string) => (focused ? shortcutIn(s, id) : undefined) };
 }
 
+export interface TerminalOps {
+  hasSelection: boolean;
+  copy: () => void;
+  paste: () => void;
+  selectAll: () => void;
+  clear: () => void;
+}
+
+/** A right click in a terminal: the edit commands first, as in every terminal, then the pane's own menu. */
+export function terminalMenu(paneId: Id, ops: TerminalOps, s: State = getState()): MenuItem[] {
+  return [
+    { label: "copy", shortcut: "⌘C", disabled: !ops.hasSelection, run: ops.copy },
+    { label: "paste", shortcut: "⌘V", run: ops.paste },
+    { label: "select all", run: ops.selectAll },
+    { label: "clear scrollback", run: ops.clear },
+    sep,
+    ...paneMenu(paneId, s),
+  ];
+}
+
 export function paneMenu(paneId: Id, s: State = getState()): MenuItem[] {
   const { pane, tab, key } = paneContext(s, paneId);
   const others = tab ? paneIds(tab.layout).filter((id) => id !== paneId) : [];

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { MenuEntry, MenuItem } from "./components/ui";
 import { tidySeparators } from "./components/ui/menu";
 import { allActions } from "./actions";
-import { editorName, paneMenu, spawnMenu, tabMenu, toggledTag, worktreeMenu } from "./menus";
+import { editorName, paneMenu, spawnMenu, tabMenu, terminalMenu, toggledTag, worktreeMenu } from "./menus";
 import { getState, setState, type State } from "./store";
 import type { Pane, Tab, Worktree } from "./types";
 
@@ -55,6 +55,21 @@ describe("tab menu", () => {
     expect(entry(first, "move left").disabled).toBe(true);
     expect(entry(first, "move right").disabled).toBe(false);
     expect(entry(tabMenu(tabs[1], () => {}, state), "move right").disabled).toBe(true);
+  });
+});
+
+describe("terminal menu", () => {
+  const ops = (hasSelection: boolean) => ({ hasSelection, copy: () => {}, paste: () => {}, selectAll: () => {}, clear: () => {} });
+
+  it("puts the edit commands first, then the pane's own menu", () => {
+    const menu = terminalMenu("p1", ops(true), state);
+    expect(labels(menu).slice(0, 5)).toEqual(["copy", "paste", "select all", "clear scrollback", "—"]);
+    expect(labels(menu).slice(5)).toEqual(labels(paneMenu("p1", state)));
+  });
+
+  it("offers copy only with a selection", () => {
+    expect(entry(terminalMenu("p1", ops(false), state), "copy").disabled).toBe(true);
+    expect(entry(terminalMenu("p1", ops(true), state), "copy").disabled).toBe(false);
   });
 });
 
