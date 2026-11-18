@@ -98,8 +98,8 @@ is not empty.
 ## The sidebar is the inbox
 
 The sidebar has one destination, Home, and then the spaces. There is no
-Activity, Agents, Apps, or Reviews page (see [VIEWS.md in the research
-notes] and "Home" below).
+Activity, Agents, Apps, or Reviews page: Home and this group take their
+place (see "Home" below).
 
 - **Needs you.** A group at the top of the space list, above the pinned
   spaces, this Mac, and the other machines, holds each space that needs the
