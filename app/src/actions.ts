@@ -1,5 +1,5 @@
 import { lensGroups } from "./lenses";
-import { needsFirst, needsYouOf } from "./needsYou";
+import { needsFirst, needsYouOf, nextNeedsYou } from "./needsYou";
 import { isOpenSpace, machineOf } from "./spaces";
 import { track, type Via } from "./insights";
 import { openPalette } from "./paletteSources";
@@ -220,6 +220,16 @@ export function focusDirection(dir: "left" | "right" | "up" | "down"): void {
   if (!tab || !from) return;
   const target = neighbor(from, paneIds(tab.layout), dir);
   if (target) focusPane(target);
+}
+
+/** Opens the next space that needs you, in the order of the needs-you group, and focuses the agent that waits there. */
+export async function goToNextNeedsYou(): Promise<void> {
+  const s = getState();
+  const next = nextNeedsYou(needsYouOf(s), s.ui.view === "worktree" ? s.ui.activeWorktreeId : null);
+  if (!next) return;
+  await openWorktree(next.id);
+  const waiting = Object.values(s.agents).find((a) => a.worktree_id === next.id && a.state === "waiting" && s.panes[a.pane_id]);
+  if (waiting) await focusPane(waiting.pane_id);
 }
 
 export async function nextAttention(): Promise<void> {
@@ -607,6 +617,7 @@ export const actions: Action[] = [
   { id: "zoom_out", label: "Zoom out", run: () => applyZoom("out") },
   { id: "zoom_reset", label: "Reset zoom", run: () => applyZoom("reset") },
   { id: "next_attention", label: "Next attention item", run: nextAttention },
+  { id: "next_needs_you", label: "Next space that needs you", run: goToNextNeedsYou },
   { id: "prev_worktree", label: "Previous worktree", run: () => cycleWorktree(-1) },
   { id: "next_worktree", label: "Next worktree", run: () => cycleWorktree(1) },
   { id: "new_terminal", label: "New terminal (split right)", run: () => splitPane("horizontal"), whenWorktree: true, offered: () => splitsAllowed(getState()) },
@@ -672,6 +683,7 @@ const COMMAND_GROUPS: Record<string, CommandGroup> = {
   activity: "Navigation",
   prev_worktree: "Navigation",
   next_worktree: "Navigation",
+  next_needs_you: "Navigation",
   toggle_board: "Navigation",
   palette: "General",
   appearance: "General",

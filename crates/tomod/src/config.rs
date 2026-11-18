@@ -191,6 +191,7 @@ command = "rm -rf node_modules target dist .next .turbo .venv build"
 # palette = "mod+k"
 # settings = "mod+,"
 # next_attention = "mod+shift+a"
+# next_needs_you = "mod+j"
 # zoom_pane = "mod+shift+enter"
 
 # [agents.claude]
@@ -260,6 +261,7 @@ pub fn default_keybindings() -> BTreeMap<String, String> {
         ("palette", "mod+k"),
         ("settings", "mod+,"),
         ("next_attention", "mod+shift+a"),
+        ("next_needs_you", "mod+j"),
         ("prev_worktree", "mod+shift+["),
         ("next_worktree", "mod+shift+]"),
         ("new_terminal", "mod+d"),

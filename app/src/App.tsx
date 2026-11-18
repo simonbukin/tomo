@@ -141,7 +141,7 @@ function Shell() {
       const action = findAction(e, keyBindings(getState()));
       if (!action) return;
       const typing = target && (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA");
-      if (typing && !["palette", "home", "toggle_left_sidebar", "toggle_right_sidebar", "next_attention"].includes(action)) return;
+      if (typing && !["palette", "home", "toggle_left_sidebar", "toggle_right_sidebar", "next_attention", "next_needs_you"].includes(action)) return;
       e.preventDefault();
       runAction(action, "key");
     };
