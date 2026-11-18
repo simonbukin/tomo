@@ -1,3 +1,5 @@
+import { lensGroups } from "./lenses";
+import { isOpenSpace } from "./spaces";
 import { track, type Via } from "./insights";
 import { openPalette } from "./Palette";
 import { paneResultSchema, spawnResultSchema, tabSchema, worktreeOpenedSchema, worktreeSchema } from "./schemas";
@@ -7,7 +9,7 @@ import { stepZoom, type Appearance } from "./appearance";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { RpcFailure, rpc, rpcParsed } from "./api";
 import { isDirty } from "./editor/sessions";
-import {activeTab, agentsOf, clearSelection, errorText, failQuietly, failToast, getState, needsMe, paneIds, setRowError, setState, setUi, showStatus, splitsAllowed, toast} from "./store";
+import {activeTab, agentsOf, clearSelection, errorText, failQuietly, failToast, getState, needsMe, paneIds, setRowError, setState, setUi, showStatus, splitsAllowed, toast, visibleRepos, type State} from "./store";
 import { focusTerminal, neighbor } from "./terminals";
 import type { AgentKind, CheckpointMode, Id, SidebarSort, SplitDirection, Tab, Worktree } from "./types";
 
@@ -193,11 +195,20 @@ export function cycleTab(delta: number): void {
   activateTab(tabs[(idx + delta + tabs.length) % tabs.length].id);
 }
 
+/** The open spaces in the order the sidebar shows them. */
+export function sidebarSpaces(s: State): Worktree[] {
+  const active = s.ui.view === "worktree" ? s.ui.activeWorktreeId : null;
+  const repos = visibleRepos(s);
+  const groups = lensGroups(s.worktrees.filter((w) => isOpenSpace(w, active)), s.ui.lens, { repos, agents: Object.values(s.agents), attention: s.attention }, { repos, sort: s.ui.sidebarSort, manualOrder: s.ui.manualOrder, repoOrder: s.ui.repoOrder, pinned: s.ui.pinned });
+  return [...new Map(groups.flatMap((g) => g.items).map((w) => [w.id, w])).values()];
+}
+
 export function cycleWorktree(delta: number): void {
   const s = getState();
-  if (!s.worktrees.length) return;
-  const idx = s.worktrees.findIndex((w) => w.id === s.ui.activeWorktreeId);
-  const next = s.worktrees[(idx + delta + s.worktrees.length) % s.worktrees.length];
+  const open = sidebarSpaces(s);
+  if (!open.length) return;
+  const idx = open.findIndex((w) => w.id === s.ui.activeWorktreeId);
+  const next = open[(idx + delta + open.length) % open.length];
   openWorktree(next.id);
 }
 
