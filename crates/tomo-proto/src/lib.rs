@@ -819,12 +819,20 @@ pub enum MachineState {
 
 pub const MACHINE_SEP: char = '/';
 
-/// A shell command that runs `tomo <args>` on another machine over SSH. sshd gives the command to the login shell
-/// of the user, which can be fish; so the outer command is plain `exec /bin/sh -c '…'`, and only sh parses the
-/// rest. The login shell finds `tomo` (a non-login command has a short PATH), `tail` skips a banner that a profile
-/// prints, and the folder of `scripts/install.sh` is the fallback.
+/// A shell command that runs `tomo <args>` on another machine over SSH, with `$T` as the path of `tomo` there.
+///
+/// sshd gives the command to the login shell of the user, which can be fish, so the outer command is plain
+/// `exec /bin/sh -c '…'` and only sh parses the rest. A non-login command has a short PATH, so sh asks the login
+/// shell (`-lc`), then an interactive login shell (`-ilc`, for a PATH in `.zshrc` or `.bashrc`), where `tomo` is.
+/// Each probe reads stdin from /dev/null, writes to a file and not a pipe, and stops after 5 s, so a profile that
+/// waits, or a child of it that lives on, cannot hold the dial. The stop is SIGKILL: an interactive shell ignores
+/// SIGTERM. Only a
+/// line that starts with `/` counts: a profile can print a banner, and `command -v` can print an alias. The folder
+/// of `scripts/install.sh` is the last choice.
 pub fn remote_tomo_command(args: &str) -> String {
-    format!(r#"exec /bin/sh -c 'T=$("${{SHELL:-/bin/sh}}" -lc "command -v tomo" 2>/dev/null | tail -n 1); T="${{T:-$HOME/.local/bin/tomo}}"; {args}'"#)
+    let probe = r#"probe() { f=$(mktemp) || return; ( "${SHELL:-/bin/sh}" "$1" "command -v tomo" </dev/null >"$f" 2>/dev/null & p=$!; ( sleep 5; kill -9 $p ) >/dev/null 2>&1 & wait $p ); grep "^/" "$f" | tail -n 1; rm -f "$f"; }"#;
+    let pick = r#"T=$(probe -lc); [ -x "$T" ] || T=$(probe -ilc); [ -x "$T" ] || T="$HOME/.local/bin/tomo""#;
+    format!("exec /bin/sh -c '{probe}; {pick}; {args}'")
 }
 
 pub fn machine_of(id: &str) -> Option<&str> {
@@ -1888,5 +1896,84 @@ mod addon_activity_kinds {
             kinds.iter().map(ActivityKind::as_str).collect::<Vec<_>>(),
             ["action_started", "action_stopped", "action_completed", "action_crashed", "endpoint_discovered", "pr_merged"]
         );
+    }
+}
+
+#[cfg(test)]
+mod remote_command_tests {
+    use super::remote_tomo_command;
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    /// A home with a fake `tomo` in `bin`, and the given startup files.
+    fn home(name: &str, files: &[(&str, &str)]) -> PathBuf {
+        let home = std::env::temp_dir().join(format!("tomo-remote-cmd-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("bin")).unwrap();
+        let tomo = home.join("bin/tomo");
+        std::fs::write(&tomo, "#!/bin/sh\necho \"tomo at $0\"\n").unwrap();
+        std::fs::set_permissions(&tomo, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        for (file, text) in files {
+            std::fs::write(home.join(file), text.replace("$BIN", &home.join("bin").to_string_lossy())).unwrap();
+        }
+        home
+    }
+
+    /// Runs the command as sshd does: the login shell of the user with `-c`.
+    fn run(login: &str, shell_var: Option<&str>, home: &Path) -> String {
+        let mut cmd = Command::new(login);
+        cmd.arg("-c").arg(remote_tomo_command(r#"exec "$T""#)).env_clear().env("HOME", home).env("PATH", "/usr/bin:/bin");
+        if let Some(shell) = shell_var {
+            cmd.env("SHELL", shell);
+        }
+        let out = cmd.output().unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    fn found(home: &Path) -> String {
+        format!("tomo at {}", home.join("bin/tomo").display())
+    }
+
+    #[test]
+    fn a_login_profile_gives_the_path() {
+        let h = home("zprofile", &[(".zprofile", "export PATH=\"$BIN:$PATH\"\n"), (".zshrc", "")]);
+        assert_eq!(run("/bin/zsh", Some("/bin/zsh"), &h), found(&h));
+    }
+
+    #[test]
+    fn a_path_in_zshrc_only_is_found_by_the_interactive_probe() {
+        let h = home("zshrc", &[(".zshrc", "export PATH=\"$BIN:$PATH\"\n")]);
+        assert_eq!(run("/bin/zsh", Some("/bin/zsh"), &h), found(&h));
+    }
+
+    #[test]
+    fn a_banner_an_error_and_an_alias_do_not_count() {
+        let profile = "echo Welcome to the box\necho oops >&2\nexport PATH=\"$BIN:$PATH\"\n";
+        let h = home("banner", &[(".zprofile", profile), (".zshrc", "alias tomo=/nope\necho rc banner\n")]);
+        assert_eq!(run("/bin/zsh", Some("/bin/zsh"), &h), found(&h));
+        let h = home("bash", &[(".bash_profile", profile)]);
+        assert_eq!(run("/bin/bash", Some("/bin/bash"), &h), found(&h));
+    }
+
+    #[test]
+    fn a_profile_that_reads_stdin_does_not_wait() {
+        let h = home("stdin", &[(".zprofile", "read answer\nexport PATH=\"$BIN:$PATH\"\n"), (".zshrc", "")]);
+        assert_eq!(run("/bin/zsh", Some("/bin/zsh"), &h), found(&h));
+    }
+
+    /// sh fills SHELL from the user database when it is not set, so the probe asks the real login shell.
+    #[test]
+    fn with_no_shell_variable_the_login_shell_of_the_user_answers() {
+        let path = "PATH=\"$BIN:$PATH\"; export PATH\n";
+        let h = home("noshell", &[(".profile", path), (".zprofile", path), (".bash_profile", path), (".zshrc", "")]);
+        assert_eq!(run("/bin/sh", None, &h), found(&h));
+    }
+
+    #[test]
+    fn a_missing_shell_falls_back_to_the_install_folder() {
+        let h = home("fallback", &[]);
+        std::fs::create_dir_all(h.join(".local/bin")).unwrap();
+        std::fs::rename(h.join("bin/tomo"), h.join(".local/bin/tomo")).unwrap();
+        assert_eq!(run("/bin/sh", Some("/no/such/shell"), &h), format!("tomo at {}", h.join(".local/bin/tomo").display()));
     }
 }

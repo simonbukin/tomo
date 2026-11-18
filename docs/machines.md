@@ -72,7 +72,9 @@ Finder and the editor run on this Mac. A file of another machine is on that mach
 - The other machine must have Tomo of the same protocol. `tomo machine update` copies it only to the same OS and
   CPU.
 - One hop only: the machines of a machine do not show.
-- The other machine runs `/bin/sh` and finds `tomo` with the login shell of the user, so any login shell works.
+- The other machine runs `/bin/sh`, and finds `tomo` through the login shell of the user (`-lc`, then `-ilc` for a
+  PATH in `.zshrc` or `.bashrc`). A banner, an alias, a profile that reads stdin or hangs (5 s for each probe) do
+  not stop the dial; `~/.local/bin/tomo` is the last choice. zsh, bash and sh are tested; fish is not.
 
 ## Tests
 
