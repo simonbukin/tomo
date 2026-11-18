@@ -519,6 +519,18 @@ export const runtimeActivitySchema = z.literal("endpoint_discovered");
 
 export const runtimeProtocolSchema = z.union([z.literal("http"), z.literal("https"), z.literal("tcp")]);
 
+export const scannedSessionSchema = z.object({
+    kind: agentKindSchema,
+    session_id: z.string(),
+    folder: z.string(),
+    folder_exists: z.boolean(),
+    title: z.string().nullable(),
+    branch: z.string().nullable(),
+    updated_at_ms: z.number(),
+    turns: z.number(),
+    worktree_id: z.string().nullable()
+});
+
 export const searchTargetSchema = z.union([z.object({
         "kind": z.literal("file"),
         worktree_id: z.string(),
@@ -584,13 +596,13 @@ export const machineSchema = z.object({
     rtt_ms: z.number().optional()
 });
 
-export const spaceKindSchema = z.union([z.literal("worktree"), z.literal("loose")]);
-
 export const spawnResultSchema = z.object({
     pane: paneSchema,
     tab: tabSchema,
     agent: agentPresenceSchema.nullable()
 });
+
+export const spaceKindSchema = z.union([z.literal("worktree"), z.literal("loose")]);
 
 export const worktreeSchema = z.object({
     id: z.string(),
@@ -724,6 +736,12 @@ export const snapshotSchema = z.object({
     resources: z.array(worktreeResourcesSchema),
     machines: z.array(machineSchema).optional(),
     ui_state: z.unknown()
+});
+
+export const spaceImportedSchema = z.object({
+    worktree: worktreeSchema,
+    created: z.boolean(),
+    spawn: spawnResultSchema
 });
 
 export const reviewListSchema = z.object({

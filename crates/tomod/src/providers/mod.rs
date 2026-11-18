@@ -16,6 +16,7 @@ pub mod pi;
 use anyhow::{Context, Result};
 use serde_json::{Map, Value};
 use crate::subagents::SubagentEvent;
+use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
 use tomo_proto::{AgentCommand, AgentKind, AgentSession, AgentState, Config, IntegrationLevel, IntegrationStatus, Integrations};
@@ -40,6 +41,8 @@ pub struct Provider {
     pub installed: fn(home: &Path) -> bool,
     pub gap: fn(home: &Path, agent: &Path) -> Option<Gap>,
     pub sessions: fn(home: &Path, cwd: &Path) -> Vec<AgentSession>,
+    /// How `scan` finds the sessions of every folder.
+    pub scan: Scan,
     /// The message text of one line of a session file: what the user or the agent wrote, without tool calls,
     /// tool output, or thinking. `None` for every other line.
     pub transcript_text: fn(line: &str) -> Option<String>,
@@ -53,6 +56,21 @@ pub struct Provider {
     pub session_saved: fn(home: &Path, session_ref: &str) -> bool,
     /// The session that the agent's command line resumes, for an agent with no hooks to report it.
     pub argv_session: fn(cmd: &str) -> Option<String>,
+}
+
+/// A session of the store of a provider, with the folder that it ran in.
+#[derive(Debug, Clone)]
+pub struct Found {
+    pub folder: PathBuf,
+    pub session: AgentSession,
+}
+
+/// How a provider lists the sessions of every folder.
+pub enum Scan {
+    /// One file for each session. `parse` reads only the head of a file, and gives `None` for a file with no turn.
+    Files { files: fn(home: &Path) -> Vec<PathBuf>, parse: fn(&Path) -> Option<Found> },
+    /// A store that answers a query: at most `limit` sessions with activity at or after `since_ms`, newest first.
+    Query(fn(home: &Path, since_ms: u64, limit: usize) -> Vec<Found>),
 }
 
 /// What an installed provider still needs before Tomo sees its lifecycle events.
@@ -319,6 +337,62 @@ pub fn sessions(home: &Path, cwd: &Path, limit: usize) -> Vec<AgentSession> {
     list
 }
 
+/// The modification time and the size of a session file. A file with the same stamp gives the same parse.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stamp {
+    pub modified_ms: u64,
+    pub len: u64,
+}
+
+fn stamp(path: &Path) -> Option<Stamp> {
+    let meta = std::fs::metadata(path).ok()?;
+    let modified_ms = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64;
+    Some(Stamp { modified_ms, len: meta.len() })
+}
+
+/// The parse of each session file that a scan read, by path. A scan keeps only the files that it listed.
+#[derive(Default)]
+pub struct ScanCache(HashMap<PathBuf, (Stamp, Option<Found>)>);
+
+impl ScanCache {
+    fn parse(&mut self, path: &Path, stamp: Stamp, parse: fn(&Path) -> Option<Found>) -> Option<Found> {
+        match self.0.get(path) {
+            Some((kept, found)) if *kept == stamp => found.clone(),
+            _ => {
+                let found = parse(path);
+                self.0.insert(path.to_path_buf(), (stamp, found.clone()));
+                found
+            }
+        }
+    }
+}
+
+/// The sessions of every provider and every folder, newest first: at most `limit`, with activity at or after
+/// `since_ms`, and none that `skip` takes. A file scan lists and stats every session file, and parses only the
+/// newest files until it has `limit` sessions. `cache` keeps each parse until its file changes.
+pub fn scan(home: &Path, since_ms: u64, limit: usize, skip: &dyn Fn(&Found) -> bool, cache: &mut ScanCache) -> Vec<Found> {
+    let mut files: Vec<(Stamp, PathBuf, fn(&Path) -> Option<Found>)> = table()
+        .into_iter()
+        .flat_map(|p| match p.scan {
+            Scan::Files { files, parse } => files(home).into_iter().filter_map(|path| stamp(&path).map(|s| (s, path, parse))).collect(),
+            Scan::Query(_) => Vec::new(),
+        })
+        .filter(|(s, _, _)| s.modified_ms >= since_ms)
+        .collect();
+    files.sort_by_key(|(s, path, _)| (std::cmp::Reverse(s.modified_ms), path.clone()));
+    let listed: std::collections::HashSet<&PathBuf> = files.iter().map(|(_, path, _)| path).collect();
+    cache.0.retain(|path, _| listed.contains(path));
+    let from_files: Vec<Found> = files.iter().filter_map(|(s, path, parse)| cache.parse(path, *s, *parse)).filter(|f| !skip(f)).take(limit).collect();
+    let from_queries = table().into_iter().flat_map(|p| match p.scan {
+        Scan::Query(query) => query(home, since_ms, limit),
+        Scan::Files { .. } => Vec::new(),
+    });
+    let mut all: Vec<Found> = from_files.into_iter().chain(from_queries.filter(|f| !skip(f))).collect();
+    all.sort_by_key(|f| std::cmp::Reverse(f.session.updated_at_ms));
+    all.truncate(limit);
+    all
+}
+
 const MAX_SCAN_LINES: usize = 400;
 
 /// Reads only the first lines: a long session file can be hundreds of megabytes.
@@ -530,6 +604,86 @@ mod tests {
         let codex_session = out.iter().find(|s| s.id == "c1").unwrap();
         assert_eq!(codex_session.title.as_deref(), Some("add tests"));
         assert!(out.iter().all(|s| s.kind != AgentKind::Pi), "Pi keeps no session store that Tomo reads");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    fn write_at(path: &Path, text: &str, modified_ms: u64) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+        let at = std::time::UNIX_EPOCH + std::time::Duration::from_millis(modified_ms);
+        std::fs::File::options().write(true).open(path).unwrap().set_modified(at).unwrap();
+    }
+
+    fn claude_line(cwd: &str, text: &str) -> String {
+        format!("{{\"type\":\"user\",\"cwd\":\"{cwd}\",\"message\":{{\"content\":\"{text}\"}}}}\n")
+    }
+
+    /// Sessions of three providers in four folders. The last argument of `write_at` is the time of the last change.
+    fn scan_home() -> PathBuf {
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let home = std::env::temp_dir().join(format!("tomo-scan-{}-{nanos}", std::process::id()));
+        let projects = home.join(".claude/projects");
+        write_at(&projects.join("-w-a/c-new.jsonl"), &claude_line("/w/a", "newest"), 5_000);
+        write_at(&projects.join("-w-a/c-old.jsonl"), &claude_line("/w/a", "oldest"), 1_000);
+        write_at(&projects.join("-w-b-c/c-dot.jsonl"), &claude_line("/w/b.c", "dotted folder"), 4_000);
+        write_at(&projects.join("-w-a/c-empty.jsonl"), "{\"type\":\"mode\"}\n", 6_000);
+        write_at(&projects.join("-w-a/c-new/subagents/agent-1.jsonl"), &claude_line("/w/a", "a subagent"), 7_000);
+        write_at(
+            &home.join(".codex/sessions/2026/11/18/rollout-x.jsonl"),
+            "{\"type\":\"session_meta\",\"payload\":{\"id\":\"x1\",\"cwd\":\"/w/x\"}}\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\",\"message\":\"codex task\"}}\n",
+            3_000,
+        );
+        write_at(
+            &home.join(".pi/agent/sessions/--w-p--/1_p1.jsonl"),
+            "{\"type\":\"session\",\"id\":\"p1\",\"cwd\":\"/w/p\"}\n{\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":\"pi task\"}}\n",
+            2_000,
+        );
+        home
+    }
+
+    fn ids(found: &[Found]) -> Vec<&str> {
+        found.iter().map(|f| f.session.id.as_str()).collect()
+    }
+
+    #[test]
+    fn a_scan_finds_the_sessions_of_every_folder_newest_first() {
+        let home = scan_home();
+        let mut cache = ScanCache::default();
+        let found = scan(&home, 0, 10, &|_| false, &mut cache);
+        assert_eq!(ids(&found), vec!["c-new", "c-dot", "x1", "p1", "c-old"]);
+        let folders: Vec<&Path> = found.iter().map(|f| f.folder.as_path()).collect();
+        assert_eq!(folders, vec![Path::new("/w/a"), Path::new("/w/b.c"), Path::new("/w/x"), Path::new("/w/p"), Path::new("/w/a")]);
+        assert_eq!(found[0].session.title.as_deref(), Some("newest"));
+        assert_eq!(found[2].session.kind, AgentKind::Codex);
+        assert_eq!(found[3].session.kind, AgentKind::Pi);
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_scan_keeps_to_its_limit_its_start_time_and_its_skips() {
+        let home = scan_home();
+        let mut cache = ScanCache::default();
+        assert_eq!(ids(&scan(&home, 0, 2, &|_| false, &mut cache)), vec!["c-new", "c-dot"]);
+        assert_eq!(ids(&scan(&home, 3_000, 10, &|_| false, &mut cache)), vec!["c-new", "c-dot", "x1"]);
+        assert_eq!(ids(&scan(&home, 0, 2, &|f| f.session.id == "c-new", &mut cache)), vec!["c-dot", "x1"], "a skipped session leaves room for the next");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_scan_parses_only_what_it_needs_and_again_after_a_change() {
+        let home = scan_home();
+        let mut cache = ScanCache::default();
+        scan(&home, 0, 1, &|_| false, &mut cache);
+        let parsed: Vec<String> = cache.0.iter().filter(|(_, (_, found))| found.is_some()).map(|(p, _)| p.file_stem().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(parsed, vec!["c-new"]);
+        assert_eq!(cache.0.len(), 2, "the newer file with no turn, and the newest session; no older file");
+        let file = home.join(".claude/projects/-w-a/c-new.jsonl");
+        write_at(&file, &claude_line("/w/moved", "changed"), 5_000);
+        let again = scan(&home, 0, 1, &|_| false, &mut cache);
+        assert_eq!(again[0].folder, Path::new("/w/moved"), "a new size is a new stamp");
+        std::fs::remove_file(&file).unwrap();
+        scan(&home, 0, 1, &|_| false, &mut cache);
+        assert!(!cache.0.contains_key(&file), "a file that is gone leaves the cache");
         let _ = std::fs::remove_dir_all(&home);
     }
 

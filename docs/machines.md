@@ -86,6 +86,29 @@ that address. Remove the machine and add it again if the change is correct.
   (no hello, or no answer for 45 s) deletes the socket before the redial, so a master that hangs on a dead network
   cannot hold the next dial. That master ends on its own.
 
+## Import sessions
+
+Agent sessions that you started outside Tomo stay on the machine where they ran. Import resumes one of them in a
+space on that machine. In the app, open ⌘N, choose the machine, and choose Import. On the command line, use
+`tomo space import --machine <name>`.
+
+- `session_scan {limit, since_ms}` lists the sessions of this machine that no pane runs, newest first. It reads
+  the stores of Claude Code (`~/.claude/projects`), Codex (`~/.codex/sessions`), Pi (`~/.pi/agent/sessions`)
+  and OpenCode (its SQLite file). Each session has its folder, agent, id, title (or first prompt), last activity,
+  and `worktree_id` of the space that holds the folder. The default limit is 200, and the most is 1000.
+- The scan stats every session file, and then parses only the newest files until it has the limit. A parse reads
+  the first 400 lines of a file. The daemon keeps each parse until the time or the size of the file changes, so a
+  second scan reads almost nothing. A large `~/.claude` costs one stat for each file.
+- `space_import {kind, session_id, folder}` finds the space and resumes the session in one call. The space is the
+  deepest worktree that holds the folder, else a loose space at the folder. When there is none, it makes a loose
+  space at the folder. The agent starts in the folder of the session, in a new tab. A session that a pane runs
+  already gives a conflict. A folder that is gone gives an error.
+- A loose space at a parent folder does not hold a session. If it did, a loose space at the home folder would
+  hold every session.
+- Both calls go to a machine through `on_machine` with no extra code. The agent id is under `session_id`, not
+  under `id`, so the id rewrite keeps it. `worktree_id` gets the prefix of the machine.
+- A machine with an older Tomo does not know these calls, and the list shows its error.
+
 ## Files, Finder and editors
 
 Finder and the editor run on this Mac. A file of another machine is on that machine. So, on a space of a machine:

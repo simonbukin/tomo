@@ -280,6 +280,32 @@ mod tests {
         assert_eq!(forged["pane_id"], "studio/attic/0123456789ab", "an id that names a third machine still goes back to studio");
     }
 
+    #[test]
+    fn a_scanned_session_keeps_its_session_id_and_its_space_gets_the_machine() {
+        let scanned = |session_id: &str, worktree_id: Option<&str>| ScannedSession {
+            kind: AgentKind::Claude,
+            session_id: session_id.into(),
+            folder: "/srv/app".into(),
+            folder_exists: true,
+            title: None,
+            branch: None,
+            updated_at_ms: 1,
+            turns: 1,
+            worktree_id: worktree_id.map(str::to_string),
+        };
+        let list = vec![scanned("3b61d147-77c7-4d71-9108-80a0ee8d8b42", Some("0123456789ab")), scanned("0123456789ab", None), scanned("ses_0123456789abAbCdEfGhIjKlMn", None)];
+        let mut v = serde_json::to_value(&list).unwrap();
+        prefix_ids(&mut v, "studio");
+        let back: Vec<ScannedSession> = serde_json::from_value(v).unwrap();
+        assert_eq!(back[0].worktree_id.as_deref(), Some("studio/0123456789ab"));
+        let ids: Vec<&str> = back.iter().map(|s| s.session_id.as_str()).collect();
+        assert_eq!(ids, ["3b61d147-77c7-4d71-9108-80a0ee8d8b42", "0123456789ab", "ses_0123456789abAbCdEfGhIjKlMn"], "even a session id with the shape of a Tomo id");
+        let mut call = json!({ "method": "space_import", "params": { "kind": "claude", "session_id": "0123456789ab", "folder": "/srv/app" } });
+        let before = call.clone();
+        strip_ids(&mut call, "studio");
+        assert_eq!(call, before);
+    }
+
     fn pane(id: &str, wid: &str) -> Pane {
         serde_json::from_value(json!({
             "id": id, "tab_id": "t", "worktree_id": wid, "title": "", "user_title": null, "cwd": "/", "cols": 80, "rows": 24,

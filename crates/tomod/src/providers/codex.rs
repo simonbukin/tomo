@@ -1,4 +1,4 @@
-use super::{root_session, str_field, Gap, HookOutcome, Program, Provider};
+use super::{root_session, str_field, Found, Gap, HookOutcome, Program, Provider};
 use crate::agents::shell_quote;
 use crate::subagents::SubagentEvent;
 use anyhow::Result;
@@ -22,6 +22,7 @@ pub static PROVIDER: Provider = Provider {
     installed,
     gap,
     sessions,
+    scan: super::Scan::Files { files: rollout_files, parse: found },
     transcript_text,
     transcript_messages: None,
     sleep_safe_children: &["codex-code-mode-host"],
@@ -143,12 +144,27 @@ fn transcript_text(line: &str) -> Option<String> {
     message_of(&parsed).map(|(_, text)| text).filter(|t| super::is_prompt(t))
 }
 
+fn rollout_files(home: &Path) -> Vec<PathBuf> {
+    super::jsonl_files(&codex_home(home).join("sessions"), 3)
+}
+
+fn found(path: &Path) -> Option<Found> {
+    read_session(path, &|_| true)
+}
+
 /// Parses one rollout file. `None` when its cwd is not `cwd`.
 pub fn parse_session(path: &Path, cwd: &Path) -> Option<AgentSession> {
+    read_session(path, &|folder| folder == cwd).map(|f| f.session)
+}
+
+/// `None` for a subagent's rollout, and for a cwd that `wanted` refuses. The cwd is in the first line, so a refused
+/// file costs one line of JSON.
+fn read_session(path: &Path, wanted: &dyn Fn(&Path) -> bool) -> Option<Found> {
     let lines = super::read_head(path);
     let meta: Value = serde_json::from_str(lines.first()?).ok()?;
     let payload = meta.get("payload")?;
-    if Path::new(payload.get("cwd")?.as_str()?) != cwd || str_field(payload, "parent_thread_id").is_some() {
+    let folder = PathBuf::from(payload.get("cwd")?.as_str()?);
+    if !wanted(&folder) || str_field(payload, "parent_thread_id").is_some() {
         return None;
     }
     let id = payload.get("id").and_then(Value::as_str)?.to_string();
@@ -159,7 +175,8 @@ pub fn parse_session(path: &Path, cwd: &Path) -> Option<AgentSession> {
         prompts = parsed.iter().filter(user_item).filter_map(|v| v.get("payload").and_then(|p| p.get("content")).and_then(text_of)).collect();
     }
     let title = prompts.iter().find(|t| super::is_prompt(t)).map(|t| super::clip(t));
-    Some(AgentSession { kind: AgentKind::Codex, id, title, branch: None, updated_at_ms: super::modified_at_ms(path)?, turns: prompts.len() as u32, path: path.to_path_buf() })
+    let session = AgentSession { kind: AgentKind::Codex, id, title, branch: None, updated_at_ms: super::modified_at_ms(path)?, turns: prompts.len() as u32, path: path.to_path_buf() };
+    Some(Found { folder, session })
 }
 
 fn hooks_file(home: &Path) -> PathBuf {
