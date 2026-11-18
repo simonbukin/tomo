@@ -46,6 +46,25 @@ export interface SourceResult {
 
 export type Results = Partial<Record<SearchSource, SourceResult>>;
 
+/** The results of each machine that searched. `LOCAL` is this Mac. */
+export type ByOrigin = Record<string, Results>;
+export const LOCAL = "";
+
+/**
+ * One result per source from the results of every machine: this Mac's hits first, then each machine in the order
+ * given. A source is done when every machine that searched is done with it.
+ */
+export function mergeOrigins(byOrigin: ByOrigin, origins: readonly string[]): Results {
+  const sources = [...new Set(origins.flatMap((o) => Object.keys(byOrigin[o] ?? {})))] as SearchSource[];
+  return Object.fromEntries(
+    sources.map((source) => {
+      const parts = origins.map((o) => byOrigin[o]?.[source]);
+      const found = parts.filter((p): p is SourceResult => !!p);
+      return [source, { hits: found.flatMap((p) => p.hits), total: found.reduce((n, p) => n + p.total, 0), done: parts.every((p) => p?.done) }];
+    }),
+  );
+}
+
 /** Keeps the hits of the sources that the next query searches, marked as not done, so the list does not jump while it waits. */
 export const pendingFor = (results: Results, sources: readonly SearchSource[]): Results =>
   Object.fromEntries(sources.flatMap((s) => (results[s] ? [[s, { ...results[s], done: false }]] : [])));

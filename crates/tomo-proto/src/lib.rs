@@ -706,6 +706,9 @@ pub enum Event {
         /// Every match found, also the ones past the limit.
         total: u32,
         done: bool,
+        /// The machine that found these hits. `None`: this machine.
+        #[serde(default)]
+        machine: Option<String>,
     },
 }
 

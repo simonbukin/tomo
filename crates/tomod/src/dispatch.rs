@@ -49,6 +49,15 @@ async fn route_here(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<
             }
             Ok(cleared)
         }
+        call @ Call::Search { .. } => {
+            daemon.handle(client_id, call.clone()).await?;
+            let mut inner = daemon.lock();
+            let machines = match is_peer(&inner, client_id) {
+                true => vec![],
+                false => machines::search_everywhere(&mut inner, client_id, &call),
+            };
+            ok(serde_json::json!({ "machines": machines }))
+        }
         Call::MachineList => ok(machines::views(&daemon.lock())),
         Call::MachineAdd { name, target } => machines::add(daemon, name, target),
         Call::MachineRemove { name } => machines::remove(daemon, &name),

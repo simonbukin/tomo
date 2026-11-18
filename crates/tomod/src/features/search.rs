@@ -263,7 +263,7 @@ impl Search {
         if !self.live(index) {
             return false;
         }
-        let event = Event::SearchResults { query_id: self.id, source, hits, total: total as u32, done };
+        let event = Event::SearchResults { query_id: self.id, source, hits, total: total as u32, done, machine: None };
         if let Ok(text) = serde_json::to_string(&Frame::Event { seq: 0, event }) {
             let _ = self.tx.send(text);
         }

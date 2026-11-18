@@ -25,6 +25,10 @@ A machine name has 1 to 32 lowercase letters, digits or dashes.
 - The call goes on the line at once, so the calls of one client keep their order. The wait for the answer runs
   apart, so a slow call on a machine does not stop the other calls of that client.
 - The app and the CLI have one connection, to this Mac's daemon. They do not know SSH.
+- A search goes to this daemon and to every machine that is connected, each with its own query id on the line.
+  The hits of a machine come back to the client that searched, with the machine in `machine`, in the key and in
+  the ids. The answer to `search` names the machines that got it, so the app knows which results to wait for. A
+  machine that is down is left out at once.
 - A machine answers a peer (`tomo-peer` in the hello) with its own things only. Two Macs that add each other do not
   echo.
 - The settings, themes, mods, insights, reviews and system stats of a machine stay on that machine.

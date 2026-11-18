@@ -909,6 +909,7 @@ export const eventSchema = z.union([z.object({
             source: searchSourceSchema,
             hits: z.array(searchHitSchema),
             total: z.number(),
-            done: z.boolean()
+            done: z.boolean(),
+            machine: z.string().nullable()
         })
     })]);

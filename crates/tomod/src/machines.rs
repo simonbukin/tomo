@@ -84,6 +84,8 @@ pub struct Remote {
     pending: HashMap<u64, oneshot::Sender<Result<Value, RpcError>>>,
     wake: Arc<Notify>,
     generation: u64,
+    /// The searches that went down this line, by the query id there: the client here and its own query id.
+    searches: HashMap<u64, (u64, u64)>,
 }
 
 fn load_rows(inner: &Inner) -> Vec<MachineRow> {
@@ -107,7 +109,7 @@ fn emit_machines(inner: &mut Inner) {
 
 fn new_remote(row: MachineRow, generation: u64) -> Remote {
     let machine = Machine { name: row.name.clone(), target: row.target.clone(), state: MachineState::Connecting, problem: None, host_name: None, version: None };
-    Remote { row, machine, mirror: Mirror::default(), line: None, next_id: 100, pending: HashMap::new(), wake: Arc::new(Notify::new()), generation }
+    Remote { row, machine, mirror: Mirror::default(), line: None, next_id: 100, pending: HashMap::new(), wake: Arc::new(Notify::new()), generation, searches: HashMap::new() }
 }
 
 pub fn start(daemon: &Arc<Daemon>) {
@@ -289,7 +291,9 @@ pub fn route(inner: &Inner, client_id: u64, call: &Call) -> Route {
             Err(e) => Route::Refused(err(ErrorCode::BadRequest, e.to_string())),
         };
     }
-    if peer || inner.remotes.is_empty() {
+    // A search names the worktree on screen only to rank its files first. It goes to every machine
+    // (`search_everywhere`), not to the machine of that worktree.
+    if peer || inner.remotes.is_empty() || matches!(call, Call::Search { .. }) {
         return Route::Here;
     }
     let Ok(v) = serde_json::to_value(call) else { return Route::Here };
@@ -387,6 +391,38 @@ pub fn client_gone(inner: &mut Inner, attached: &std::collections::HashSet<Id>) 
         r.next_id += 1;
         let _ = line.send(json!({ "id": r.next_id, "method": "pane_detach", "params": { "pane_id": pane_id } }).to_string());
     }
+}
+
+/// Sends a search of a client here to every machine that is connected, and gives the names of those machines. A
+/// machine that is down is left out at once. The machine sends its hits to the line, and `take_frame` gives them
+/// to the client that searched. Each search has a new query id on the line, so the searches of two clients here
+/// do not mix there; the daemon there drops the older search of the line, as it does for one client.
+pub fn search_everywhere(inner: &mut Inner, client_id: u64, call: &Call) -> Vec<String> {
+    let Call::Search { query_id, query, sources, limit, worktree_id } = call else { return vec![] };
+    let mut searched = Vec::new();
+    for (name, r) in inner.remotes.iter_mut() {
+        let Some(line) = r.line.clone() else { continue };
+        r.next_id += 1;
+        let there = r.next_id;
+        r.searches.retain(|_, (client, _)| *client != client_id);
+        r.searches.insert(there, (client_id, *query_id));
+        let lead = format!("{name}{MACHINE_SEP}");
+        let here = worktree_id.as_deref().and_then(|w| w.strip_prefix(&lead));
+        let params = json!({ "query_id": there, "query": query, "sources": sources, "limit": limit, "worktree_id": here });
+        let _ = line.send(json!({ "id": there, "method": "search", "params": params }).to_string());
+        searched.push(name.clone());
+    }
+    searched
+}
+
+/// Gives a frame of hits from a machine to the client here that searched, with its own query id.
+fn relay_search(inner: &mut Inner, name: &str, event: Event) {
+    let Event::SearchResults { query_id, source, hits, total, done, .. } = event else { return };
+    let Some(&(client, asked)) = inner.remotes.get(name).and_then(|r| r.searches.get(&query_id)) else { return };
+    let hits = hits.into_iter().map(|h| SearchHit { key: format!("{name}{MACHINE_SEP}{}", h.key), ..h }).collect();
+    let event = Event::SearchResults { query_id: asked, source, hits, total, done, machine: Some(name.to_string()) };
+    let (Some(c), Ok(text)) = (inner.clients.get(&client), serde_json::to_string(&Frame::Event { seq: 0, event })) else { return };
+    let _ = c.tx.send(text);
 }
 
 pub fn broadcast(inner: &mut Inner, method: &str) {
@@ -715,6 +751,7 @@ fn take_frame(daemon: &Arc<Daemon>, name: &str, generation: u64, line: &str) -> 
                 let _ = tx.send(Err(error));
             }
         }
+        Frame::Event { event: event @ Event::SearchResults { .. }, .. } => relay_search(&mut inner, name, event),
         Frame::Event { event, .. } => {
             let addon = daemon.seams.mirror_event.unwrap_or(|_, _| Relay::Forward);
             for effect in r.mirror.apply(event, now_ms(), addon) {
