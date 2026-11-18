@@ -1,7 +1,7 @@
 //! Other machines that this daemon reaches over SSH: one line per machine, the mirror of its state, and the calls
 //! that go down the line. See docs/machines.md.
 
-use crate::daemon::{err, Daemon, Inner};
+use crate::daemon::{err, Daemon, Inner, CLEAR_BEFORE_REPAINT};
 use crate::remote::{self, Effect, Mirror, Relay};
 use anyhow::{Context, Result};
 use base64::engine::general_purpose::STANDARD as B64;
@@ -52,8 +52,6 @@ fn silence_limit() -> Duration {
     std::env::var("TOMO_MACHINE_SILENCE_MS").ok().and_then(|v| v.parse().ok()).map_or(Duration::from_secs(45), Duration::from_millis)
 }
 const CALL_TIMEOUT: Duration = Duration::from_secs(600);
-/// The paint of a reconnect starts on a clean terminal, so the old screen and history do not show twice.
-const CLEAR_BEFORE_REPAINT: &[u8] = b"\x1bc";
 const REDIAL_AFTER_DROP: Duration = Duration::from_millis(250);
 /// The weight of a new round trip in the smoothed value. TCP uses 1/8 (RFC 6298), but it measures far more often
 /// than once in 15 s.
@@ -96,6 +94,26 @@ pub struct Remote {
     ping: Option<(u64, Instant)>,
     /// The smoothed round trip of this line, in milliseconds.
     srtt: Option<f64>,
+    /// The session of the daemon there, from its last hello.
+    session: Option<Id>,
+    /// The output offset there after the last output that this side relayed, for each attached pane. A redial to the
+    /// same session resumes from it.
+    offsets: HashMap<Id, u64>,
+}
+
+/// The features that this side of a line takes and uses. `TOMO_LINE_FEATURES` (a comma list, empty for none) acts as
+/// an older Tomo, for tests.
+fn line_features() -> Vec<String> {
+    match std::env::var("TOMO_LINE_FEATURES") {
+        Ok(list) => list.split(',').map(str::trim).filter(|f| !f.is_empty()).map(str::to_string).collect(),
+        Err(_) => [FEATURE_RESUME].map(str::to_string).to_vec(),
+    }
+}
+
+/// The answer of a daemon to the features in a hello: the ones that it also has.
+pub fn agreed_features(asked: &[String]) -> Vec<String> {
+    let known = line_features();
+    asked.iter().filter(|f| known.contains(f)).cloned().collect()
 }
 
 /// A search of a client here that went down a line: the client, its own query id, and the sources that did not
@@ -165,6 +183,8 @@ fn new_remote(row: MachineRow, generation: u64) -> Remote {
         searches: HashMap::new(),
         ping: None,
         srtt: None,
+        session: None,
+        offsets: HashMap::new(),
     }
 }
 
@@ -235,8 +255,8 @@ fn fail_pending(pending: HashMap<u64, oneshot::Sender<Result<Value, RpcError>>>,
 
 fn emit_remote(inner: &mut Inner, event: Event) {
     let frame = match event {
-        Event::PaneOutput { pane_id, data_base64 } => {
-            let frame = Frame::Event { seq: 0, event: Event::PaneOutput { pane_id: pane_id.clone(), data_base64 } };
+        Event::PaneOutput { pane_id, data_base64, offset } => {
+            let frame = Frame::Event { seq: 0, event: Event::PaneOutput { pane_id: pane_id.clone(), data_base64, offset } };
             let Ok(text) = serde_json::to_string(&frame) else { return };
             for c in inner.clients.values().filter(|c| !c.is_peer() && c.attached.contains(&pane_id)) {
                 let _ = c.tx.send(text.clone());
@@ -415,6 +435,9 @@ enum Attach {
 }
 
 /// Pane output of a remote pane goes to the clients that attached it here; the remote daemon sees one client.
+///
+/// An attach or a detach here ends the resume point of the pane. An attach that goes down now gets a paint and a new
+/// point. An attach while the line is down must get a paint after the redial: its client does not show the output.
 fn track_attach(inner: &mut Inner, client_id: u64, machine: &str, call: &Value) -> Attach {
     let Some(pane) = call["params"]["pane_id"].as_str().map(|p| format!("{machine}{MACHINE_SEP}{p}")) else { return Attach::GoDown };
     let attach = match call["method"].as_str() {
@@ -422,6 +445,9 @@ fn track_attach(inner: &mut Inner, client_id: u64, machine: &str, call: &Value) 
         Some("pane_detach") => false,
         _ => return Attach::GoDown,
     };
+    if let Some(r) = inner.remotes.get_mut(machine) {
+        r.offsets.remove(&pane);
+    }
     let shown = inner.clients.iter().any(|(id, c)| *id != client_id && c.attached.contains(&pane));
     if let Some(c) = inner.clients.get_mut(&client_id) {
         match attach {
@@ -430,7 +456,7 @@ fn track_attach(inner: &mut Inner, client_id: u64, machine: &str, call: &Value) 
         };
     }
     if attach && shown {
-        emit_remote(inner, Event::PaneOutput { pane_id: pane.clone(), data_base64: B64.encode(CLEAR_BEFORE_REPAINT) });
+        emit_remote(inner, Event::PaneOutput { pane_id: pane.clone(), data_base64: B64.encode(CLEAR_BEFORE_REPAINT), offset: None });
     }
     match attach || !inner.clients.values().any(|c| c.attached.contains(&pane)) {
         true => Attach::GoDown,
@@ -444,6 +470,7 @@ pub fn client_gone(inner: &mut Inner, attached: &std::collections::HashSet<Id>) 
     for pane in orphans {
         let Some((machine, pane_id)) = pane.split_once(MACHINE_SEP) else { continue };
         let Some(r) = inner.remotes.get_mut(machine) else { continue };
+        r.offsets.remove(&pane);
         let Some(line) = r.line.clone() else { continue };
         r.next_id += 1;
         let _ = line.send(json!({ "id": r.next_id, "method": "pane_detach", "params": { "pane_id": pane_id } }).to_string());
@@ -749,7 +776,7 @@ async fn talk(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &mpsc::Unbo
 async fn talk_until_end(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &mpsc::UnboundedSender<String>, lines: &mut Lines) -> Result<std::convert::Infallible, Ended> {
     use Ended::{Because, Early};
     let client = format!("tomo-peer/{} host={}", crate::daemon::VERSION, host_name());
-    let _ = tx.send(json!({ "id": 1, "method": "hello", "params": { "protocol": PROTOCOL_VERSION, "client": client } }).to_string());
+    let _ = tx.send(json!({ "id": 1, "method": "hello", "params": { "protocol": PROTOCOL_VERSION, "client": client, "features": line_features() } }).to_string());
     let mut early = Vec::new();
     let hello = match tokio::time::timeout(HELLO_TIMEOUT, answer_of(lines, 1, &mut early)).await {
         Err(_) => return Err(Because(MachineState::Unreachable, format!("no hello in {} s", HELLO_TIMEOUT.as_secs()))),
@@ -843,11 +870,20 @@ fn install(
     first_rtt: Duration,
 ) -> Result<(), Removed> {
     let mut inner = daemon.lock();
-    let attached: Vec<Id> = inner.clients.values().flat_map(|c| c.attached.iter()).filter(|p| machine_of(p) == Some(name)).cloned().collect();
-    for pane in &attached {
-        emit_remote(&mut inner, Event::PaneOutput { pane_id: pane.clone(), data_base64: B64.encode(CLEAR_BEFORE_REPAINT) });
-    }
+    let attached: std::collections::BTreeSet<Id> = inner.clients.values().flat_map(|c| c.attached.iter()).filter(|p| machine_of(p) == Some(name)).cloned().collect();
     let r = inner.remotes.get_mut(name).filter(|r| r.generation == generation).ok_or(Removed)?;
+    let same_session = r.session.as_deref() == Some(hello.session_id.as_str()) && hello.features.iter().any(|f| f == FEATURE_RESUME);
+    let offsets = match same_session {
+        true => std::mem::take(&mut r.offsets),
+        false => HashMap::new(),
+    };
+    r.session = Some(hello.session_id.clone());
+    let attaches: Vec<(Id, Option<Resume>)> =
+        attached.into_iter().map(|pane| (pane.clone(), offsets.get(&pane).map(|&offset| Resume { session_id: hello.session_id.clone(), offset }))).collect();
+    for (pane, _) in attaches.iter().filter(|(_, resume)| resume.is_none()) {
+        emit_remote(&mut inner, Event::PaneOutput { pane_id: pane.clone(), data_base64: B64.encode(CLEAR_BEFORE_REPAINT), offset: None });
+    }
+    let r = inner.remotes.get_mut(name).ok_or(Removed)?;
     let next = Mirror::from_snapshot(snapshot, addons);
     let events = r.mirror.replace_events(&next);
     r.mirror = next;
@@ -860,11 +896,13 @@ fn install(
     r.srtt = Some(rtt);
     r.machine.rtt_ms = Some(rtt.round() as u32);
     let lead = format!("{name}{MACHINE_SEP}");
-    let mut seen = std::collections::HashSet::new();
-    for pane in attached.iter().filter(|p| seen.insert(p.as_str())) {
+    for (pane, resume) in attaches {
         r.next_id += 1;
-        let pane_id = pane.strip_prefix(&lead).unwrap_or(pane);
-        let _ = tx.send(json!({ "id": r.next_id, "method": "pane_attach", "params": { "pane_id": pane_id } }).to_string());
+        let pane_id = pane.strip_prefix(&lead).unwrap_or(&pane);
+        let call = Call::PaneAttach { pane_id: pane_id.to_string(), resume };
+        let mut call = serde_json::to_value(&call).unwrap_or(Value::Null);
+        call["id"] = json!(r.next_id);
+        let _ = tx.send(call.to_string());
     }
     for event in events {
         emit_remote(&mut inner, event);
@@ -903,6 +941,12 @@ fn take_frame(daemon: &Arc<Daemon>, name: &str, generation: u64, line: &str) -> 
             }
         }
         Frame::Event { event: event @ Event::SearchResults { .. }, .. } => relay_search(&mut inner, name, event),
+        Frame::Event { event: Event::PaneOutput { pane_id, data_base64, offset }, .. } => {
+            if let Some(offset) = offset {
+                r.offsets.insert(pane_id.clone(), offset);
+            }
+            emit_remote(&mut inner, Event::PaneOutput { pane_id, data_base64, offset: None });
+        }
         Frame::Event { event, .. } => {
             let addon = daemon.seams.mirror_event.unwrap_or(|_, _| Relay::Forward);
             for effect in r.mirror.apply(event, now_ms(), addon) {
@@ -982,6 +1026,82 @@ mod tests {
         assert!(matches!(told.as_slice(), [Frame::Event { event: Event::MachinesChanged { machines }, .. }] if machines[0].rtt_ms == Some(rtt)), "{told:?}");
         set_state(&daemon, "studio", 1, MachineState::Unreachable, None).unwrap();
         assert_eq!(daemon.lock().remotes["studio"].machine.rtt_ms, None, "a line that is down has no round trip");
+        daemon.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn output_frame(pane_id: &str, bytes: &[u8], offset: u64) -> String {
+        let event = Event::PaneOutput { pane_id: pane_id.into(), data_base64: B64.encode(bytes), offset: Some(offset) };
+        serde_json::to_string(&Frame::Event { seq: 0, event }).unwrap()
+    }
+
+    /// The (bytes, offset) of each pane output that a client here got.
+    fn outputs(rx: &mut mpsc::UnboundedReceiver<String>) -> Vec<(Vec<u8>, Option<u64>)> {
+        std::iter::from_fn(|| rx.try_recv().ok())
+            .filter_map(|text| match serde_json::from_str::<Frame>(&text) {
+                Ok(Frame::Event { event: Event::PaneOutput { data_base64, offset, .. }, .. }) => Some((B64.decode(data_base64).unwrap(), offset)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The `resume` of each `pane_attach` on the line.
+    fn attaches(line: &mut mpsc::UnboundedReceiver<String>) -> Vec<Value> {
+        std::iter::from_fn(|| line.try_recv().ok())
+            .filter_map(|text| serde_json::from_str::<Value>(&text).ok())
+            .filter(|v| v["method"] == "pane_attach")
+            .map(|v| v["params"]["resume"].clone())
+            .collect()
+    }
+
+    async fn redial(daemon: &Arc<Daemon>, session_id: &str, features: &[&str]) -> mpsc::UnboundedReceiver<String> {
+        daemon.lock().clients.insert(99, crate::daemon::Client::new(mpsc::unbounded_channel().0));
+        let snapshot = daemon.handle(99, Call::Subscribe).await.unwrap();
+        daemon.lock().clients.remove(&99);
+        let hello = Hello {
+            protocol: PROTOCOL_VERSION,
+            version: "1".into(),
+            daemon_pid: 1,
+            session_id: session_id.into(),
+            machine_id: None,
+            machine_name: None,
+            features: features.iter().map(|f| f.to_string()).collect(),
+        };
+        let (tx, line) = mpsc::unbounded_channel();
+        install(daemon, "studio", 1, &tx, hello, (serde_json::from_value(snapshot.clone()).unwrap(), snapshot), Duration::ZERO).unwrap();
+        line
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_redial_to_the_same_session_resumes_a_shown_pane_and_else_paints_on_a_clean_terminal() {
+        let (daemon, dir) = test_daemon("resume");
+        let _line = connect(&daemon, "studio", None);
+        let mut app = client(&daemon, 1);
+        daemon.lock().clients.get_mut(&1).unwrap().attached.insert("studio/p1".into());
+        daemon.lock().remotes.get_mut("studio").unwrap().session = Some("s1".into());
+        take_frame(&daemon, "studio", 1, &output_frame("p1", b"hi", 42)).unwrap();
+        assert_eq!(outputs(&mut app), [(b"hi".to_vec(), None)], "the offset of the machine stays on the line");
+
+        let mut line = redial(&daemon, "s1", &[FEATURE_RESUME]).await;
+        assert_eq!(attaches(&mut line), [json!({ "session_id": "s1", "offset": 42 })]);
+        assert!(outputs(&mut app).is_empty(), "a resume does not clear the terminal");
+
+        take_frame(&daemon, "studio", 1, &output_frame("p1", b"more", 46)).unwrap();
+        outputs(&mut app);
+        let mut line = redial(&daemon, "s2", &[FEATURE_RESUME]).await;
+        assert_eq!(attaches(&mut line), [Value::Null], "a new session there has other offsets");
+        assert_eq!(outputs(&mut app), [(CLEAR_BEFORE_REPAINT.to_vec(), None)]);
+
+        take_frame(&daemon, "studio", 1, &output_frame("p1", b"x", 7)).unwrap();
+        let mut line = redial(&daemon, "s2", &[]).await;
+        assert_eq!(attaches(&mut line), [Value::Null], "an older daemon there cannot resume");
+        outputs(&mut app);
+
+        take_frame(&daemon, "studio", 1, &output_frame("p1", b"x", 8)).unwrap();
+        set_state(&daemon, "studio", 1, MachineState::Unreachable, None).unwrap();
+        track_attach(&mut daemon.lock(), 2, "studio", &json!({ "method": "pane_attach", "params": { "pane_id": "p1" } }));
+        let mut line = redial(&daemon, "s2", &[FEATURE_RESUME]).await;
+        assert_eq!(attaches(&mut line), [Value::Null], "a client that attached while the line was down needs a paint");
         daemon.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1082,6 +1202,7 @@ mod tests {
             session_id: "s".into(),
             machine_id: machine_id.map(str::to_string),
             machine_name: None,
+            features: vec![],
         };
         let _line = connect(&daemon, "studio", Some("aaaa1111"));
         assert!(check_identity(&daemon, "studio", 1, &hello(Some("aaaa1111"))).is_ok());

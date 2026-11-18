@@ -408,6 +408,14 @@ ask the program to draw again.
 | live, `rio` or `xterm` engine, no alternate screen | the scrollback without terminal queries, then the modes |
 | ended | the scrollback without terminal queries, with the mouse off |
 
+Each `pane_output` has `offset`: the count of output bytes of the pane after
+it, in this daemon session. A client that still shows the pane up to an
+offset sends `pane_attach` with `resume: {session_id, offset}`. When the
+session is the same and the 1 MB still holds that offset, the daemon sends
+only the bytes after it, and no paint and no nudge. Else the paint starts
+with a terminal reset (`ESC c`), because the client shows an old screen. The
+line to another machine uses this after a redial (`docs/machines.md`).
+
 The nudge makes the PTY one row smaller, then sets the size again after
 50 ms. The program gets two SIGWINCH signals and draws itself at the current
 size. A `pane_resize` in those 50 ms wins, and the nudge does not restore the

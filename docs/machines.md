@@ -61,6 +61,18 @@ later.
 This Tomo refuses a daemon there that answers with another id than at the first hello: a clone, or another host at
 that address. Remove the machine and add it again if the change is correct.
 
+## The line
+
+- The hello of this side has `features`. The daemon there answers with the features that it also has. An older
+  Tomo on either side sends or answers none, and the line works as before.
+- `resume`: this side keeps the offset of the last output that it relayed for each attached pane, and the session
+  id from the hello. A redial to the same session attaches each pane again with `resume`, and gets only the bytes
+  that it missed: no reset, and no flicker. After a restart of the daemon there (a new session), when the 1 MB of
+  the pane no longer holds the offset, or when a client here attached the pane while the line was down, the pane
+  gets a reset and a paint, as before. See docs/architecture.md, "Reattach".
+- `TOMO_LINE_FEATURES` (a comma list, empty for none) sets the features of a daemon, so a test can act as an older
+  Tomo.
+
 ## Files, Finder and editors
 
 Finder and the editor run on this Mac. A file of another machine is on that machine. So, on a space of a machine:

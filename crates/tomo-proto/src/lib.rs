@@ -84,6 +84,10 @@ pub enum Call {
     Hello {
         protocol: u32,
         client: String,
+        /// What the caller can take beyond the plain protocol. The answer names the ones that the daemon uses. See
+        /// docs/machines.md, "The line".
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        features: Vec<String>,
     },
     Status,
     Subscribe,
@@ -278,6 +282,10 @@ pub enum Call {
     },
     PaneAttach {
         pane_id: Id,
+        /// The caller still shows the output of the pane up to this point. When the daemon still has the bytes after
+        /// it, it sends only those, and no paint.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resume: Option<Resume>,
     },
     PaneDetach {
         pane_id: Id,
@@ -627,6 +635,11 @@ pub enum Event {
     PaneOutput {
         pane_id: Id,
         data_base64: String,
+        /// The output offset of the pane after these bytes, counted in this daemon session. A `pane_attach` with
+        /// `resume` takes it back.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        offset: Option<u64>,
     },
     PaneChanged {
         pane: Pane,
@@ -852,6 +865,15 @@ pub fn valid_machine_name(name: &str) -> bool {
     (1..=32).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') && !name.starts_with('-')
 }
 
+/// A point in the output of a pane: the session of the daemon, and the offset in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Resume {
+    pub session_id: Id,
+    pub offset: u64,
+}
+
+pub const FEATURE_RESUME: &str = "resume";
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct Hello {
     pub protocol: u32,
@@ -864,6 +886,10 @@ pub struct Hello {
     /// The host name of the machine that runs the daemon.
     #[serde(default)]
     pub machine_name: Option<String>,
+    /// The features of the hello call that this daemon uses on this connection.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub features: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

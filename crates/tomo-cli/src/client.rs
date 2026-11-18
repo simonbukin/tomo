@@ -86,7 +86,7 @@ impl Client {
         let stream = UnixStream::connect(socket_path()).await?;
         let (rd, wr) = stream.into_split();
         let client = Client { writer: Mutex::new(wr), reader: Mutex::new(BufReader::new(rd).lines()), next_id: AtomicU64::new(1) };
-        match client.call::<Hello>(Call::Hello { protocol: PROTOCOL_VERSION, client: format!("tomo-cli/{} pane={}", env!("CARGO_PKG_VERSION"), std::env::var("TOMO_PANE_ID").unwrap_or_default()) }).await {
+        match client.call::<Hello>(Call::Hello { protocol: PROTOCOL_VERSION, client: format!("tomo-cli/{} pane={}", env!("CARGO_PKG_VERSION"), std::env::var("TOMO_PANE_ID").unwrap_or_default()), features: vec![] }).await {
             Ok(_) => Ok(client),
             Err(e) if e.to_string().contains("unsupported") => {
                 eprintln!("tomo: stopping a daemon from an older Tomo version");

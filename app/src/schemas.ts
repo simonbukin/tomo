@@ -320,7 +320,8 @@ export const helloSchema = z.object({
     daemon_pid: z.number(),
     session_id: z.string(),
     machine_id: z.string().nullable(),
-    machine_name: z.string().nullable()
+    machine_name: z.string().nullable(),
+    features: z.array(z.string()).optional()
 });
 
 export const hookAgentSchema = z.object({
@@ -787,7 +788,8 @@ export const eventSchema = z.union([z.object({
         "event": z.literal("pane_output"),
         "data": z.object({
             pane_id: z.string(),
-            data_base64: z.string()
+            data_base64: z.string(),
+            offset: z.number().optional()
         })
     }), z.object({
         "event": z.literal("pane_changed"),
