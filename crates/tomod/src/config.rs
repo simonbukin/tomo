@@ -302,7 +302,6 @@ pub fn load(path: &Path) -> Result<Config> {
     load_checked(path).map(|(cfg, _)| cfg)
 }
 
-/// The folder of a person's own themes, next to config.toml.
 pub fn themes_dir(config: &Path) -> PathBuf {
     config.parent().map(|d| d.join("themes")).unwrap_or_else(|| PathBuf::from("themes"))
 }

@@ -114,7 +114,6 @@ export const count = (name: string, source: string, input: ModInput): Promise<Re
 
 export const act = (name: string, source: string, action: string, input: ModInput): Promise<Reply<null>> => call<null>(name, source, { kind: "action", action, input });
 
-/** Stops the workers of mods that are gone or turned off. */
 export function keepOnly(names: readonly string[]): void {
   [...running.entries()].filter(([name]) => !names.includes(name)).forEach(([name, r]) => {
     stop(r, "off");

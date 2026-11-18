@@ -184,16 +184,17 @@ label:has(> input[type="checkbox"]), input[type="checkbox"] { cursor: pointer; }
 .addon-desc { grid-column: 1 / -1; margin: 0; color: var(--fg-2); font-size: var(--fs-1); line-height: 1.45; }
 
 .theme-grid { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: var(--sp-2); }
-.theme-card { display: flex; flex-direction: column; gap: 6px; padding: 0; background: none; border: 0; box-shadow: none; color: var(--fg-2); text-align: left; cursor: pointer; }
+.theme-card { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-2); height: auto; padding: 0; background: none; border: 0; box-shadow: none; color: var(--fg-2); text-align: left; cursor: pointer; }
 .theme-swatch { position: relative; display: block; height: 64px; overflow: hidden; border-radius: var(--radius-sm); }
-.theme-swatch-chrome { position: absolute; inset: 0 0 auto 0; height: 14px; display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 0 6px; }
-.theme-swatch-chrome i { width: 5px; height: 5px; border-radius: 50%; }
-.theme-swatch-text { position: absolute; left: 8px; bottom: 6px; font-size: 18px; font-weight: 600; line-height: 1; }
-.theme-swatch-accent { position: absolute; right: 8px; bottom: 9px; width: 18px; height: 4px; border-radius: 2px; }
-.theme-card-label { display: flex; align-items: baseline; gap: 6px; font-size: var(--fs-1); }
+.theme-swatch-chrome { position: absolute; inset: 0 0 auto 0; height: 14px; display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); padding: 0 var(--sp-2); }
+.theme-swatch-chrome i { width: 4px; height: 4px; border-radius: var(--radius-sm); }
+.theme-swatch-text { position: absolute; left: var(--sp-2); bottom: var(--sp-2); font-size: var(--fs-4); font-weight: 600; line-height: 1; }
+.theme-swatch-accent { position: absolute; right: var(--sp-2); bottom: var(--sp-2); width: var(--sp-4); height: 4px; border-radius: var(--radius-sm); }
+.theme-card-label { display: flex; align-items: baseline; gap: var(--sp-1); font-size: var(--fs-1); }
 .theme-card-own { font-size: var(--fs-0); color: var(--fg-3); }
 .theme-card[aria-checked="true"] { color: var(--fg); }
 .theme-card[aria-checked="true"] .theme-swatch { outline: 2px solid var(--accent); outline-offset: 2px; }
+.theme-card:hover { background: none; }
 .theme-card:hover .theme-swatch { outline: 1px solid var(--line-strong); outline-offset: 2px; }
 .theme-card[aria-checked="true"]:hover .theme-swatch { outline: 2px solid var(--accent); }
 .theme-card:focus-visible { outline: none; }
@@ -203,7 +204,7 @@ label:has(> input[type="checkbox"]), input[type="checkbox"] { cursor: pointer; }
 .insight-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) 120px 40px; align-items: center; column-gap: var(--sp-2); height: var(--u); box-shadow: inset 0 -1px 0 var(--line); font-size: var(--fs-1); }
 .insight-kind { font-family: var(--mono); font-size: var(--fs-0); color: var(--fg-3); }
 .insight-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
-.insight-bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.insight-bar { height: 4px; background: var(--line); border-radius: var(--radius-sm); overflow: hidden; }
 .insight-bar > span { display: block; height: 100%; background: var(--fg-2); }
 .insight-count { text-align: right; font-family: var(--mono); color: var(--fg-2); }
 .insight-unused { font-size: var(--fs-0); line-height: 1.7; color: var(--fg-3); }

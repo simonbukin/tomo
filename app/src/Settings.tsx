@@ -6,7 +6,9 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { allActions, applyZoom } from "./actions";
 import { rpc, rpcParsed } from "./api";
 import { openConfigFile, setConfig } from "./commands/settings";
-import { Button, IconButton } from "./components/ui";
+import { Button, IconButton, SkeletonRows } from "./components/ui";
+import { INSIGHTS_EMPTY } from "./emptyStates";
+import { EmptyState } from "./states";
 import { describeBinding } from "./keys";
 import { bindingFromEvent, SETTINGS_SECTIONS, splitList, type SettingsSection } from "./settingsModel";
 import { failToast, getState, setState, setUi, showStatus, toast, useStore } from "./store";
@@ -139,7 +141,7 @@ function ColorField({ token, value, overridden }: { token: Token; value: string;
 function ThemeCard({ theme, selected, onPick }: { theme: ThemeFile; selected: boolean; onPick: () => void }) {
   const { palette: p } = resolveTheme({ name: theme.name, light: theme.name, dark: theme.name, colors: {} }, theme.scheme === "dark", [theme]);
   return (
-    <button type="button" role="radio" aria-checked={selected} className="theme-card" onClick={onPick} data-insight={`Theme ${theme.name}`}>
+    <Button variant="ghost" role="radio" aria-checked={selected} className="theme-card" onClick={onPick} data-insight={`Theme ${theme.name}`}>
       <span className="theme-swatch" style={{ background: p.bg, color: p.fg, boxShadow: `inset 0 0 0 1px ${p.border}` }} aria-hidden>
         <span className="theme-swatch-chrome" style={{ background: p.surface }}>
           <i style={{ background: p.working }} />
@@ -152,7 +154,7 @@ function ThemeCard({ theme, selected, onPick }: { theme: ThemeFile; selected: bo
         {theme.label}
         {!theme.builtin && <span className="theme-card-own">yours</span>}
       </span>
-    </button>
+    </Button>
   );
 }
 
@@ -347,7 +349,7 @@ function InsightsSection() {
     const since_ms = Date.now() - INSIGHT_DAYS * 24 * 3600 * 1000;
     rpc<InsightsReport>("insights_report", { since_ms }).then(setReport).catch(failToast("Could not read insights"));
   }, []);
-  if (!report) return <div className="faint">loading...</div>;
+  if (!report) return <SkeletonRows count={6} label="loading insights" />;
   const total = report.counts.reduce((n, c) => n + c.count, 0);
   const top = report.counts.slice(0, 15);
   const most = Math.max(1, ...top.map((c) => c.count));
@@ -357,7 +359,7 @@ function InsightsSection() {
         What you used in the last {INSIGHT_DAYS} days, recorded on this Mac only. Tomo records a command, a setting, or a control's label, never a path, a branch, or what you type. <code>tomo insights</code> prints the same.
       </p>
       {total === 0 ? (
-        <p className="settings-note">Nothing yet. Use Tomo for a while, then look again.</p>
+        <EmptyState title={INSIGHTS_EMPTY.title} detail={INSIGHTS_EMPTY.detail} />
       ) : (
         <div className="insight-list">
           {top.map((c) => (

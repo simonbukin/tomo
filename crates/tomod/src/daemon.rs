@@ -2883,7 +2883,7 @@ const INSIGHTS_CATALOG: &str = "insights.catalog";
 const SCREEN_TAIL_BYTES: usize = 4096;
 
 /// Where a saved screen ends in a holder's replay: just after the last place the saved tail appears. `None` when the
-/// tail is missing from the replay or empty, so the screen cannot be trusted to match.
+/// tail is missing from the replay or empty, so Tomo cannot trust the screen to match.
 fn resume_point(replay: &[u8], tail: &[u8]) -> Option<usize> {
     if tail.is_empty() || tail.len() > replay.len() {
         return None;

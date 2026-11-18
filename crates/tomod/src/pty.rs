@@ -248,7 +248,7 @@ pub struct PtySession {
     detached: Arc<std::sync::atomic::AtomicBool>,
 }
 
-/// Input that waits for a pane that does not read. Below the holder's own limit, so the holder keeps reading frames.
+/// Input that waits for a pane that does not read. Below the holder's own limit, so the holder still reads frames.
 const INPUT_QUEUE_LIMIT: usize = 8 << 20;
 
 /// Starts a holder for `spec` and waits until it listens. Tests run the same server in a thread,
