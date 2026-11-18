@@ -50,15 +50,19 @@ interface Running {
   next: number;
   waiting: Map<number, (reply: Reply<unknown>) => void>;
   stopped: string | null;
+  stoppedAt: number;
 }
 
 const running = new Map<string, Running>();
+
+/** A stopped mod starts again after this, so one slow moment, such as a busy app start, does not end it for good. */
+export const RETRY_MS = 30_000;
 
 function start(name: string, source: string): Running {
   const modUrl = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
   const hostUrl = URL.createObjectURL(new Blob([HOST], { type: "text/javascript" }));
   const worker = new Worker(hostUrl, { type: "module", name: modUrl });
-  const r: Running = { source, worker, urls: [modUrl, hostUrl], next: 1, waiting: new Map(), stopped: null };
+  const r: Running = { source, worker, urls: [modUrl, hostUrl], next: 1, waiting: new Map(), stopped: null, stoppedAt: 0 };
   worker.onmessage = ({ data }) => {
     const done = r.waiting.get(data.id);
     r.waiting.delete(data.id);
@@ -73,6 +77,7 @@ function stop(r: Running, why: string): void {
   r.worker?.terminate();
   r.worker = null;
   r.stopped = why;
+  r.stoppedAt = Date.now();
   r.urls.forEach((u) => URL.revokeObjectURL(u));
   r.waiting.forEach((done) => done({ ok: false, error: why }));
   r.waiting.clear();
@@ -81,7 +86,7 @@ function stop(r: Running, why: string): void {
 /** The worker for this source: a changed source starts a fresh one, which also clears the mod's own state. */
 function worker(name: string, source: string): Running {
   const r = running.get(name);
-  if (r && r.source === source) return r;
+  if (r && r.source === source && !(r.stopped && Date.now() - r.stoppedAt >= RETRY_MS)) return r;
   if (r) stop(r, "replaced");
   return start(name, source);
 }
@@ -91,7 +96,7 @@ function call<T>(name: string, source: string, message: Record<string, unknown>,
   if (!r.worker) return Promise.resolve({ ok: false, error: r.stopped ?? "stopped" });
   const id = r.next++;
   return new Promise((resolve) => {
-    const timer = window.setTimeout(() => stop(r, `took longer than ${limitMs} ms, so Tomo stopped it; save the file to try again`), limitMs);
+    const timer = window.setTimeout(() => stop(r, `took longer than ${limitMs} ms, so Tomo stopped it and tries again in ${RETRY_MS / 1000} s`), limitMs);
     r.waiting.set(id, (reply) => {
       window.clearTimeout(timer);
       resolve(reply as Reply<T>);
