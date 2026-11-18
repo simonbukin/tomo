@@ -62,6 +62,9 @@
 .runtime-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .runtime-label { color: var(--fg); }
 .runtime-row .mono { font-size: var(--fs-1); }
+.runtime-forward { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding-bottom: var(--sp-2); font-size: var(--fs-0); }
+.runtime-forward > span { flex: 1 1 auto; min-width: 0; }
+.runtime-failed { color: var(--danger); }
 .checkpoint-banner { display: flex; align-items: center; gap: var(--inset); height: var(--u); padding: 0 var(--inset); box-shadow: inset 0 -1px 0 var(--line); background: var(--bg-1); font-size: var(--fs-2); color: var(--fg); }
 .checkpoint-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

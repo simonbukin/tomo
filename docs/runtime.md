@@ -52,6 +52,7 @@ source, not the Actions addon. The endpoint carries:
 | `label`          | The source label, when the pane has a source; else the package and the script that started the process (`web app` for the `app` script of `@acme/web`), when a package script started it |
 | `pid`, `process` | The listening process and its name                      |
 | `host`, `port`   | From `lsof`; `*`, `0.0.0.0`, `::`, `[::]` become `localhost` |
+| `all_interfaces` | True for `*`, `0.0.0.0`, `::`, `[::]`: another host can reach the port |
 | `protocol`       | `http` or `tcp`; see below                              |
 | `status`         | The status of `HEAD /` when the port speaks HTTP        |
 | `probing`        | True while the port is not HTTP yet and the probe tries again |
@@ -105,10 +106,21 @@ Without an argument it uses `TOMO_WORKTREE_ID`, else every worktree.
 `--json` prints the `RuntimeEndpoint` list. The snapshot that `subscribe`
 returns carries the same list in `endpoints`.
 
+## A space on another machine
+
+The daemon of that machine finds the port, and its `host` is `localhost` of that machine. The app does not open
+that address on this Mac. "open on this Mac" forwards the port over SSH first and then opens the address of the
+forward. The top bar popover and the "ports" section of the inspector show the state of each forward, with "stop
+forward". The app line, the "Open App" link and the Apps view have a link only while the forward is on. See
+[machines.md](machines.md#ports).
+
+Detection is the same `lsof` scan on that machine. Tomo does not read a URL from the terminal output: the socket
+scan already finds each port, with the pane that owns it.
+
 ## In the GUI
 
-The addon draws the runtime button of the worktree top bar, the endpoint
-menu, the palette entries, an app line for each HTTP endpoint on the worktree
+The addon draws the runtime button of the worktree top bar, the "ports"
+section of the inspector, the endpoint menu, the palette entries, an app line for each HTTP endpoint on the worktree
 row (`web  :3003`, with the address and the uptime in the hover card), and
 the endpoints that no pane source owns in the overflow menu. It gives the
 checkpoint banner and the Activity rows their "Open App" link through the

@@ -33,10 +33,17 @@ pub struct Listener {
     pub port: u16,
 }
 
+/// A socket that `lsof` shows on one of these hosts listens on all addresses.
+pub fn is_all_interfaces(host: &str) -> bool {
+    matches!(host, "*" | "0.0.0.0" | "::" | "[::]")
+}
+
+/// The host that a client on the same machine uses. A link for a space of another machine goes through a forward
+/// instead (docs/machines.md, "Ports").
 pub fn normalise_host(host: &str) -> String {
-    match host {
-        "*" | "0.0.0.0" | "::" | "[::]" => "localhost".to_string(),
-        h => h.to_string(),
+    match is_all_interfaces(host) {
+        true => "localhost".to_string(),
+        false => host.to_string(),
     }
 }
 
@@ -213,6 +220,7 @@ mod tests {
             probing: false,
             host: "localhost".into(),
             port,
+            all_interfaces: true,
             label: None,
             discovered_at_ms: 0,
             source: None,
@@ -227,6 +235,8 @@ mod tests {
         assert_eq!(normalise_host("*"), "localhost");
         assert_eq!(normalise_host("[::]"), "localhost");
         assert_eq!(normalise_host("127.0.0.1"), "127.0.0.1");
+        assert!(is_all_interfaces("*") && is_all_interfaces("0.0.0.0") && is_all_interfaces("[::]"));
+        assert!(!is_all_interfaces("127.0.0.1") && !is_all_interfaces("[::1]"));
         assert!(is_shell("-zsh") && is_shell("/bin/bash") && !is_shell("node"));
     }
 

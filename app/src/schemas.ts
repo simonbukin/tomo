@@ -283,6 +283,10 @@ export const fileWrittenSchema = z.object({
     mtime_ms: z.number()
 });
 
+export const forwardStateSchema = z.union([z.literal("starting"), z.literal("on"), z.literal("waiting"), z.literal("failed")]);
+
+export const forwardViaSchema = z.union([z.literal("line"), z.literal("ssh")]);
+
 export const fsEntrySchema = z.object({
     name: z.string(),
     rel_path: z.string(),
@@ -481,6 +485,22 @@ export const paneSnapshotSchema = z.object({
     data_base64: z.string()
 });
 
+export const portForwardSchema = z.object({
+    machine: z.string(),
+    worktree_id: z.string(),
+    remote_port: z.number(),
+    local_port: z.number().nullable(),
+    state: forwardStateSchema,
+    via: forwardViaSchema.nullable(),
+    problem: z.string().nullable(),
+    url: z.string().nullable()
+});
+
+export const portForwardedSchema = z.object({
+    url: z.string(),
+    local_port: z.number()
+});
+
 export const prStatusResultSchema = z.object({
     available: z.boolean(),
     reason: z.string().nullable(),
@@ -565,6 +585,7 @@ export const runtimeEndpointSchema = z.object({
     probing: z.boolean(),
     host: z.string(),
     port: z.number(),
+    all_interfaces: z.boolean().optional(),
     label: z.string().nullable(),
     discovered_at_ms: z.number(),
     source: paneSourceSchema.nullable()
@@ -743,6 +764,7 @@ export const snapshotSchema = z.object({
     attention: z.array(attentionItemSchema),
     resources: z.array(worktreeResourcesSchema),
     machines: z.array(machineSchema).optional(),
+    forwards: z.array(portForwardSchema).optional(),
     ui_state: z.unknown()
 });
 
@@ -918,6 +940,11 @@ export const eventSchema = z.union([z.object({
         "event": z.literal("machines_changed"),
         "data": z.object({
             machines: z.array(machineSchema)
+        })
+    }), z.object({
+        "event": z.literal("ports_changed"),
+        "data": z.object({
+            forwards: z.array(portForwardSchema)
         })
     }), z.object({
         "event": z.literal("search_results"),

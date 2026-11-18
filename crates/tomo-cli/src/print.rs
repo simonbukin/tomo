@@ -254,6 +254,29 @@ pub fn machines(machines: &[Machine], json: bool) {
     });
 }
 
+pub fn port_forwarded(f: &PortForwarded, port: u16, json: bool) {
+    match (json, f.local_port == port) {
+        (true, _) => emit_json(f),
+        (false, true) => println!("{}", f.url),
+        (false, false) => println!("{}  (port {port} is in use here)", f.url),
+    }
+}
+
+pub fn ports(forwards: &[PortForward], json: bool) {
+    if json {
+        return emit_json(&forwards);
+    }
+    if forwards.is_empty() {
+        println!("no forwards");
+    }
+    forwards.iter().for_each(|f| {
+        let state = serde_json::to_value(f.state).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
+        let here = f.local_port.map_or("-".to_string(), |p| format!(":{p}"));
+        let about = f.url.iter().chain(&f.problem).cloned().collect::<Vec<_>>().join("  ");
+        println!("{}:{:<6} {:<7} {:<9} {:<14} {}", f.machine, f.remote_port, here, state, f.worktree_id, about);
+    });
+}
+
 pub fn machine_updated(name: &str, version: &str, json: bool) {
     match json {
         true => emit_json(&serde_json::json!({ "machine": name, "version": version })),

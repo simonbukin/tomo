@@ -117,6 +117,20 @@ pub enum Call {
     MachineDial {
         name: String,
     },
+    /// Forwards a port of a space on another machine to this Mac, over the SSH connection of the line to that
+    /// machine, and gives the address here (`PortForwarded`). A space of this Mac gets its own address. See
+    /// docs/machines.md, "Ports".
+    PortForward {
+        worktree_id: Id,
+        port: u16,
+    },
+    /// Stops the forward of a port of a space on another machine.
+    PortUnforward {
+        worktree_id: Id,
+        port: u16,
+    },
+    /// The forwards of this daemon.
+    PortList,
     ConfigGet,
     ConfigCheck,
     /// Edits one dotted key in config.toml in place and keeps comments. A null `value` removes the key.
@@ -727,6 +741,10 @@ pub enum Event {
     MachinesChanged {
         machines: Vec<Machine>,
     },
+    /// All the forwards of this daemon, after a change of one.
+    PortsChanged {
+        forwards: Vec<PortForward>,
+    },
     /// Hits of one source for one `search` call. Sent only to the client that searched. Each frame of a source
     /// holds all its hits so far, best first; `done` marks the last frame of that source.
     SearchResults {
@@ -832,6 +850,51 @@ pub struct Machine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub rtt_ms: Option<u32>,
+}
+
+/// A forward of a port of another machine to this Mac. See docs/machines.md, "Ports".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PortForward {
+    pub machine: String,
+    /// The space that asked for the forward, with the prefix of the machine.
+    pub worktree_id: Id,
+    pub remote_port: u16,
+    /// The port on this Mac: the remote port when it was free here, else the next free port. Absent before the first
+    /// start.
+    pub local_port: Option<u16>,
+    pub state: ForwardState,
+    /// How the forward goes: on the SSH connection of the line, or on an ssh of its own.
+    pub via: Option<ForwardVia>,
+    /// Why the forward is not on.
+    pub problem: Option<String>,
+    /// `http://localhost:<local_port>` while the forward is on.
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ForwardState {
+    Starting,
+    On,
+    /// The line is down. The forward starts again when the line is up.
+    Waiting,
+    Failed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ForwardVia {
+    /// `ssh -O forward` on the shared SSH connection of the line.
+    Line,
+    /// An `ssh -N -L` of its own, when the line shares no connection.
+    Ssh,
+}
+
+/// The answer to `port_forward`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PortForwarded {
+    pub url: String,
+    pub local_port: u16,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -1763,6 +1826,10 @@ pub struct CoreSnapshot {
     #[serde(default)]
     #[ts(as = "Option<Vec<Machine>>", optional)]
     pub machines: Vec<Machine>,
+    /// Absent from a daemon older than port forwards.
+    #[serde(default)]
+    #[ts(as = "Option<Vec<PortForward>>", optional)]
+    pub forwards: Vec<PortForward>,
     #[ts(type = "unknown")]
     pub ui_state: Value,
 }
@@ -1930,6 +1997,8 @@ mod bindings {
         RpcError::export_all(&cfg).unwrap();
         Hello::export_all(&cfg).unwrap();
         Machine::export_all(&cfg).unwrap();
+        PortForward::export_all(&cfg).unwrap();
+        PortForwarded::export_all(&cfg).unwrap();
         ArchiveResult::export_all(&cfg).unwrap();
         AgentSession::export_all(&cfg).unwrap();
         ScannedSession::export_all(&cfg).unwrap();

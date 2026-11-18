@@ -32,6 +32,8 @@ fn is_slow(call: &Call) -> bool {
         || matches!(
             call,
             Call::SessionScan { .. }
+                | Call::PortForward { .. }
+                | Call::PortUnforward { .. }
                 | Call::RepoAdd { .. }
                 | Call::RepoRemove { .. }
                 | Call::RepoClone { .. }

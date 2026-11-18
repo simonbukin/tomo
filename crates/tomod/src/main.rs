@@ -15,6 +15,7 @@ mod login_env;
 mod machines;
 mod monitor;
 mod moves;
+mod ports;
 mod procs;
 mod program_status;
 mod providers;
@@ -160,6 +161,7 @@ async fn run(args: Args) -> Result<()> {
         _ = tokio::signal::ctrl_c() => tracing::info!("interrupted"),
         _ = sigterm.recv() => tracing::info!("terminated"),
     }
+    ports::stop_all(&daemon).await;
     match daemon.kill_panes_on_stop.load(std::sync::atomic::Ordering::SeqCst) {
         true => daemon.shutdown(),
         false => daemon.detach_panes(),

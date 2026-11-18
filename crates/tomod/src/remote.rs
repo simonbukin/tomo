@@ -211,7 +211,8 @@ impl Mirror {
             | Event::SystemStats { .. }
             | Event::Diagnostic { .. }
             | Event::SearchResults { .. }
-            | Event::MachinesChanged { .. } => vec![],
+            | Event::MachinesChanged { .. }
+            | Event::PortsChanged { .. } => vec![],
             other => match addon(&mut self.addons, &other) {
                 Relay::Forward => vec![Forward(other)],
                 Relay::Drop => vec![],

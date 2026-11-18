@@ -30,6 +30,11 @@ pub struct RuntimeEndpoint {
     pub probing: bool,
     pub host: String,
     pub port: u16,
+    /// True when the socket listens on all addresses (`*`, `0.0.0.0`, `::`), so another host can reach it. Absent
+    /// from a daemon older than this field.
+    #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
+    pub all_interfaces: bool,
     pub label: Option<String>,
     pub discovered_at_ms: u64,
     /// The source of the pane when the endpoint was found. A client finds the endpoints of one source by it.
@@ -76,6 +81,7 @@ mod tests {
             probing,
             host: "localhost".into(),
             port: 3000,
+            all_interfaces: true,
             label: None,
             discovered_at_ms: 0,
             source: None,

@@ -259,6 +259,7 @@ mod tests {
             probing: false,
             host: "localhost".into(),
             port: 3000,
+            all_interfaces: true,
             label: None,
             discovered_at_ms: now_ms(),
             source: None,
