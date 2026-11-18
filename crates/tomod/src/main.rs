@@ -3,6 +3,7 @@ mod addons;
 mod agents;
 mod config;
 mod daemon;
+mod desktop;
 mod dispatch;
 mod events;
 mod features;

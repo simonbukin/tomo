@@ -62,7 +62,7 @@ pub fn open_location(editor: &[String], path: &Path, line: Option<u32>, col: Opt
     match spawn_detached(&argv, cwd) {
         Ok(()) => None,
         Err(e) => {
-            let _ = spawn_detached(&["open".to_string(), path.to_string_lossy().into_owned()], cwd);
+            let _ = spawn_detached(&crate::desktop::default_app(path, false), cwd);
             Some(format!("{} did not start ({e}); opened with the default app instead", argv.first().map(String::as_str).unwrap_or("editor")))
         }
     }

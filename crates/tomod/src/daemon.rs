@@ -1,6 +1,7 @@
 use crate::activity;
 use crate::agents;
 use crate::config::{self, Paths};
+use crate::desktop;
 use crate::events;
 use crate::features::{editor, reopen};
 use crate::git;
@@ -2084,7 +2085,7 @@ impl Daemon {
         };
         let path = safe_join(&root, &rel_path).ok_or_else(|| err(ErrorCode::BadRequest, "path escapes worktree"))?;
         let argv: Vec<String> = match target {
-            ExternalTarget::Finder => vec!["open".into(), "-R".into(), path.to_string_lossy().into_owned()],
+            ExternalTarget::Finder => desktop::reveal(&path).ok_or_else(|| err(ErrorCode::Unsupported, "this machine has no file manager to show the file in"))?,
             ExternalTarget::Editor => {
                 let mut argv: Vec<String> = editor.iter().map(|a| a.replace("{path}", &path.to_string_lossy())).collect();
                 if !editor.iter().any(|a| a.contains("{path}")) {
@@ -2106,7 +2107,8 @@ impl Daemon {
         match launched {
             Ok(_) => Ok(Value::Null),
             Err(e) if target == ExternalTarget::Editor => {
-                let _ = std::process::Command::new("open").arg(&path).spawn();
+                let fallback = desktop::default_app(&path, false);
+                let _ = std::process::Command::new(&fallback[0]).args(&fallback[1..]).spawn();
                 let mut inner = self.lock();
                 Self::emit(
                     &mut inner,
