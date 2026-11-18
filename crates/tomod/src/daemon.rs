@@ -1469,6 +1469,7 @@ impl Daemon {
             }
         }
         self.end_orphan_holders(&inner);
+        self.remove_unused_screens();
         if let Err(e) = inner.store.attention_resolve_orphans(now_ms()) {
             tracing::warn!("resolve attention of closed panes: {e}");
         }
@@ -1528,7 +1529,7 @@ impl Daemon {
         for (id, pane) in &inner.panes {
             if let Some(saved) = pane.screen.as_ref().and_then(|s| s.save()) {
                 let _ = std::fs::write(self.paths.scrollback_dir.join(format!("{id}.screen")), saved);
-                let _ = std::fs::write(self.paths.scrollback_dir.join(format!("{id}.tail")), pane.scrollback.tail(SCREEN_TAIL_BYTES));
+                let _ = std::fs::write(self.paths.scrollback_dir.join(format!("{id}.tail")), pane.scrollback.last_bytes(SCREEN_TAIL_BYTES));
             }
             self.persist_scrollback(&inner, id);
         }
@@ -2893,6 +2894,18 @@ fn resume_point(replay: &[u8], tail: &[u8]) -> Option<usize> {
 
 impl Daemon {
     /// The screen and tail that the previous daemon saved for a pane, read once: a later reattach must not reuse them.
+    /// A saved screen that no reattach took, after a reboot or for a pane that ended while the daemon was down.
+    fn remove_unused_screens(&self) {
+        let Ok(entries) = std::fs::read_dir(&self.paths.scrollback_dir) else { return };
+        entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|ext| ext == "screen" || ext == "tail"))
+            .for_each(|p| {
+                let _ = std::fs::remove_file(p);
+            });
+    }
+
     fn take_saved_screen(&self, pane_id: &str) -> Option<(Vec<u8>, Vec<u8>)> {
         let [screen, tail] = ["screen", "tail"].map(|ext| self.paths.scrollback_dir.join(format!("{pane_id}.{ext}")));
         let saved = std::fs::read(&screen).ok().zip(std::fs::read(&tail).ok());
@@ -3293,6 +3306,25 @@ pub(crate) mod tests {
         let again = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
         again.restore().unwrap();
         assert_eq!(order(&again), "c* a d b", "the pins and the order survive a restart");
+        again.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_saved_screen_that_no_pane_takes_is_deleted_at_restore() {
+        let (dir, _repo) = repo_fixture("stale-screen");
+        let scrollback_dir = Paths::new(dir.join("data")).scrollback_dir;
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.shutdown();
+        let stale = ["gone.screen", "gone.tail"].map(|f| scrollback_dir.join(f));
+        std::fs::create_dir_all(&scrollback_dir).unwrap();
+        stale.iter().for_each(|f| std::fs::write(f, b"old").unwrap());
+        let kept = scrollback_dir.join("gone.bin");
+        std::fs::write(&kept, b"old").unwrap();
+        let again = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        again.restore().unwrap();
+        assert!(stale.iter().all(|f| !f.exists()), "the screen and tail are deleted");
+        assert!(kept.exists(), "the scrollback file stays");
         again.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
     }
