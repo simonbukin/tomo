@@ -42,6 +42,11 @@ impl Scrollback {
         [self.screen_and_modes(), self.bytes.clone()].concat()
     }
 
+    /// The last `n` bytes of output, to find the place in a holder's replay where a saved screen ends.
+    pub fn tail(&self, n: usize) -> &[u8] {
+        &self.bytes[self.bytes.len().saturating_sub(n)..]
+    }
+
     pub fn screen_and_modes(&self) -> Vec<u8> {
         [self.screen(), &self.modes.restore()].concat()
     }

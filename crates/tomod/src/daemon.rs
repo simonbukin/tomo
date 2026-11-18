@@ -940,6 +940,10 @@ impl Daemon {
             return;
         }
         pane.scrollback.push(replay);
+        Self::take_screen_bytes(pane, replay);
+    }
+
+    fn take_screen_bytes(pane: &mut PaneState, replay: &[u8]) {
         if let Some(screen) = pane.screen.as_mut() {
             screen.write(replay);
             // Old output: its probes were answered or missed long ago, and an answer now would reach the program as typed text.
@@ -952,15 +956,31 @@ impl Daemon {
     fn reattach_pty(self: &Arc<Self>, inner: &mut Inner, pane_id: &str) -> Result<()> {
         let (sink, on_exit) = self.pty_sinks(pane_id);
         let (session, replay) = PtySession::attach(&crate::holder::socket_path(&self.paths.pty_dir, pane_id), sink, on_exit)?;
+        let saved = self.take_saved_screen(pane_id);
         let pane = inner.panes.get_mut(pane_id).ok_or_else(|| anyhow!("pane missing"))?;
         let (cols, rows) = (pane.row.cols.max(2), pane.row.rows.max(2));
-        // The replay was drawn at the pane's size and may have lost its setup, such as the switch to the alternate
-        // screen, to the holder's cut: the saved modes come first.
-        if let Some(screen) = pane.screen.as_mut() {
-            screen.resize(cols, rows);
-            screen.write(&pane.scrollback.screen_and_modes());
+        let resumed = saved.and_then(|(screen, tail)| resume_point(&replay, &tail).map(|at| (screen, at))).and_then(|(saved, at)| {
+            let screen = pane.screen.as_mut()?;
+            screen.load(&saved).then(|| {
+                screen.resize(cols, rows);
+                at
+            })
+        });
+        match resumed {
+            Some(at) => {
+                pane.scrollback.push(&replay);
+                Self::take_screen_bytes(pane, &replay[at..]);
+            }
+            None => {
+                // The replay was drawn at the pane's size and may have lost its setup, such as the switch to the
+                // alternate screen, to the holder's cut: the saved modes come first.
+                if let Some(screen) = pane.screen.as_mut() {
+                    screen.resize(cols, rows);
+                    screen.write(&pane.scrollback.screen_and_modes());
+                }
+                Self::take_replay(pane, &replay);
+            }
         }
-        Self::take_replay(pane, &replay);
         let _ = session.resize(cols, rows);
         pane.pty = Some(Arc::new(session));
         pane.exit_code = None;
@@ -1495,10 +1515,15 @@ impl Daemon {
     }
 
     /// Stops the daemon and leaves every pane running in its holder, for the next daemon to reattach.
-    /// The scrollback still goes to disk, for the case where a holder does not survive, such as a reboot.
+    /// The scrollback still goes to disk, for the case where a holder does not survive, such as a reboot. So does each
+    /// exact screen with the output tail that ends it: the next daemon picks the screen up where the replay matches.
     pub fn detach_panes(&self) {
         let inner = self.lock();
-        for id in inner.panes.keys() {
+        for (id, pane) in &inner.panes {
+            if let Some(saved) = pane.screen.as_ref().and_then(|s| s.save()) {
+                let _ = std::fs::write(self.paths.scrollback_dir.join(format!("{id}.screen")), saved);
+                let _ = std::fs::write(self.paths.scrollback_dir.join(format!("{id}.tail")), pane.scrollback.tail(SCREEN_TAIL_BYTES));
+            }
             self.persist_scrollback(&inner, id);
         }
         for pane in inner.panes.values() {
@@ -2848,6 +2873,29 @@ impl Daemon {
 
 const INSIGHTS_CATALOG: &str = "insights.catalog";
 
+/// Long enough that a match in a replay is the same output, short enough to stay in the holder's ring.
+const SCREEN_TAIL_BYTES: usize = 4096;
+
+/// Where a saved screen ends in a holder's replay: just after the last place the saved tail appears. `None` when the
+/// tail is missing from the replay or empty, so the screen cannot be trusted to match.
+fn resume_point(replay: &[u8], tail: &[u8]) -> Option<usize> {
+    if tail.is_empty() || tail.len() > replay.len() {
+        return None;
+    }
+    replay.windows(tail.len()).rposition(|w| w == tail).map(|at| at + tail.len())
+}
+
+impl Daemon {
+    /// The screen and tail that the previous daemon saved for a pane, read once: a later reattach must not reuse them.
+    fn take_saved_screen(&self, pane_id: &str) -> Option<(Vec<u8>, Vec<u8>)> {
+        let [screen, tail] = ["screen", "tail"].map(|ext| self.paths.scrollback_dir.join(format!("{pane_id}.{ext}")));
+        let saved = std::fs::read(&screen).ok().zip(std::fs::read(&tail).ok());
+        let _ = std::fs::remove_file(screen);
+        let _ = std::fs::remove_file(tail);
+        saved
+    }
+}
+
 // Bracketed paste keeps a multi-line block as one input in Claude, Codex, and Pi;
 // a bare newline would submit the first line alone. The final CR submits. No ESC gets
 // through, so no text can end the bracket early and run the rest as typed keys.
@@ -3105,6 +3153,15 @@ pub(crate) mod tests {
         assert_eq!(pending_action(900, 1_000, 0), Pending::Wait, "output 100 ms ago: a program can hold the tty");
         assert_eq!(pending_action(9_950, 10_000, 0), Pending::Wait, "still busy after 10 s: wait, do not type");
         assert_eq!(pending_action(PENDING_BUSY_MS, PENDING_BUSY_MS, 0), Pending::Drop, "busy at the give-up time");
+    }
+
+    #[test]
+    fn a_saved_screen_resumes_just_after_its_tail_in_the_replay() {
+        assert_eq!(resume_point(b"aaa-tail", b"tail"), Some(8), "nothing after the tail: nothing more to draw");
+        assert_eq!(resume_point(b"x-tail-more", b"tail"), Some(6));
+        assert_eq!(resume_point(b"tail-x-tail-y", b"tail"), Some(11), "the last match");
+        assert_eq!(resume_point(b"other output", b"tail"), None, "the replay moved on: no trust");
+        assert_eq!(resume_point(b"tail", b""), None);
     }
 
     #[test]
