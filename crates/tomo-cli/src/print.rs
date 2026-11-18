@@ -234,12 +234,31 @@ pub fn spaces(spaces: &[Worktree], repos: &[Repo], json: bool) {
     let width = spaces.iter().map(|w| w.name.len()).max().unwrap_or(0);
     spaces.iter().for_each(|w| {
         let place = match w.kind {
-            SpaceKind::Loose => "loose".to_string(),
+            SpaceKind::Loose => machine_of(&w.id).map_or("loose".to_string(), |m| format!("loose@{m}")),
             SpaceKind::Worktree => repos.iter().find(|r| r.id == w.repo_id).map(|r| r.name.clone()).unwrap_or_default(),
         };
         let branch = w.git.as_ref().and_then(|g| g.branch.clone()).or_else(|| w.branch.clone()).unwrap_or_default();
         println!("{}  {:<width$}  {:<12} {:>2} tabs  {:<24} {}", w.id, w.name, place, w.tab_count, branch, w.path.display());
     });
+}
+
+pub fn machines(machines: &[Machine], json: bool) {
+    if json {
+        return emit_json(&machines);
+    }
+    let width = machines.iter().map(|m| m.name.len()).max().unwrap_or(0);
+    machines.iter().for_each(|m| {
+        let state = serde_json::to_value(m.state).ok().and_then(|v| v.as_str().map(|s| s.replace('_', " "))).unwrap_or_default();
+        let about = m.problem.clone().or_else(|| m.version.as_ref().map(|v| format!("Tomo {v} on {}", m.host_name.as_deref().unwrap_or("?")))).unwrap_or_default();
+        println!("{:<width$}  {:<12}  {:<24}  {}", m.name, state, m.target, about);
+    });
+}
+
+pub fn machine_updated(name: &str, version: &str, json: bool) {
+    match json {
+        true => emit_json(&serde_json::json!({ "machine": name, "version": version })),
+        false => println!("{name}: {version}. Its daemon starts again on the next dial."),
+    }
 }
 
 pub fn insights(r: &InsightsReport, days: u64, json: bool) {

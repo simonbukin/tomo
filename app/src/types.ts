@@ -27,6 +27,8 @@ export type {
   FsEntry,
   GitSummary,
   Hello,
+  Machine,
+  MachineState,
   HookAgent,
   HookDef,
   HookEvent,

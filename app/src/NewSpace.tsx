@@ -6,7 +6,7 @@ import { openWorktree } from "./actions";
 import { Button, DialogActions, DialogTitle } from "./components/ui";
 import { CreateWorktree } from "./Dialogs";
 import { worktreeSchema } from "./schemas";
-import { closedSpaces } from "./spaces";
+import { closedSpaces, machineOf } from "./spaces";
 import { InlineError } from "./states";
 import { failToast, setState, useStore } from "./store";
 import type { AgentKind, Worktree } from "./types";
@@ -44,15 +44,19 @@ function Segmented<T>({ label, role, options, value, onPick, className }: { labe
 }
 
 /** ⌘N: make a loose space, make a worktree of a project, or open a closed space again. */
-export function NewSpace({ close, mode: initial = "loose" }: { close: () => void; mode?: NewSpaceMode }) {
+export function NewSpace({ close, mode: initial = "loose", machine: initialMachine = null }: { close: () => void; mode?: NewSpaceMode; machine?: string | null }) {
   const [mode, setMode] = useState<NewSpaceMode>(initial);
+  const [machine, setMachine] = useState<string | null>(initialMachine);
+  const machines = useStore((s) => s.machines);
+  const places = [{ value: null, label: "This Mac" }, ...machines.filter((m) => m.state === "connected" || m.name === machine).map((m) => ({ value: m.name, label: m.name }))];
   return (
     <>
       <DialogTitle>New space</DialogTitle>
+      {places.length > 1 && <Segmented<string | null> label="Machine" role="radiogroup" className="new-space-machines" options={places} value={machine} onPick={setMachine} />}
       <Segmented label="Kind of space" role="tablist" className="new-space-modes" options={MODES.map((m) => ({ value: m.mode, label: m.label }))} value={mode} onPick={setMode} />
-      {mode === "loose" && <LooseSpace close={close} />}
-      {mode === "worktree" && <CreateWorktree close={close} prefill={{}} titled={false} />}
-      {mode === "reopen" && <Reopen close={close} />}
+      {mode === "loose" && <LooseSpace key={machine ?? ""} close={close} machine={machine} />}
+      {mode === "worktree" && <CreateWorktree key={machine ?? ""} close={close} prefill={{}} titled={false} machine={machine} />}
+      {mode === "reopen" && <Reopen close={close} machine={machine} />}
     </>
   );
 }
@@ -64,7 +68,11 @@ export async function startSpace(id: string, agent: AgentKind | null, task: stri
   await openWorktree(id);
 }
 
-function LooseSpace({ close }: { close: () => void }) {
+function createSpace(machine: string | null, params: { name: string | null; folder: string | null }): Promise<Worktree> {
+  return machine ? rpcParsed("on", worktreeSchema, { machine, call: { method: "space_create", params } }) : rpcParsed("space_create", worktreeSchema, params);
+}
+
+function LooseSpace({ close, machine }: { close: () => void; machine: string | null }) {
   const [name, setName] = useState("");
   const [folder, setFolder] = useState("");
   const [agent, setAgent] = useState<AgentKind | null>(null);
@@ -80,7 +88,7 @@ function LooseSpace({ close }: { close: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      const w: Worktree = await rpcParsed("space_create", worktreeSchema, { name: name.trim() || null, folder: folder.trim() || null });
+      const w = await createSpace(machine, { name: name.trim() || null, folder: folder.trim() || null });
       close();
       await startSpace(w.id, agent, task).catch(failToast("Could not start the space"));
     } catch (e) {
@@ -101,9 +109,11 @@ function LooseSpace({ close }: { close: () => void }) {
       <label htmlFor="new-space-folder">Folder</label>
       <div className="field-row">
         <input id="new-space-folder" className="mono" value={folder} placeholder="~" onChange={(e) => setFolder(e.target.value)} onKeyDown={onEnter} />
-        <Button onClick={choose}>Choose…</Button>
+        {!machine && <Button onClick={choose}>Choose…</Button>}
       </div>
-      <p className="field-note">Each tab starts here and can go anywhere. With no name, the space is named after the folder.</p>
+      <p className="field-note">
+        {machine ? `A full path on ${machine}, or empty for its home folder. ` : ""}Each tab starts here and can go anywhere. With no name, the space is named after the folder.
+      </p>
       <label>Start with</label>
       <Segmented label="Start with" role="radiogroup" options={STARTS.map((s) => ({ value: s.kind, label: s.label }))} value={agent} onPick={setAgent} />
       {agent && (
@@ -120,8 +130,9 @@ function LooseSpace({ close }: { close: () => void }) {
   );
 }
 
-function Reopen({ close }: { close: () => void }) {
-  const worktrees = useStore((s) => s.worktrees);
+function Reopen({ close, machine }: { close: () => void; machine: string | null }) {
+  const all = useStore((s) => s.worktrees);
+  const worktrees = useMemo(() => all.filter((w) => machineOf(w.id) === machine), [all, machine]);
   const repos = useStore((s) => s.repos);
   const [query, setQuery] = useState("");
   const closed = useMemo(() => {

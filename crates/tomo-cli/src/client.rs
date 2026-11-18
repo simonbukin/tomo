@@ -43,6 +43,21 @@ pub fn start_daemon() -> Result<()> {
     Ok(())
 }
 
+/// The process exits at the end: tokio reads stdin on a blocking thread, and a runtime shutdown waits for that read
+/// forever.
+/// https://docs.rs/tokio/latest/tokio/io/fn.stdin.html
+pub async fn pump_stdio() -> Result<std::convert::Infallible> {
+    drop(Client::connect_or_start().await?);
+    let (mut from_daemon, mut to_daemon) = UnixStream::connect(socket_path()).await?.into_split();
+    let (mut stdin, mut stdout) = (tokio::io::stdin(), tokio::io::stdout());
+    let ended = tokio::select! {
+        r = tokio::io::copy(&mut stdin, &mut to_daemon) => r,
+        r = tokio::io::copy(&mut from_daemon, &mut stdout) => r,
+    };
+    let _ = stdout.flush().await;
+    std::process::exit(if ended.is_ok() { 0 } else { 1 })
+}
+
 pub struct Client {
     writer: Mutex<tokio::net::unix::OwnedWriteHalf>,
     reader: Mutex<tokio::io::Lines<BufReader<tokio::net::unix::OwnedReadHalf>>>,

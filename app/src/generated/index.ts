@@ -57,6 +57,8 @@ export * from "./IntegrationStatus";
 export * from "./Integrations";
 export * from "./IssueLevel";
 export * from "./LayoutNode";
+export * from "./Machine";
+export * from "./MachineState";
 export * from "./MainSync";
 export * from "./MetadataPatch";
 export * from "./ModFile";

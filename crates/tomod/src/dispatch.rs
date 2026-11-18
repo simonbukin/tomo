@@ -2,6 +2,7 @@
 
 use crate::addons::{actions, github, runtime};
 use crate::daemon::{ok, Daemon};
+use crate::machines::{self, PEER};
 use serde_json::Value;
 use std::sync::Arc;
 use tomo_proto::{Call, RpcError, Snapshot};
@@ -13,7 +14,11 @@ pub fn is_slow(call: &Call) -> bool {
 
 pub async fn handle(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<Value, RpcError> {
     let tracked = crate::daemon::tracked_call(&call);
-    let result = route(daemon, client_id, call).await;
+    let remote = machines::route(&daemon.lock(), client_id, &call);
+    let result = match remote {
+        Some(sent) => machines::answer(sent.and_then(|(machine, call)| machines::send(daemon, client_id, &machine, call))).await,
+        None => route(daemon, client_id, call).await,
+    };
     if let Some(name) = tracked.filter(|_| result.is_ok()) {
         daemon.record_call(client_id, name);
     }
@@ -26,8 +31,35 @@ async fn route(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<Value
             let core = daemon.subscribe(client_id)?;
             let inner = daemon.lock();
             let snapshot = Snapshot { core, actions: actions::snapshot(&inner), endpoints: runtime::snapshot(&inner) };
-            drop(inner);
-            ok(snapshot)
+            match is_peer(&inner, client_id) {
+                true => ok(snapshot),
+                false => {
+                    let mut merged = machines::merge_snapshot(&inner, snapshot);
+                    machines::mirrored_addons(&inner).into_iter().for_each(|addons| crate::addons::merge_mirrored(&mut merged, addons));
+                    ok(merged)
+                }
+            }
+        }
+        Call::AttentionClear => {
+            let cleared = daemon.handle(client_id, Call::AttentionClear).await?;
+            let mut inner = daemon.lock();
+            if !is_peer(&inner, client_id) {
+                machines::broadcast(&mut inner, "attention_clear");
+                machines::resend_unreached_attention(&mut inner);
+            }
+            Ok(cleared)
+        }
+        Call::MachineList => ok(machines::views(&daemon.lock())),
+        Call::MachineAdd { name, target } => machines::add(daemon, name, target),
+        Call::MachineRemove { name } => machines::remove(daemon, &name),
+        Call::MachineDial { name } => machines::dial(daemon, &name),
+        call @ (Call::RepoList | Call::WorktreeList | Call::AgentList { worktree_id: None } | Call::PaneList { worktree_id: None }) => {
+            let local = daemon.handle(client_id, call.clone()).await?;
+            let inner = daemon.lock();
+            match is_peer(&inner, client_id) {
+                true => Ok(local),
+                false => Ok(machines::merge_list(&inner, &call, local)),
+            }
         }
         Call::RuntimeList { worktree_id } => runtime::list(daemon, worktree_id).await,
         Call::ActionList { worktree_id } => actions::list(daemon, worktree_id),
@@ -39,4 +71,8 @@ async fn route(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<Value
         Call::ReviewOpen { repo_id, number } => github::reviews::open(daemon, repo_id, number).await,
         call => daemon.handle(client_id, call).await,
     }
+}
+
+fn is_peer(inner: &crate::daemon::Inner, client_id: u64) -> bool {
+    inner.clients.get(&client_id).is_some_and(|c| c.source == PEER)
 }

@@ -6,6 +6,9 @@ use tokio::net::{UnixListener, UnixStream};
 use tomo_proto::*;
 
 static NEXT_CLIENT: AtomicU64 = AtomicU64::new(1);
+/// A peer sends a heartbeat every 15 s (`machines.rs`). A peer that sends nothing for this long lost its line, and
+/// sshd can take hours to see that. Its events would fill a queue with no limit until then.
+const PEER_SILENCE: std::time::Duration = std::time::Duration::from_secs(60);
 
 pub async fn serve(daemon: Arc<Daemon>, listener: UnixListener) {
     loop {
@@ -53,7 +56,19 @@ async fn handle_conn(daemon: Arc<Daemon>, id: u64, stream: UnixStream) {
         }
     });
     let mut lines = BufReader::with_capacity(256 * 1024, rd).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
+    loop {
+        let peer = daemon.lock().clients.get(&id).is_some_and(|c| c.source == crate::machines::PEER);
+        let next = match peer {
+            true => match tokio::time::timeout(PEER_SILENCE, lines.next_line()).await {
+                Ok(next) => next,
+                Err(_) => {
+                    tracing::info!("client {id}: a peer line went silent; dropping it");
+                    break;
+                }
+            },
+            false => lines.next_line().await,
+        };
+        let Ok(Some(line)) = next else { break };
         if line.trim().is_empty() {
             continue;
         }
@@ -66,6 +81,21 @@ async fn handle_conn(daemon: Arc<Daemon>, id: u64, stream: UnixStream) {
                 continue;
             }
         };
+        let remote = crate::machines::route(&daemon.lock(), id, &req.call);
+        if let Some(remote) = remote {
+            let sent = remote.and_then(|(machine, call)| crate::machines::send(&daemon, id, &machine, call));
+            let tracked = crate::daemon::tracked_call(&req.call);
+            let (tx, d) = (tx.clone(), daemon.clone());
+            tokio::spawn(async move {
+                let answer = crate::machines::answer(sent).await;
+                if let Some(name) = tracked.filter(|_| answer.is_ok()) {
+                    d.record_call(id, name);
+                }
+                let frame = to_frame(req.id, answer);
+                let _ = tx.send(serde_json::to_string(&frame).unwrap_or_default());
+            });
+            continue;
+        }
         if is_slow(&req.call) {
             let d = daemon.clone();
             let tx = tx.clone();
@@ -78,7 +108,12 @@ async fn handle_conn(daemon: Arc<Daemon>, id: u64, stream: UnixStream) {
             let _ = tx.send(serde_json::to_string(&frame).unwrap_or_default());
         }
     }
-    daemon.lock().clients.remove(&id);
+    {
+        let mut inner = daemon.lock();
+        if let Some(gone) = inner.clients.remove(&id) {
+            crate::machines::client_gone(&mut inner, &gone.attached);
+        }
+    }
     writer.abort();
 }
 

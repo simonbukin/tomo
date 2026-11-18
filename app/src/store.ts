@@ -18,6 +18,7 @@ import type { Diagnostic, DiagnosticLevel,
   ModFile,
   Frame,
   Id,
+  Machine,
   Pane,
   Repo,
   Snapshot,
@@ -47,6 +48,7 @@ export interface State {
   agents: Record<Id, AgentPresence>;
   attention: AttentionItem[];
   resources: Record<Id, WorktreeResources>;
+  machines: Machine[];
   activity: ActivityEvent[];
   ui: UiState;
   focusRequest: { worktree_id: Id; tab_id: Id; pane_id: Id; nonce: number } | null;
@@ -79,7 +81,7 @@ export type RowError = { op: string; message: string };
 export type Dialog =
   | { kind: "add-repo" }
   | ({ kind: "create-worktree" } & WorktreePrefill)
-  | { kind: "new-space"; mode?: "loose" | "worktree" | "reopen" }
+  | { kind: "new-space"; mode?: "loose" | "worktree" | "reopen"; machine?: string | null }
   | { kind: "confirm"; title: string; body: string; confirmLabel: string; destructive?: boolean; check?: string; onConfirm: (checked: boolean) => void }
   | { kind: "prompt"; title: string; initial: string; placeholder?: string; onSubmit: (value: string) => void }
   | { kind: "integrations" }
@@ -104,6 +106,7 @@ let state: State = {
   agents: {},
   attention: [],
   resources: {},
+  machines: [],
   activity: [],
   ui: defaultUi,
   focusRequest: null,
@@ -199,6 +202,7 @@ export function applySnapshot(snap: Snapshot): void {
     agents: Object.fromEntries(snap.agents.map((a) => [a.pane_id, a])),
     attention: snap.attention,
     resources: Object.fromEntries(snap.resources.map((r) => [r.worktree_id, r])),
+    machines: snap.machines,
     daemonStatus: snap.status,
     ui,
   });
@@ -234,6 +238,9 @@ export function applyFrame(frame: Frame): void {
       break;
     case "worktrees_changed":
       setState({ worktrees: (d as { worktrees: Worktree[] }).worktrees });
+      break;
+    case "machines_changed":
+      setState({ machines: (d as { machines: Machine[] }).machines });
       break;
     case "worktree_archiving": {
       const { worktree_id } = d as { worktree_id: Id };

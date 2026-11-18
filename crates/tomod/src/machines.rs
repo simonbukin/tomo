@@ -1,0 +1,725 @@
+//! Other machines that this daemon reaches over SSH: one line per machine, the mirror of its state, and the calls
+//! that go down the line. See docs/machines.md.
+
+use crate::daemon::{err, Daemon, Inner};
+use crate::remote::{self, Effect, Mirror};
+use anyhow::{Context, Result};
+use base64::engine::general_purpose::STANDARD as B64;
+use base64::Engine;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::path::Path;
+use std::process::Stdio;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::sync::{mpsc, oneshot, Notify};
+use tomo_proto::*;
+
+const MACHINE_ID_FILE: &str = "machine-id";
+
+pub fn machine_id(data_dir: &Path) -> Result<String> {
+    let file = data_dir.join(MACHINE_ID_FILE);
+    let kept = std::fs::read_to_string(&file).unwrap_or_default().trim().to_string();
+    if !kept.is_empty() {
+        return Ok(kept);
+    }
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    std::fs::write(&file, &id).with_context(|| format!("write {}", file.display()))?;
+    Ok(id)
+}
+
+pub fn host_name() -> String {
+    let mut buf = [0u8; 256];
+    let len = match unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) } {
+        0 => buf.iter().position(|&b| b == 0).unwrap_or(buf.len()),
+        _ => 0,
+    };
+    let name = String::from_utf8_lossy(&buf[..len]).into_owned();
+    name.strip_suffix(".local").map(str::to_string).unwrap_or(name)
+}
+
+
+const MACHINES_KEY: &str = "machines";
+
+const HELLO_TIMEOUT: Duration = Duration::from_secs(40);
+/// The call that this side sends on a quiet line, so the daemon there sees a live peer. See `server.rs`.
+const PEER_HEARTBEAT: Duration = Duration::from_secs(15);
+/// SSH keepalives find a dead line. This limit finds a daemon that does not answer on a live line. A subscribed
+/// line gets system stats every few seconds, so a quiet line is a stuck one.
+fn silence_limit() -> Duration {
+    std::env::var("TOMO_MACHINE_SILENCE_MS").ok().and_then(|v| v.parse().ok()).map_or(Duration::from_secs(45), Duration::from_millis)
+}
+const CALL_TIMEOUT: Duration = Duration::from_secs(600);
+/// The paint of a reconnect starts on a clean terminal, so the old screen and history do not show twice.
+const CLEAR_BEFORE_REPAINT: &[u8] = b"\x1bc";
+const REDIAL_AFTER_DROP: Duration = Duration::from_millis(250);
+/// A line that stayed up this long starts the backoff again from the start.
+const STABLE_AFTER: Duration = Duration::from_secs(30);
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MachineRow {
+    pub name: String,
+    pub target: String,
+    /// The id that the machine gave at its first hello. Empty until then.
+    #[serde(default)]
+    pub machine_id: String,
+}
+
+pub struct Remote {
+    pub row: MachineRow,
+    pub machine: Machine,
+    pub mirror: Mirror,
+    line: Option<mpsc::UnboundedSender<String>>,
+    next_id: u64,
+    pending: HashMap<u64, oneshot::Sender<Result<Value, RpcError>>>,
+    wake: Arc<Notify>,
+    generation: u64,
+}
+
+fn load_rows(inner: &Inner) -> Vec<MachineRow> {
+    inner.store.kv_get(MACHINES_KEY).ok().flatten().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+fn save_rows(inner: &Inner) -> Result<(), RpcError> {
+    let rows: Vec<&MachineRow> = inner.remotes.values().map(|r| &r.row).collect();
+    let text = serde_json::to_string(&rows).map_err(|e| err(ErrorCode::Internal, e.to_string()))?;
+    inner.store.kv_set(MACHINES_KEY, &text).map_err(crate::daemon::internal)
+}
+
+pub fn views(inner: &Inner) -> Vec<Machine> {
+    inner.remotes.values().map(|r| r.machine.clone()).collect()
+}
+
+fn emit_machines(inner: &mut Inner) {
+    let machines = views(inner);
+    Daemon::emit(inner, Event::MachinesChanged { machines });
+}
+
+fn new_remote(row: MachineRow, generation: u64) -> Remote {
+    let machine = Machine { name: row.name.clone(), target: row.target.clone(), state: MachineState::Connecting, problem: None, host_name: None, version: None };
+    Remote { row, machine, mirror: Mirror::default(), line: None, next_id: 100, pending: HashMap::new(), wake: Arc::new(Notify::new()), generation }
+}
+
+pub fn start(daemon: &Arc<Daemon>) {
+    let rows = load_rows(&daemon.lock());
+    for row in rows {
+        spawn_remote(daemon, row);
+    }
+}
+
+fn spawn_remote(daemon: &Arc<Daemon>, row: MachineRow) {
+    let name = row.name.clone();
+    let generation = {
+        let mut inner = daemon.lock();
+        inner.machine_generation += 1;
+        let generation = inner.machine_generation;
+        inner.remotes.insert(name.clone(), new_remote(row, generation));
+        generation
+    };
+    tokio::spawn(supervise(daemon.clone(), name, generation));
+}
+
+pub fn add(daemon: &Arc<Daemon>, name: String, target: String) -> Result<Value, RpcError> {
+    let (name, target) = (name.trim().to_string(), target.trim().to_string());
+    if !valid_machine_name(&name) {
+        return Err(err(ErrorCode::BadRequest, "a machine name has 1 to 32 lowercase letters, digits or dashes, and does not start with a dash"));
+    }
+    if target.is_empty() || target.starts_with('-') || target.chars().any(char::is_whitespace) {
+        return Err(err(ErrorCode::BadRequest, "the target is an SSH destination such as me@studio"));
+    }
+    if daemon.lock().remotes.contains_key(&name) {
+        return Err(err(ErrorCode::Conflict, format!("a machine named {name} exists")));
+    }
+    spawn_remote(daemon, MachineRow { name: name.clone(), target, machine_id: String::new() });
+    let mut inner = daemon.lock();
+    save_rows(&inner)?;
+    emit_machines(&mut inner);
+    crate::daemon::ok(inner.remotes[&name].machine.clone())
+}
+
+pub fn remove(daemon: &Arc<Daemon>, name: &str) -> Result<Value, RpcError> {
+    let mut inner = daemon.lock();
+    let gone = inner.remotes.remove(name).ok_or_else(|| err(ErrorCode::NotFound, format!("no machine named {name}")))?;
+    gone.wake.notify_one();
+    fail_pending(gone.pending, name);
+    save_rows(&inner)?;
+    for event in gone.mirror.replace_events(&Mirror::default()) {
+        emit_remote(&mut inner, event);
+    }
+    emit_lists(&mut inner);
+    emit_machines(&mut inner);
+    Ok(Value::Null)
+}
+
+pub fn dial(daemon: &Arc<Daemon>, name: &str) -> Result<Value, RpcError> {
+    let inner = daemon.lock();
+    let r = inner.remotes.get(name).ok_or_else(|| err(ErrorCode::NotFound, format!("no machine named {name}")))?;
+    r.wake.notify_one();
+    Ok(Value::Null)
+}
+
+fn fail_pending(pending: HashMap<u64, oneshot::Sender<Result<Value, RpcError>>>, name: &str) {
+    for (_, tx) in pending {
+        let _ = tx.send(Err(err(ErrorCode::Io, format!("the line to {name} closed"))));
+    }
+}
+
+fn emit_remote(inner: &mut Inner, event: Event) {
+    let frame = match event {
+        Event::PaneOutput { pane_id, data_base64 } => {
+            let frame = Frame::Event { seq: 0, event: Event::PaneOutput { pane_id: pane_id.clone(), data_base64 } };
+            let Ok(text) = serde_json::to_string(&frame) else { return };
+            for c in inner.clients.values().filter(|c| c.source != PEER && c.attached.contains(&pane_id)) {
+                let _ = c.tx.send(text.clone());
+            }
+            return;
+        }
+        event => {
+            inner.seq += 1;
+            Frame::Event { seq: inner.seq, event }
+        }
+    };
+    let Ok(text) = serde_json::to_string(&frame) else { return };
+    for c in inner.clients.values().filter(|c| c.subscribed && c.source != PEER) {
+        let _ = c.tx.send(text.clone());
+    }
+}
+
+/// Sends a list that holds the things of every machine again. A peer does not get it: the lists of this machine did
+/// not change, and a peer that gets a list sends its own back, again and again.
+fn emit_list(inner: &mut Inner, effect: &Effect) {
+    let event = match effect {
+        Effect::Repos => Event::ReposChanged { repos: Daemon::repo_views(inner) },
+        Effect::Worktrees => Event::WorktreesChanged { worktrees: Daemon::worktree_views(inner) },
+        Effect::Resources => Event::Resources { worktrees: inner.resources.clone() },
+        Effect::Forward(_) => return,
+    };
+    let event = merged(inner, &event).unwrap_or(event);
+    emit_remote(inner, event);
+}
+
+fn emit_lists(inner: &mut Inner) {
+    for effect in [Effect::Repos, Effect::Worktrees, Effect::Resources] {
+        emit_list(inner, &effect);
+    }
+}
+
+pub const PEER: &str = "peer";
+
+/// For an event that carries a whole list.
+pub fn merged(inner: &Inner, event: &Event) -> Option<Event> {
+    if inner.remotes.is_empty() {
+        return None;
+    }
+    let mirrors = || inner.remotes.values().map(|r| &r.mirror);
+    match event {
+        Event::ReposChanged { repos } => Some(Event::ReposChanged { repos: repos.iter().cloned().chain(mirrors().flat_map(|m| m.repos.clone())).collect() }),
+        Event::WorktreesChanged { worktrees } => {
+            Some(Event::WorktreesChanged { worktrees: worktrees.iter().cloned().chain(mirrors().flat_map(|m| m.worktrees.clone())).collect() })
+        }
+        Event::Resources { worktrees } => Some(Event::Resources { worktrees: worktrees.iter().cloned().chain(mirrors().flat_map(|m| m.resources.clone())).collect() }),
+        _ => None,
+    }
+}
+
+pub fn mirrored_addons(inner: &Inner) -> Vec<&Value> {
+    inner.remotes.values().map(|r| &r.mirror.addons).collect()
+}
+
+pub fn merge_snapshot(inner: &Inner, mut s: Snapshot) -> Snapshot {
+    for m in inner.remotes.values().map(|r| &r.mirror) {
+        s.core.repos.extend(m.repos.iter().cloned());
+        s.core.worktrees.extend(m.worktrees.iter().cloned());
+        s.core.tabs.extend(m.tabs.iter().cloned());
+        s.core.panes.extend(m.panes.iter().cloned());
+        s.core.agents.extend(m.agents.iter().cloned());
+        s.core.attention.extend(m.attention.iter().cloned());
+        s.core.resources.extend(m.resources.iter().cloned());
+    }
+    s.core.machines = views(inner);
+    s
+}
+
+pub fn merge_list(inner: &Inner, call: &Call, local: Value) -> Value {
+    let Value::Array(mut items) = local else { return local };
+    for m in inner.remotes.values().map(|r| &r.mirror) {
+        let extra = match call {
+            Call::RepoList => serde_json::to_value(&m.repos),
+            Call::WorktreeList => serde_json::to_value(&m.worktrees),
+            Call::AgentList { worktree_id: None } => serde_json::to_value(&m.agents),
+            Call::PaneList { worktree_id: None } => serde_json::to_value(&m.panes),
+            _ => Ok(Value::Null),
+        };
+        if let Ok(Value::Array(more)) = extra {
+            items.extend(more);
+        }
+    }
+    Value::Array(items)
+}
+
+/// The machine that a call goes to, and the call as that machine's daemon reads it. `None`: this machine.
+pub fn route(inner: &Inner, client_id: u64, call: &Call) -> Option<Result<(String, Value), RpcError>> {
+    let peer = inner.clients.get(&client_id).is_some_and(|c| c.source == PEER);
+    if let Call::On { machine, call } = call {
+        if peer {
+            return Some(Err(err(ErrorCode::BadRequest, "a peer machine gets the things of this machine only")));
+        }
+        if matches!(**call, Call::Hello { .. } | Call::Subscribe | Call::On { .. }) {
+            return Some(Err(err(ErrorCode::BadRequest, "the line to a machine has its own hello and subscribe")));
+        }
+        if !inner.remotes.contains_key(machine) {
+            return Some(Err(err(ErrorCode::NotFound, format!("no machine named {machine}"))));
+        }
+        return Some(serde_json::to_value(call).map(|v| (machine.clone(), v)).map_err(|e| err(ErrorCode::BadRequest, e.to_string())));
+    }
+    if peer || inner.remotes.is_empty() {
+        return None;
+    }
+    let v = serde_json::to_value(call).ok()?;
+    let known: Vec<&str> = inner.remotes.keys().map(String::as_str).collect();
+    match remote::machines_named(&v, &known).as_slice() {
+        [] => None,
+        [one] => Some(Ok((one.clone(), v))),
+        _ => Some(Err(err(ErrorCode::BadRequest, "one call cannot reach two machines"))),
+    }
+}
+
+pub enum Sent {
+    Here(Value),
+    There { machine: String, rx: oneshot::Receiver<Result<Value, RpcError>> },
+}
+
+/// Puts a call on the line of `machine` at once, so the calls of one client go in the order that it sent them;
+/// `answer` waits for the reply apart from the client's other calls.
+pub fn send(daemon: &Daemon, client_id: u64, machine: &str, mut call: Value) -> Result<Sent, RpcError> {
+    let mut inner = daemon.lock();
+    remote::strip_ids(&mut call, machine);
+    if !track_attach(&mut inner, client_id, machine, &call) {
+        return Ok(Sent::Here(Value::Null));
+    }
+    let r = inner.remotes.get_mut(machine).ok_or_else(|| err(ErrorCode::NotFound, format!("no machine named {machine}")))?;
+    let line = r.line.clone().ok_or_else(|| err(ErrorCode::Io, format!("{machine} is not connected: {}", state_text(&r.machine))))?;
+    r.next_id += 1;
+    let id = r.next_id;
+    call["id"] = json!(id);
+    let (tx, rx) = oneshot::channel();
+    r.pending.insert(id, tx);
+    let _ = line.send(call.to_string());
+    Ok(Sent::There { machine: machine.to_string(), rx })
+}
+
+pub async fn answer(sent: Result<Sent, RpcError>) -> Result<Value, RpcError> {
+    let (machine, rx) = match sent? {
+        Sent::Here(v) => return Ok(v),
+        Sent::There { machine, rx } => (machine, rx),
+    };
+    match tokio::time::timeout(CALL_TIMEOUT, rx).await {
+        Ok(Ok(answer)) => answer,
+        Ok(Err(_)) => Err(err(ErrorCode::Io, format!("the line to {machine} closed"))),
+        Err(_) => Err(err(ErrorCode::Io, format!("{machine} did not answer in {} s", CALL_TIMEOUT.as_secs()))),
+    }
+}
+
+/// Pane output of a remote pane goes to the clients that attached it here; the remote daemon sees one client.
+/// False when the call must not go down the line: a detach while another client here still shows the pane.
+fn track_attach(inner: &mut Inner, client_id: u64, machine: &str, call: &Value) -> bool {
+    let Some(pane) = call["params"]["pane_id"].as_str().map(|p| format!("{machine}{MACHINE_SEP}{p}")) else { return true };
+    let attach = match call["method"].as_str() {
+        Some("pane_attach") => true,
+        Some("pane_detach") => false,
+        _ => return true,
+    };
+    let shown = inner.clients.iter().any(|(id, c)| *id != client_id && c.attached.contains(&pane));
+    if let Some(c) = inner.clients.get_mut(&client_id) {
+        match attach {
+            true => c.attached.insert(pane.clone()),
+            false => c.attached.remove(&pane),
+        };
+    }
+    if attach && shown {
+        emit_remote(inner, Event::PaneOutput { pane_id: pane.clone(), data_base64: B64.encode(CLEAR_BEFORE_REPAINT) });
+    }
+    attach || !inner.clients.values().any(|c| c.attached.contains(&pane))
+}
+
+/// Called after a client left: the remote panes that no client here shows any more stop their output there.
+pub fn client_gone(inner: &mut Inner, attached: &std::collections::HashSet<Id>) {
+    let orphans: Vec<Id> = attached.iter().filter(|p| machine_of(p).is_some() && !inner.clients.values().any(|c| c.attached.contains(*p))).cloned().collect();
+    for pane in orphans {
+        let Some((machine, pane_id)) = pane.split_once(MACHINE_SEP) else { continue };
+        let Some(r) = inner.remotes.get_mut(machine) else { continue };
+        let Some(line) = r.line.clone() else { continue };
+        r.next_id += 1;
+        let _ = line.send(json!({ "id": r.next_id, "method": "pane_detach", "params": { "pane_id": pane_id } }).to_string());
+    }
+}
+
+pub fn broadcast(inner: &mut Inner, method: &str) {
+    for r in inner.remotes.values_mut() {
+        let Some(line) = r.line.clone() else { continue };
+        r.next_id += 1;
+        let _ = line.send(json!({ "id": r.next_id, "method": method }).to_string());
+    }
+}
+
+/// A local clear of all attention clears the app, also the items of a machine that the clear cannot reach now.
+/// Those items stay there, so they come back here.
+pub fn resend_unreached_attention(inner: &mut Inner) {
+    let items: Vec<AttentionItem> = inner.remotes.values().filter(|r| r.line.is_none()).flat_map(|r| r.mirror.attention.clone()).collect();
+    for item in items {
+        emit_remote(inner, Event::AttentionAdded { item });
+    }
+}
+
+fn state_text(m: &Machine) -> String {
+    let state = match m.state {
+        MachineState::Connecting => "connecting",
+        MachineState::Connected => "connected",
+        MachineState::NeedsLogin => "needs login",
+        MachineState::NeedsUpdate => "needs update",
+        MachineState::Unreachable => "unreachable",
+    };
+    match &m.problem {
+        Some(p) => format!("{state} ({p})"),
+        None => state.to_string(),
+    }
+}
+
+fn retry_override() -> Option<Duration> {
+    std::env::var("TOMO_MACHINE_RETRY_MS").ok().and_then(|v| v.parse().ok()).map(Duration::from_millis)
+}
+
+/// The wait after `failures` failed dials in a row, 1 or more. `fixed` replaces every wait, for tests.
+fn backoff(state: MachineState, failures: u32, fixed: Option<Duration>) -> Duration {
+    if let Some(wait) = fixed {
+        return wait;
+    }
+    const STEPS: [u64; 6] = [1, 2, 5, 10, 30, 60];
+    match state {
+        MachineState::NeedsLogin | MachineState::NeedsUpdate => Duration::from_secs(300),
+        _ => Duration::from_secs(STEPS[(failures.saturating_sub(1) as usize).min(STEPS.len() - 1)]),
+    }
+}
+
+fn set_state(daemon: &Daemon, name: &str, generation: u64, state: MachineState, problem: Option<String>) -> bool {
+    let mut inner = daemon.lock();
+    let Some(r) = inner.remotes.get_mut(name).filter(|r| r.generation == generation) else { return false };
+    if r.machine.state == state && r.machine.problem == problem {
+        return true;
+    }
+    if state != MachineState::Connected {
+        r.line = None;
+        let pending = std::mem::take(&mut r.pending);
+        fail_pending(pending, name);
+    }
+    r.machine.state = state;
+    r.machine.problem = problem;
+    emit_machines(&mut inner);
+    true
+}
+
+async fn supervise(daemon: Arc<Daemon>, name: String, generation: u64) {
+    let mut failures = 0u32;
+    loop {
+        let Some((target, wake)) = daemon.lock().remotes.get(&name).filter(|r| r.generation == generation).map(|r| (r.row.target.clone(), r.wake.clone())) else {
+            return;
+        };
+        if failures == 0 && !set_state(&daemon, &name, generation, MachineState::Connecting, None) {
+            return;
+        }
+        let started = Instant::now();
+        let (state, problem) = run_line(&daemon, &name, generation, &target).await;
+        tracing::info!("machine {name}: line ended: {problem}");
+        let was_up = daemon.lock().remotes.get(&name).is_some_and(|r| r.machine.state == MachineState::Connected);
+        if !set_state(&daemon, &name, generation, state, Some(problem)) {
+            return;
+        }
+        let stable = was_up && started.elapsed() > STABLE_AFTER;
+        failures = if stable { 0 } else { failures + 1 };
+        let wait = if stable { REDIAL_AFTER_DROP } else { backoff(state, failures, retry_override()) };
+        tokio::select! {
+            _ = tokio::time::sleep(wait) => {}
+            _ = wake.notified() => {}
+        }
+    }
+}
+
+fn ssh_command(target: &str) -> tokio::process::Command {
+    let ssh = std::env::var("TOMO_SSH").unwrap_or_else(|_| "ssh".into());
+    let mut cmd = tokio::process::Command::new(ssh);
+    let remote = remote_tomo_command(r#"exec "$T" connect"#);
+    cmd.args(["-T", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "ConnectTimeout=15", target, &remote]);
+    cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    cmd
+}
+
+pub fn classify(stderr: &str, exit: Option<i32>) -> (MachineState, String) {
+    let last = stderr.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string();
+    let login = ["Permission denied", "Host key verification failed", "REMOTE HOST IDENTIFICATION HAS CHANGED", "Too many authentication failures"];
+    if login.iter().any(|p| stderr.contains(p)) {
+        return (MachineState::NeedsLogin, format!("SSH refused the login: {last}"));
+    }
+    if exit == Some(127) || stderr.contains("tomo: command not found") || stderr.contains("no such file or directory") {
+        return (MachineState::NeedsUpdate, "Tomo is not on that machine".into());
+    }
+    let why = if last.is_empty() { format!("the line ended (exit {})", exit.map_or("unknown".into(), |c| c.to_string())) } else { last };
+    (MachineState::Unreachable, why)
+}
+
+type Lines = tokio::io::Lines<BufReader<tokio::process::ChildStdout>>;
+
+/// The loop skips text that is not a frame, such as a banner that a login profile prints. It keeps the event
+/// frames that come first: the daemon there sends an event that happens between its snapshot and its answer.
+async fn answer_of(lines: &mut Lines, id: u64, early: &mut Vec<String>) -> Option<Result<Value, RpcError>> {
+    while let Ok(Some(line)) = lines.next_line().await {
+        match serde_json::from_str::<Frame>(&line) {
+            Ok(Frame::Response { id: rid, result }) if rid == id => return Some(Ok(result)),
+            Ok(Frame::Error { id: rid, error }) if rid == id => return Some(Err(error)),
+            Ok(Frame::Event { .. }) => early.push(line),
+            Ok(_) => {}
+            Err(_) => tracing::debug!("skip a line that is not a frame: {line}"),
+        }
+    }
+    None
+}
+
+async fn run_line(daemon: &Arc<Daemon>, name: &str, generation: u64, target: &str) -> (MachineState, String) {
+    let mut child = match ssh_command(target).spawn() {
+        Ok(c) => c,
+        Err(e) => return (MachineState::Unreachable, format!("start ssh: {e}")),
+    };
+    let (Some(mut stdin), Some(stdout), Some(mut stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else {
+        return (MachineState::Unreachable, "ssh has no pipes".into());
+    };
+    let stderr_text = Arc::new(std::sync::Mutex::new(String::new()));
+    let stderr_task = {
+        let keep = stderr_text.clone();
+        tokio::spawn(async move {
+            let mut buf = [0u8; 4096];
+            while let Ok(n) = stderr.read(&mut buf).await {
+                if n == 0 {
+                    break;
+                }
+                let mut text = keep.lock().unwrap_or_else(|p| p.into_inner());
+                text.push_str(&String::from_utf8_lossy(&buf[..n]));
+                let cut = text.len().saturating_sub(4096);
+                let cut = (cut..text.len()).find(|&i| text.is_char_boundary(i)).unwrap_or(text.len());
+                text.drain(..cut);
+            }
+        })
+    };
+    let (tx, mut rx) = mpsc::unbounded_channel::<String>();
+    let writer = tokio::spawn(async move {
+        while let Some(line) = rx.recv().await {
+            if stdin.write_all(line.as_bytes()).await.is_err() || stdin.write_all(b"\n").await.is_err() {
+                break;
+            }
+        }
+    });
+    let mut lines = BufReader::with_capacity(1024 * 1024, stdout).lines();
+    let outcome = talk(daemon, name, generation, &tx, &mut lines).await;
+    writer.abort();
+    drop(lines);
+    let exit = match tokio::time::timeout(Duration::from_secs(2), child.wait()).await {
+        Ok(Ok(status)) => status.code(),
+        _ => {
+            let _ = child.kill().await;
+            None
+        }
+    };
+    let _ = tokio::time::timeout(Duration::from_secs(1), stderr_task).await;
+    let text = stderr_text.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    match outcome {
+        Some(end) => end,
+        None => classify(&text, exit),
+    }
+}
+
+/// `None` when the line closed before the subscribe answer: what SSH printed tells why.
+async fn talk(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &mpsc::UnboundedSender<String>, lines: &mut Lines) -> Option<(MachineState, String)> {
+    let client = format!("tomo-peer/{} host={}", crate::daemon::VERSION, host_name());
+    let _ = tx.send(json!({ "id": 1, "method": "hello", "params": { "protocol": PROTOCOL_VERSION, "client": client } }).to_string());
+    let mut early = Vec::new();
+    let hello = match tokio::time::timeout(HELLO_TIMEOUT, answer_of(lines, 1, &mut early)).await {
+        Err(_) => return Some((MachineState::Unreachable, format!("no hello in {} s", HELLO_TIMEOUT.as_secs()))),
+        Ok(None) => return None,
+        Ok(Some(Err(e))) if e.code == ErrorCode::Unsupported => return Some((MachineState::NeedsUpdate, e.message)),
+        Ok(Some(Err(e))) => return Some((MachineState::Unreachable, e.message)),
+        Ok(Some(Ok(v))) => match serde_json::from_value::<Hello>(v) {
+            Ok(h) => h,
+            Err(e) => return Some((MachineState::NeedsUpdate, format!("a hello this Tomo cannot read: {e}"))),
+        },
+    };
+    if let Some(problem) = check_identity(daemon, name, generation, &hello) {
+        return Some((MachineState::Unreachable, problem));
+    }
+    let _ = tx.send(json!({ "id": 2, "method": "subscribe" }).to_string());
+    early.clear();
+    let snapshot = match tokio::time::timeout(HELLO_TIMEOUT, answer_of(lines, 2, &mut early)).await {
+        Ok(Some(Ok(mut v))) => {
+            remote::prefix_ids(&mut v, name);
+            match serde_json::from_value::<Snapshot>(v.clone()) {
+                Ok(s) => (s, v),
+                Err(e) => return Some((MachineState::NeedsUpdate, format!("a snapshot this Tomo cannot read: {e}"))),
+            }
+        }
+        Ok(Some(Err(e))) => return Some((MachineState::Unreachable, e.message)),
+        Ok(None) => return None,
+        Err(_) => return Some((MachineState::Unreachable, "no snapshot".into())),
+    };
+    if !install(daemon, name, generation, tx, hello, snapshot) {
+        return Some((MachineState::Unreachable, "removed".into()));
+    }
+    tracing::info!("machine {name}: connected");
+    if !early.iter().all(|line| take_frame(daemon, name, generation, line)) {
+        return Some((MachineState::Unreachable, "removed".into()));
+    }
+    let mut heard = Instant::now();
+    let mut beat = Instant::now();
+    let mut tick = tokio::time::interval(Duration::from_secs(1));
+    loop {
+        tokio::select! {
+            line = lines.next_line() => match line {
+                Ok(Some(line)) => {
+                    heard = Instant::now();
+                    if !take_frame(daemon, name, generation, &line) {
+                        return Some((MachineState::Unreachable, "removed".into()));
+                    }
+                }
+                _ => return Some((MachineState::Unreachable, "the line closed".into())),
+            },
+            _ = tick.tick() => {
+                if heard.elapsed() > silence_limit() {
+                    return Some((MachineState::Unreachable, format!("no answer for {} s", silence_limit().as_secs())));
+                }
+                if beat.elapsed() >= PEER_HEARTBEAT {
+                    beat = Instant::now();
+                    let _ = tx.send(json!({ "id": 0, "method": "status" }).to_string());
+                }
+            },
+        }
+    }
+}
+
+/// Refuses a redial that reaches another daemon than the first one (a clone, or another host at that address), and
+/// a target that reaches this daemon.
+fn check_identity(daemon: &Arc<Daemon>, name: &str, generation: u64, hello: &Hello) -> Option<String> {
+    let mut inner = daemon.lock();
+    if hello.machine_id == daemon.machine_id {
+        return Some("that address is this machine".into());
+    }
+    let Some(r) = inner.remotes.get_mut(name).filter(|r| r.generation == generation) else { return Some("removed".into()) };
+    match r.row.machine_id.as_str() {
+        "" if !hello.machine_id.is_empty() => {
+            r.row.machine_id = hello.machine_id.clone();
+            let _ = save_rows(&inner);
+            None
+        }
+        known if known != hello.machine_id => Some(format!("another Tomo answered (id {}); remove the machine and add it again if that is right", short(&hello.machine_id))),
+        _ => None,
+    }
+}
+
+fn short(id: &str) -> &str {
+    &id[..id.len().min(8)]
+}
+
+fn install(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &mpsc::UnboundedSender<String>, hello: Hello, (snapshot, addons): (Snapshot, Value)) -> bool {
+    let mut inner = daemon.lock();
+    let attached: Vec<Id> = inner.clients.values().flat_map(|c| c.attached.iter()).filter(|p| machine_of(p) == Some(name)).cloned().collect();
+    for pane in &attached {
+        emit_remote(&mut inner, Event::PaneOutput { pane_id: pane.clone(), data_base64: B64.encode(CLEAR_BEFORE_REPAINT) });
+    }
+    let Some(r) = inner.remotes.get_mut(name).filter(|r| r.generation == generation) else { return false };
+    let next = Mirror::from_snapshot(snapshot, addons);
+    let events = r.mirror.replace_events(&next);
+    r.mirror = next;
+    r.line = Some(tx.clone());
+    r.machine.state = MachineState::Connected;
+    r.machine.problem = None;
+    r.machine.host_name = Some(hello.machine_name).filter(|h| !h.is_empty());
+    r.machine.version = Some(hello.version);
+    let lead = format!("{name}{MACHINE_SEP}");
+    let mut seen = std::collections::HashSet::new();
+    for pane in attached.iter().filter(|p| seen.insert(p.as_str())) {
+        r.next_id += 1;
+        let pane_id = pane.strip_prefix(&lead).unwrap_or(pane);
+        let _ = tx.send(json!({ "id": r.next_id, "method": "pane_attach", "params": { "pane_id": pane_id } }).to_string());
+    }
+    for event in events {
+        emit_remote(&mut inner, event);
+    }
+    emit_lists(&mut inner);
+    emit_machines(&mut inner);
+    true
+}
+
+/// Takes one frame of a live line. False when the machine is gone.
+fn take_frame(daemon: &Arc<Daemon>, name: &str, generation: u64, line: &str) -> bool {
+    let Ok(mut v) = serde_json::from_str::<Value>(line) else { return true };
+    remote::prefix_ids(&mut v, name);
+    let Ok(frame) = serde_json::from_value::<Frame>(v) else { return true };
+    let mut inner = daemon.lock();
+    let Some(r) = inner.remotes.get_mut(name).filter(|r| r.generation == generation) else { return false };
+    match frame {
+        Frame::Response { id, result } => {
+            if let Some(tx) = r.pending.remove(&id) {
+                let _ = tx.send(Ok(result));
+            }
+        }
+        Frame::Error { id, error } => {
+            if let Some(tx) = r.pending.remove(&id) {
+                let _ = tx.send(Err(error));
+            }
+        }
+        Frame::Event { event, .. } => {
+            let addon = daemon.seams.mirror_event.unwrap_or(|_, _| true);
+            for effect in r.mirror.apply(event, now_ms(), addon) {
+                match effect {
+                    Effect::Forward(Event::Notice { level, message }) => emit_remote(&mut inner, Event::Notice { level, message: format!("{name}: {message}") }),
+                    Effect::Forward(event) => emit_remote(&mut inner, event),
+                    list => emit_list(&mut inner, &list),
+                }
+            }
+        }
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_machine_id_is_made_once_and_then_kept() {
+        let dir = std::env::temp_dir().join(format!("tomo-machine-id-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = machine_id(&dir).unwrap();
+        assert_eq!(first.len(), 32);
+        assert_eq!(machine_id(&dir).unwrap(), first);
+        std::fs::write(dir.join(MACHINE_ID_FILE), "  \n").unwrap();
+        assert_ne!(machine_id(&dir).unwrap(), first, "a blank file is no id");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn what_ssh_printed_says_why_the_line_failed() {
+        let (state, _) = classify("me@studio: Permission denied (publickey).\n", Some(255));
+        assert_eq!(state, MachineState::NeedsLogin);
+        assert_eq!(classify("Host key verification failed.\n", Some(255)).0, MachineState::NeedsLogin);
+        assert_eq!(classify("zsh:1: command not found: tomo\n", Some(127)).0, MachineState::NeedsUpdate);
+        let (state, why) = classify("ssh: connect to host studio port 22: Operation timed out\n", Some(255));
+        assert_eq!((state, why.as_str()), (MachineState::Unreachable, "ssh: connect to host studio port 22: Operation timed out"));
+        assert_eq!(classify("", None).1, "the line ended (exit unknown)");
+    }
+
+    #[test]
+    fn a_failing_line_waits_longer_each_time_and_a_login_problem_waits_for_a_person() {
+        let waits: Vec<u64> = (1..9).map(|n| backoff(MachineState::Unreachable, n, None).as_secs()).collect();
+        assert_eq!(waits, [1, 2, 5, 10, 30, 60, 60, 60]);
+        assert_eq!(backoff(MachineState::NeedsLogin, 1, None), Duration::from_secs(300));
+        assert_eq!(backoff(MachineState::NeedsLogin, 1, Some(Duration::from_millis(5))), Duration::from_millis(5));
+    }
+}

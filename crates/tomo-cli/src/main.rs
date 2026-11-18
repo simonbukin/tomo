@@ -21,6 +21,8 @@ struct Cli {
 enum Cmd {
     #[command(about = "Show daemon status and counts")]
     Status,
+    #[command(about = "Join stdin and stdout to the daemon, and start it when it does not run. Another machine runs this over SSH")]
+    Connect,
     #[command(about = "Print the manual for an agent that runs in a Tomo pane")]
     Skill,
     #[command(subcommand, about = "Control the tomod daemon")]
@@ -29,6 +31,8 @@ enum Cmd {
     Repo(RepoCmd),
     #[command(subcommand, about = "Spaces: a worktree of a project, or a loose space with a name and a folder")]
     Space(SpaceCmd),
+    #[command(subcommand, about = "Other machines that this Tomo reaches over SSH")]
+    Machine(MachineCmd),
     #[command(subcommand, about = "Git worktrees and their metadata")]
     Worktree(WorktreeCmd),
     #[command(subcommand, about = "Terminal panes")]
@@ -155,6 +159,8 @@ enum SpaceCmd {
         branch: Option<String>,
         #[arg(long, help = "Start this agent in the first tab: claude, codex, pi, opencode")]
         agent: Option<String>,
+        #[arg(long, help = "Make the space on this machine. The folder is a path there (default: home there)")]
+        machine: Option<String>,
         #[arg(last = true, help = "The agent's first message, after --")]
         task: Vec<String>,
     },
@@ -162,6 +168,20 @@ enum SpaceCmd {
     Open { space: String },
     #[command(about = "End the tabs of a space. The space stays, to open again")]
     Close { space: String },
+}
+
+#[derive(Subcommand)]
+enum MachineCmd {
+    #[command(about = "Machines and the state of the line to each")]
+    List,
+    #[command(about = "Add a machine. The target is what ssh takes, such as me@studio; a key login must work")]
+    Add { name: String, target: String },
+    #[command(about = "Remove a machine. Its daemon and its terminals stay alive there")]
+    Remove { name: String },
+    #[command(about = "Dial a machine now")]
+    Dial { name: String },
+    #[command(about = "Copy this tomo and tomod to the machine, and restart its daemon. Its terminals stay alive")]
+    Update { name: String },
 }
 
 #[derive(Subcommand)]
@@ -481,6 +501,38 @@ async fn resolve_repo_id(c: &client::Client, arg: &str) -> Result<String> {
         .ok_or_else(|| anyhow!("repo {arg} not known; add it with `tomo repo add <path>`"))
 }
 
+fn ssh_out(target: &str, command: &str) -> Result<String> {
+    let out = std::process::Command::new("ssh").args(["-o", "BatchMode=yes", target, command]).output().context("run ssh")?;
+    if !out.status.success() {
+        anyhow::bail!("ssh {target}: {}", String::from_utf8_lossy(&out.stderr).trim());
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+fn update_machine(target: &str) -> Result<String> {
+    let here = std::process::Command::new("uname").arg("-sm").output().context("run uname")?;
+    let here = String::from_utf8_lossy(&here.stdout).trim().to_string();
+    let there = ssh_out(target, "uname -sm")?;
+    if here != there {
+        anyhow::bail!("{target} is {there} and this Mac is {here}; build Tomo there instead");
+    }
+    let dir = ssh_out(target, &remote_tomo_command(r#"dirname "$T""#))?.lines().last().unwrap_or_default().trim().to_string();
+    if !dir.starts_with('/') {
+        anyhow::bail!("{target} gave no folder for tomo: {dir:?}");
+    }
+    ssh_out(target, &format!("mkdir -p '{dir}'"))?;
+    let tomo = std::env::current_exe()?;
+    let tomod = client::daemon_binary();
+    for (bin, name) in [(&tomo, "tomo"), (&tomod, "tomod")] {
+        let status = std::process::Command::new("scp").arg("-q").arg(bin).arg(format!("{target}:{dir}/{name}.new")).status().context("run scp")?;
+        if !status.success() {
+            anyhow::bail!("copy {name} to {target} failed");
+        }
+    }
+    ssh_out(target, &format!("cd '{dir}' && ./tomo.new --version >/dev/null && mv -f tomod.new tomod && mv -f tomo.new tomo"))?;
+    ssh_out(target, &format!("'{dir}/tomo' --version"))
+}
+
 #[tokio::main]
 async fn main() {
     if let Err(e) = run().await {
@@ -515,6 +567,7 @@ async fn run() -> Result<()> {
             print!("{SKILL}");
             return Ok(());
         }
+        Cmd::Connect => match client::pump_stdio().await? {},
         Cmd::Daemon(DaemonCmd::Start) => {
             let c = client::Client::connect_or_start().await?;
             let s: Status = c.call(Call::Status).await?;
@@ -593,18 +646,21 @@ async fn run() -> Result<()> {
                 spaces.into_iter().filter(|w| w.archived_at_ms.is_none() && (all || w.tab_count > 0)).collect();
             print::spaces(&shown, &repos, json);
         }
-        Cmd::Space(SpaceCmd::New { folder, name, project, branch, agent, task }) => {
+        Cmd::Space(SpaceCmd::New { folder, name, project, branch, agent, machine, task }) => {
             let space: Worktree = match project {
                 Some(project) => {
                     let repo_id = resolve_repo_id(&c, &project).await?;
                     let spec = WorktreeCreate { repo_id, branch: branch.unwrap_or_default(), new_branch: true, start_ref: None, path: None, name_hint: name, metadata: None };
                     c.call(Call::WorktreeCreate(spec)).await?
                 }
-                None => {
-                    let folder = folder.map(Ok).unwrap_or_else(std::env::current_dir)?;
-                    let folder = std::fs::canonicalize(&folder).unwrap_or(folder);
-                    c.call(Call::SpaceCreate { name, folder: Some(folder) }).await?
-                }
+                None => match machine {
+                    Some(machine) => c.call(Call::On { machine, call: Box::new(Call::SpaceCreate { name, folder }) }).await?,
+                    None => {
+                        let folder = folder.map(Ok).unwrap_or_else(std::env::current_dir)?;
+                        let folder = std::fs::canonicalize(&folder).unwrap_or(folder);
+                        c.call(Call::SpaceCreate { name, folder: Some(folder) }).await?
+                    }
+                },
             };
             match agent {
                 Some(agent) => {
@@ -619,6 +675,34 @@ async fn run() -> Result<()> {
             let repos: Vec<Repo> = c.call(Call::RepoList).await?;
             let opened: Vec<Worktree> = c.call(Call::WorktreeList).await?;
             print::spaces(&opened.into_iter().filter(|w| w.id == space.id).collect::<Vec<_>>(), &repos, json);
+        }
+        Cmd::Machine(MachineCmd::List) => {
+            let machines: Vec<Machine> = c.call(Call::MachineList).await?;
+            print::machines(&machines, json);
+        }
+        Cmd::Machine(MachineCmd::Add { name, target }) => {
+            let m: Machine = c.call(Call::MachineAdd { name, target }).await?;
+            print::machines(&[m], json);
+        }
+        Cmd::Machine(MachineCmd::Remove { name }) => {
+            let _: Value = c.call(Call::MachineRemove { name }).await?;
+            let machines: Vec<Machine> = c.call(Call::MachineList).await?;
+            print::machines(&machines, json);
+        }
+        Cmd::Machine(MachineCmd::Dial { name }) => {
+            let _: Value = c.call(Call::MachineDial { name }).await?;
+            let machines: Vec<Machine> = c.call(Call::MachineList).await?;
+            print::machines(&machines, json);
+        }
+        Cmd::Machine(MachineCmd::Update { name }) => {
+            let machines: Vec<Machine> = c.call(Call::MachineList).await?;
+            let m = machines.iter().find(|m| m.name == name).ok_or_else(|| anyhow!("no machine named {name}"))?;
+            let version = update_machine(&m.target)?;
+            let stopped: Result<Value> = c.call(Call::On { machine: name.clone(), call: Box::new(Call::DaemonStop) }).await;
+            if stopped.is_err() {
+                let _: Value = c.call(Call::MachineDial { name: name.clone() }).await?;
+            }
+            print::machine_updated(&name, &version, json);
         }
         Cmd::Space(SpaceCmd::Open { space }) => {
             let id = resolve_space_id(&c, space).await?;
@@ -960,7 +1044,7 @@ async fn run() -> Result<()> {
             let item: AttentionItem = c.call(Call::CheckpointCreate(CheckpointSpec { message, url, title, worktree_id, pane_id })).await?;
             print::attention_item(&item, json);
         }
-        Cmd::Hook { .. } | Cmd::Daemon(_) | Cmd::Skill => unreachable!(),
+        Cmd::Hook { .. } | Cmd::Daemon(_) | Cmd::Skill | Cmd::Connect => unreachable!(),
     }
     Ok(())
 }

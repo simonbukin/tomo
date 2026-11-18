@@ -1,4 +1,4 @@
-import { LOOSE_GROUP } from "./spaces";
+import { looseGroup, machineOf } from "./spaces";
 import { byManualOrder, mainFirst } from "./order";
 import { agentsOf, needsAttention, sortWorktrees, type QueryContext } from "./homeQuery";
 import type { Id, Repo, SidebarLens, SidebarSort, Worktree, WorktreePrefill } from "./types";
@@ -20,6 +20,7 @@ export interface LensGroup {
   repo: Repo | null;
   /** What a new worktree made from this group starts with. */
   prefill: WorktreePrefill;
+  machine?: string;
 }
 
 export interface LensOptions {
@@ -29,6 +30,8 @@ export interface LensOptions {
   repoOrder: Id[];
   /** Pinned worktree ids, in the order that the user pinned them. */
   pinned: Id[];
+  /** The names of the other machines, in sidebar order. */
+  machines?: string[];
 }
 
 export const PINNED_GROUP = "pinned";
@@ -47,6 +50,15 @@ function focusSection(w: Worktree, ctx: QueryContext): string {
 }
 
 function byRepo(list: Worktree[], ctx: QueryContext, o: LensOptions): LensGroup[] {
+  return [null, ...(o.machines ?? [])].flatMap((machine) => {
+    const own = <T extends { id: Id }>(xs: T[]) => xs.filter((x) => machineOf(x.id) === machine);
+    const groups = repoGroups(own(list), ctx, { ...o, repos: own(o.repos) }, machine);
+    return machine ? groups.map((g) => ({ ...g, machine })) : groups;
+  });
+}
+
+function repoGroups(list: Worktree[], ctx: QueryContext, o: LensOptions, machine: string | null): LensGroup[] {
+  const loose = looseGroup(machine);
   const ordered = o.sort === "manual" ? byManualOrder(o.repos, o.repoOrder, (r) => r.id) : o.repos;
   const groups = ordered
     .map((repo) => ({
@@ -58,11 +70,11 @@ function byRepo(list: Worktree[], ctx: QueryContext, o: LensOptions): LensGroup[
     }))
     .filter((g) => g.items.length > 0 || !g.repo.exists);
   const orphans = sortWorktrees(list.filter((w) => w.kind !== "loose" && !o.repos.some((r) => r.id === w.repo_id)), o.sort, ctx, [], o.pinned);
-  const loose = sortWorktrees(list.filter((w) => w.kind === "loose"), o.sort, ctx, o.manualOrder[LOOSE_GROUP] ?? [], o.pinned);
+  const loosed = sortWorktrees(list.filter((w) => w.kind === "loose"), o.sort, ctx, o.manualOrder[loose] ?? [], o.pinned);
   return [
     ...groups,
-    ...(orphans.length > 0 ? [{ key: "", label: OTHER_REPO.name, repo: OTHER_REPO, prefill: {}, items: orphans }] : []),
-    ...(loose.length > 0 ? [{ key: LOOSE_GROUP, label: "loose", repo: null, prefill: {}, items: loose }] : []),
+    ...(orphans.length > 0 ? [{ key: machine ? `@${machine}` : "", label: OTHER_REPO.name, repo: OTHER_REPO, prefill: {}, items: orphans }] : []),
+    ...(loosed.length > 0 ? [{ key: loose, label: "loose", repo: null, prefill: {}, items: loosed }] : []),
   ];
 }
 

@@ -3,13 +3,14 @@ import { configIssueSchema, integrationStatusSchema, statusSchema } from "./sche
 import { z } from "zod";
 import { Minus, Plus, X } from "lucide-react";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { allActions, applyZoom } from "./actions";
+import { addMachine, allActions, applyZoom } from "./actions";
 import { rpc, rpcParsed } from "./api";
 import { openConfigFile, setConfig } from "./commands/settings";
 import { Button, IconButton, SkeletonRows } from "./components/ui";
-import { INSIGHTS_EMPTY } from "./emptyStates";
+import { INSIGHTS_EMPTY, MACHINES_EMPTY } from "./emptyStates";
 import { track } from "./insights";
-import { EmptyState } from "./states";
+import { EmptyState, InlineError } from "./states";
+import { machineTitle, STATE_TEXT } from "./MachineHead";
 import { describeBinding } from "./keys";
 import { bindingFromEvent, SETTINGS_SECTIONS, splitList, type SettingsSection } from "./settingsModel";
 import { failToast, getState, setState, setUi, showStatus, toast, useStore } from "./store";
@@ -44,6 +45,7 @@ export function Settings() {
           {config && active === "keyboard" && <KeyboardSection config={config} />}
           {config && active === "agents" && <AgentsSection config={config} />}
           {config && active === "notifications" && <NotificationsSection config={config} />}
+          {active === "machines" && <MachinesSection />}
           {active === "mods" && <ModsSection />}
           {active === "insights" && <InsightsSection />}
           {active === "addons" && <AddonsSection />}
@@ -388,6 +390,50 @@ function InsightsSection() {
 }
 
 const SLOT_WORDS: Record<string, string> = { status: "status strip", inspector: "inspector", view: "page" };
+
+function MachinesSection() {
+  const machines = useStore((s) => s.machines);
+  const [name, setName] = useState("");
+  const [target, setTarget] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const add = () => {
+    setError(null);
+    addMachine(name, target)
+      .then(() => {
+        setName("");
+        setTarget("");
+      })
+      .catch((e: Error) => setError(e.message));
+  };
+  return (
+    <div className="settings-stack">
+      <p className="settings-note">
+        Another machine that this Tomo reaches over SSH. Its spaces show in the sidebar under its name, and its terminals and agents run there. A key login must work first: run <code>ssh {target.trim() || "me@studio"}</code> once in a terminal.
+      </p>
+      <div className="mod-list">
+        {machines.length === 0 && <EmptyState {...MACHINES_EMPTY} />}
+        {machines.map((m) => (
+          <div key={m.name} className="mod-list-row machine-row" title={machineTitle(m)}>
+            <span className="mod-list-name">{m.name}</span>
+            <span className="mod-list-where">{STATE_TEXT[m.state]}</span>
+            <p className="mod-list-about">
+              <span className="mono">{m.target}</span>
+              {m.problem ? <span className="danger"> · {m.problem}</span> : m.version ? ` · Tomo ${m.version}` : ""}
+            </p>
+          </div>
+        ))}
+      </div>
+      <div className="field-row">
+        <input aria-label="Machine name" value={name} placeholder="studio" onChange={(e) => setName(e.target.value)} />
+        <input aria-label="SSH target" className="mono" value={target} placeholder="me@studio.local" onChange={(e) => setTarget(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+        <Button disabled={!name.trim() || !target.trim()} onClick={add}>
+          Add
+        </Button>
+      </div>
+      {error && <InlineError>{error}</InlineError>}
+    </div>
+  );
+}
 
 function ModsSection() {
   const mods = useStore((s) => s.mods);

@@ -20,6 +20,7 @@ and wait up to five seconds. `tomo daemon status`, `tomo daemon stop`, and
 | `TOMO_DAEMON_BIN`  | Path of `tomod` to start. Default: a `tomod` next to `tomo`, else `PATH`. |
 | `TOMO_PANE_ID`     | Set inside every Tomo pane. Default pane for pane and agent commands.  |
 | `TOMO_WORKTREE_ID` | Set inside every Tomo pane. Default worktree when none is given.       |
+| `TOMO_SSH`         | The ssh binary that the daemon uses for machines. Default: `ssh`.      |
 
 Inside a Tomo terminal, commands that take a worktree or pane need no
 argument. Outside one, the current directory resolves the worktree.
@@ -74,6 +75,7 @@ level. `remove` forgets the root; worktree metadata stays in the database.
 tomo space list [--all]
 tomo space new [folder] [--name N] [--agent claude] [-- "first task"]
 tomo space new --project <repo> --branch <branch> [--agent codex] [-- "first task"]
+tomo space new [folder] --machine <name> [--name N] [--agent claude]
 tomo space open <space>
 tomo space close <space>
 ```
@@ -89,7 +91,29 @@ a shell, or the agent from `--agent` with the words after `--` as its first
 message. `open` opens a space: its tabs, or a first shell. `close` ends the
 processes of a space's tabs and removes the tabs; the worktree or the loose
 space stays, so `open` brings it back. A space argument is an id, a name in
-any case, or a path. Archive is for worktrees only.
+any case, or a path. Archive is for worktrees only. With `--machine`, `new`
+makes the space on that machine; the folder is a path there, and the default
+is the home folder there.
+
+### machine
+
+```bash
+tomo machine list
+tomo machine add <name> <ssh target>
+tomo machine remove <name>
+tomo machine dial <name>
+tomo machine update <name>
+tomo connect
+```
+
+A machine is another computer that this Tomo reaches over SSH; see
+[machines.md](machines.md). `add` needs a key login that works. `remove` takes
+the spaces of the machine out of this Tomo; its terminals stay alive there.
+`dial` dials at once and does not wait for the backoff. `update` copies this
+`tomo` and `tomod` to the machine when it has the same OS and CPU, and restarts
+the daemon there; its terminals stay alive. `tomo connect` joins stdin and
+stdout to the daemon, and starts it when it does not run. The other machine
+runs it over SSH.
 
 ### worktree
 

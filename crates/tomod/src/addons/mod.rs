@@ -36,7 +36,33 @@ pub fn seams() -> Seams {
         pane_exited: vec![actions::exited],
         process_polled: vec![runtime::scan, actions::adopt],
         hook_events: [actions::HOOK_EVENTS, runtime::HOOK_EVENTS, github::HOOK_EVENTS].concat(),
+        mirror_event: Some(mirror_event),
     }
+}
+
+fn mirror_event(addons: &mut serde_json::Value, event: &tomo_proto::Event) -> bool {
+    use tomo_proto::Event;
+    let list = |addons: &mut serde_json::Value, key: &str| -> Vec<serde_json::Value> { addons.get_mut(key).map(std::mem::take).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default() };
+    match event {
+        Event::ActionsChanged { set } => {
+            let kept = list(addons, "actions").into_iter().filter(|s| s["worktree_id"] != set.worktree_id.as_str());
+            addons["actions"] = kept.chain(serde_json::to_value(set).ok()).collect();
+            true
+        }
+        Event::EndpointsChanged { worktree_id, endpoints } => {
+            let kept = list(addons, "endpoints").into_iter().filter(|e| e["worktree_id"] != worktree_id.as_str());
+            addons["endpoints"] = kept.chain(endpoints.iter().filter_map(|e| serde_json::to_value(e).ok())).collect();
+            true
+        }
+        Event::ReviewsChanged { .. } => false,
+        _ => true,
+    }
+}
+
+pub fn merge_mirrored(snapshot: &mut tomo_proto::Snapshot, addons: &serde_json::Value) {
+    let take = |key: &str| addons.get(key).cloned().unwrap_or_default();
+    snapshot.actions.extend(serde_json::from_value::<Vec<_>>(take("actions")).unwrap_or_default());
+    snapshot.endpoints.extend(serde_json::from_value::<Vec<_>>(take("endpoints")).unwrap_or_default());
 }
 
 pub fn migrate(store: &Store) -> anyhow::Result<()> {

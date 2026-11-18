@@ -11,12 +11,14 @@ mod holder;
 mod identity;
 mod layout;
 mod login_env;
+mod machines;
 mod monitor;
 mod moves;
 mod procs;
 mod program_status;
 mod providers;
 mod pty;
+mod remote;
 mod server;
 mod settings;
 mod sleep;
@@ -86,6 +88,9 @@ fn main() -> Result<()> {
     if std::env::args().nth(1).as_deref() == Some("pty-holder") {
         holder::main();
     }
+    // A daemon that `tomo connect` started over SSH outlives that session. When its parent exits while it is
+    // stopped, the kernel sends SIGHUP to its orphaned process group (POSIX, "orphaned process group").
+    unsafe { libc::signal(libc::SIGHUP, libc::SIG_IGN) };
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .with_writer(std::io::stderr)
@@ -114,6 +119,7 @@ async fn run(args: Args) -> Result<()> {
     let daemon = daemon::Daemon::new(paths, addons::seams(), Box::new(addons::State::default()))?;
     addons::migrate(&daemon.lock().store)?;
     daemon.restore()?;
+    machines::start(&daemon);
     tracing::info!("tomod {} listening on {}", daemon::VERSION, daemon.paths.socket.display());
 
     tokio::spawn(server::serve(daemon.clone(), listener));

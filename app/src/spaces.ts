@@ -2,6 +2,15 @@ import type { AgentPresence, Pane, Tab, Worktree } from "./types";
 
 export const LOOSE_GROUP = "spaces";
 
+export const machineOf = (id: string): string | null => {
+  const at = id.indexOf("/");
+  return at < 0 ? null : id.slice(0, at);
+};
+
+export const looseGroup = (machine: string | null): string => (machine ? `${LOOSE_GROUP}@${machine}` : LOOSE_GROUP);
+
+export const isLooseGroup = (key: string): boolean => key === LOOSE_GROUP || key.startsWith(`${LOOSE_GROUP}@`);
+
 /** A space is open while it has tabs. The one on screen counts too, so it does not vanish while its first tab starts. */
 export const isOpenSpace = (w: Worktree, activeId: string | null): boolean => !w.archived_at_ms && (w.tab_count > 0 || w.id === activeId);
 

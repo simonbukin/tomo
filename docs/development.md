@@ -17,6 +17,8 @@ crates/tomod/              daemon
   src/addons/github/       GitHub: pr_status, the gh call, the pull request cache, pr_merged
   src/addons/actions/      repo Actions: .tomo.toml parser, calls, reload and pane exit seams
   src/addons/runtime/      runtime endpoints: the lsof scan, endpoint rules, runtime_list, endpoint activity
+  src/machines.rs          other machines: the SSH line, its states, call routing (docs/machines.md)
+  src/remote.rs            the mirror of another machine and the id prefix rewrite
   src/store.rs             SQLite schema and queries
   src/pty.rs               PTY spawn, scrollback buffer, query stripping
   src/layout.rs            pure split-tree operations
