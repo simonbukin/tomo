@@ -86,6 +86,22 @@ that address. Remove the machine and add it again if the change is correct.
   (no hello, or no answer for 45 s) deletes the socket before the redial, so a master that hangs on a dead network
   cannot hold the next dial. That master ends on its own.
 
+## Predictive echo
+
+A terminal of another machine can show a typed key before its echo comes back, as mosh does. The app does this
+(`predictiveEcho.ts` is the model, `echoLayer.ts` draws it). The keys that go to the program do not change.
+
+- `[terminal] predictive_echo`: `off`, `auto` (the default) or `always`. With `auto`, the app predicts only when
+  `rtt_ms` of the machine is above 60 ms. A pane of this Mac never predicts.
+- Only on the normal screen. On the alternate screen of a full-screen program, the app does not predict.
+- A printable key shows at the cursor, underlined. Backspace and the left and right arrows move the guessed cursor.
+  The echo from the program confirms a guess, and the overlay goes away.
+- Enter, a control key, a paste and every other key end the epoch. The keys of a new epoch show only after the
+  program echoed one of them. So a password prompt after Enter never shows a typed key.
+- A guess that has no echo after 2 round trips (250 ms or more) stops prediction for the pane until the next Enter.
+- A wrong echo, or output that moves the cursor to another row, removes all guesses.
+- `#echo-lab` on the Vite dev server shows a fake machine with a round trip of 150 ms.
+
 ## Files, Finder and editors
 
 Finder and the editor run on this Mac. A file of another machine is on that machine. So, on a space of a machine:
