@@ -50,6 +50,26 @@ export async function openWorktree(worktreeId: Id, paneId?: Id): Promise<void> {
   }
 }
 
+/** The element id of a Home section, so a command can scroll to it. */
+export const homeSectionId = (id: string): string => `home-${id}`;
+
+/** Shows Home with no search and no scope, then scrolls to one of its sections and focuses its first row. */
+export function showHomeSection(id: string): void {
+  setUi({ view: "home", home: { ...getState().ui.home, scope: { kind: "all" }, query: "", filters: [] } });
+  window.requestAnimationFrame(() =>
+    window.requestAnimationFrame(() => {
+      const section = document.getElementById(homeSectionId(id));
+      section?.scrollIntoView({ block: "start" });
+      section?.querySelector<HTMLElement>("[data-nav]")?.focus({ preventScroll: true });
+    }),
+  );
+}
+
+/** The person stops looking at Home, or at the window. The next "since you left" summary starts here. Before the first snapshot, a save would write the default UI state over the saved one. */
+export function markSeen(): void {
+  if (getState().loaded) setUi({ homeSeenMs: Date.now() });
+}
+
 export function setPinned(worktreeId: Id, pinned: boolean): void {
   const rest = getState().ui.pinned.filter((id) => id !== worktreeId);
   setUi({ pinned: pinned ? [...rest, worktreeId] : rest });
@@ -600,7 +620,7 @@ export function openExternal(target: "finder" | "editor", relPath = ""): void {
 
 export const actions: Action[] = [
   { id: "home", label: "Home", run: () => setUi({ view: "home" }) },
-  { id: "activity", label: "Activity", run: () => setUi({ view: "home" }) },
+  { id: "activity", label: "Since you left", run: () => showHomeSection("since") },
   { id: "palette", label: "Command palette", run: () => (getState().paletteOpen ? setState({ paletteOpen: false }) : openPalette()) },
   { id: "zoom_in", label: "Zoom in", run: () => applyZoom("in") },
   { id: "zoom_out", label: "Zoom out", run: () => applyZoom("out") },
@@ -627,6 +647,7 @@ export const actions: Action[] = [
   { id: "add_repo", label: "Add repository...", run: () => setState({ dialog: { kind: "add-repo" } }) },
   { id: "new_space", label: "New space...", run: () => setState({ dialog: { kind: "new-space", mode: "loose" } }) },
   { id: "reopen_space", label: "Reopen a space...", run: () => setState({ dialog: { kind: "new-space", mode: "reopen" } }) },
+  { id: "import_session", label: "Import an agent session...", run: () => setState({ dialog: { kind: "new-space", mode: "import" } }) },
   { id: "close_space", label: "Close this space", whenWorktree: true, run: () => closeSpace(currentWorktree()) },
   { id: "create_worktree", label: "Create worktree...", run: () => setState({ dialog: { kind: "create-worktree", repoId: currentWorktree()?.repo_id } }) },
   { id: "refresh", label: "Refresh repositories and worktrees", run: () => rpc("worktree_refresh").then(() => undefined) },
@@ -705,6 +726,7 @@ const COMMAND_GROUPS: Record<string, CommandGroup> = {
   clear_attention: "Agents",
   new_space: "Spaces",
   reopen_space: "Spaces",
+  import_session: "Spaces",
   close_space: "Spaces",
   add_repo: "Worktrees",
   create_worktree: "Worktrees",

@@ -39,7 +39,7 @@ const CORE_ACTIVITY: Record<CoreActivity, ActivityKindView> = {
   tags_changed: {},
   archived: { who: you, actions: [restore] },
   restored: { who: you },
-  hook_failed: { status: "failed" },
+  hook_failed: { status: "failed", since: true },
 };
 
 const PLAIN: ActivityKindView = {};

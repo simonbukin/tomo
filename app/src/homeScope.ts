@@ -1,6 +1,8 @@
-import { agentsOf, needsAttention, repoName, type QueryContext } from "./homeQuery";
+import { agentsOf, needsAttention, repoName, worktreeStatus, type QueryContext } from "./homeQuery";
 import type { AppRow } from "./appsModel";
-import type { HomeScope, Repo, Worktree } from "./types";
+import { isOpenSpace, machineOf } from "./spaces";
+import type { Status } from "./glyphs";
+import type { HomeScope, Machine, Repo, Worktree } from "./types";
 
 export const ALL: HomeScope = { kind: "all" };
 
@@ -65,14 +67,6 @@ export function tally(list: Worktree[], ctx: QueryContext, apps: readonly AppRow
   };
 }
 
-/** The hour comes from the caller, so the greeting stays a plain function of its input. */
-export function greeting(hour: number): string {
-  if (hour < 5) return "Still up.";
-  if (hour < 12) return "Good morning.";
-  if (hour < 18) return "Good afternoon.";
-  return "Good evening.";
-}
-
 export function statusLine(t: Tally): string {
   if (t.worktrees === 0) return "Nothing active.";
   const active = `${t.worktrees} ${t.worktrees === 1 ? "worktree" : "worktrees"} active.`;
@@ -80,17 +74,27 @@ export function statusLine(t: Tally): string {
   return `${active} ${t.attention} ${t.attention === 1 ? "needs" : "need"} your attention.`;
 }
 
-export interface RepoSummary extends Tally {
-  repo: Repo;
+/** The spaces of one machine on Home. `machine` is null for this Mac. */
+export interface MachineSpaces {
+  machine: Machine | null;
+  open: Worktree[];
 }
 
+const URGENCY: Partial<Record<Status, number>> = { needs: 0, failed: 1, working: 2, done: 3 };
+
+const urgency = (w: Worktree, ctx: Pick<QueryContext, "agents">): number => {
+  const status = worktreeStatus(w, ctx);
+  return (status && URGENCY[status]) ?? 4;
+};
+
 /**
- * One row per repository for the global overview. A repository with no live
- * worktree still appears, because an empty repository is a real fact about the
- * workspace, not an absence to hide.
+ * The open spaces of this Mac, then of each machine in its saved order. In a machine, a space that needs you comes
+ * first, then one that failed, one that works, one that finished, then the most recently used. A machine with no open
+ * space still has an entry, so its state shows.
  */
-export function repoSummaries(list: Worktree[], repos: Repo[], ctx: QueryContext, apps: readonly AppRow[] = []): RepoSummary[] {
-  return repos
-    .map((repo) => ({ repo, ...tally(scopeWorktrees(list, { kind: "repo", repoId: repo.id }), ctx, apps) }))
-    .sort((a, b) => (b.lastActiveMs ?? 0) - (a.lastActiveMs ?? 0) || a.repo.name.localeCompare(b.repo.name));
+export function machineSpaces(list: readonly Worktree[], machines: readonly Machine[], ctx: Pick<QueryContext, "agents">, activeId: string | null = null): MachineSpaces[] {
+  const open = list.filter((w) => isOpenSpace(w, activeId));
+  const sorted = (name: string | null) =>
+    open.filter((w) => machineOf(w.id) === name).sort((a, b) => urgency(a, ctx) - urgency(b, ctx) || (b.last_active_ms ?? 0) - (a.last_active_ms ?? 0) || a.name.localeCompare(b.name));
+  return [{ machine: null, open: sorted(null) }, ...machines.map((m) => ({ machine: m, open: sorted(m.name) }))];
 }

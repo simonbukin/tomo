@@ -20,5 +20,5 @@ export const actionsActivity: Record<ActionActivity, ActivityKindView> = {
   action_started: { status: "working", who },
   action_stopped: { status: "idle", who, actions: [restart] },
   action_completed: { status: "complete", who },
-  action_crashed: { status: "failed", who, actions: [logs, restart] },
+  action_crashed: { status: "failed", who, actions: [logs, restart], since: true },
 };

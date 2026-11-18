@@ -1,3 +1,4 @@
+import type { Status } from "./glyphs";
 import type { Machine, MachineState } from "./types";
 
 export const STATE_TEXT: Record<MachineState, string> = {
@@ -6,6 +7,14 @@ export const STATE_TEXT: Record<MachineState, string> = {
   needs_login: "needs login",
   needs_update: "needs update",
   unreachable: "unreachable",
+};
+
+export const MACHINE_STATUS: Record<MachineState, Status> = {
+  connected: "done",
+  connecting: "working",
+  needs_login: "needs",
+  needs_update: "needs",
+  unreachable: "failed",
 };
 
 export function machineTitle(m: Machine): string {

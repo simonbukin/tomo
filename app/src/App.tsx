@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, type ComponentType } from "react";
 import { addonViews, builtins } from "./addons";
 import { onConnection, onFrame, rpc, rpcParsed, startEventPump } from "./api";
 import { snapshotSchema } from "./schemas";
-import { allActions, applyZoom, runAction } from "./actions";
+import { allActions, applyZoom, markSeen, runAction } from "./actions";
 import { setCatalog, startInsights } from "./insights";
 import { zoomKey } from "./appearance";
 import { applyTheme, useResolvedTheme } from "./theme";
@@ -110,6 +110,11 @@ function Shell() {
       offConn();
       stopInsights();
     };
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener("blur", markSeen);
+    return () => window.removeEventListener("blur", markSeen);
   }, []);
 
   useEffect(() => {

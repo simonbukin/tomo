@@ -6,7 +6,8 @@ import { actions } from "./actions";
 import { github } from "./github";
 import { runtime } from "./runtime";
 import type { RailMarker } from "../rail";
-import type { Addon, AppLine, GlobalView, InspectorSection, SourceKey, SourceMenu, WorktreeLink } from "./types";
+import type { SinceItem } from "../sinceYouLeft";
+import type { Addon, AppLine, GlobalView, HomeSection, InspectorSection, SourceKey, SourceMenu, WorktreeLink } from "./types";
 
 /** The composition root of the GUI: every built-in addon, in render order. Core client files reach addons only through this module. */
 export const builtins: readonly Addon[] = [github, actions, runtime];
@@ -20,6 +21,10 @@ export const addonSummaries = (): { id: string; label: string; description: stri
   }));
 
 export const addonViews = (): GlobalView[] => builtins.flatMap((a) => a.views ?? []);
+
+export const homeSections = (): HomeSection[] => builtins.flatMap((a) => a.homeSections ?? []);
+
+export const homeSince = (s: State, sinceMs: number): SinceItem[] => builtins.flatMap((a) => a.homeSince?.(s, sinceMs) ?? []);
 
 export const worktreeNameField = () => builtins.find((a) => a.worktreeNameField)?.worktreeNameField ?? null;
 

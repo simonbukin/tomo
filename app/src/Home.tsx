@@ -9,10 +9,10 @@ import { homeEmpty } from "./emptyStates";
 import { EmptyState } from "./states";
 import { openMenu } from "./contextMenu";
 import { filterWorktrees, groupWorktrees, movedTags, sortWorktrees, worktreeStatus } from "./homeQuery";
-import { ALL, greeting, repoSummaries, scopeKind, scopeTitle, scopeWorktrees, statusLine, tally } from "./homeScope";
-import { durationLabel } from "./previewModel";
-import { repoMenu, worktreeMenu } from "./menus";
-import { dotClass } from "./glyphs";
+import { ALL, scopeKind, scopeTitle, scopeWorktrees, statusLine, tally } from "./homeScope";
+import { HomeOverview } from "./HomeOverview";
+import { onListKey } from "./listKeys";
+import { worktreeMenu } from "./menus";
 import { WorktreeMark } from "./StateMark";
 import { queryContext, repoName, setState, setUi, useStore, visibleRepos } from "./store";
 import { RepoAvatar } from "./Sidebar";
@@ -104,7 +104,7 @@ export function Home() {
   };
 
   return (
-    <div className="home" ref={root}>
+    <div className="home" ref={root} onKeyDown={onListKey}>
       <div className="home-bar">
         <label className="home-search">
           <Search className="icon" />
@@ -128,14 +128,14 @@ export function Home() {
         <span className="spacer" />
         <span className="faint">{visible.length} of {s.worktrees.length}</span>
       </div>
-      <div className="home-lenses">
+      {!overview && !scopePage && <div className="home-lenses">
         <span className="segmented" ref={lenses}>
           <span className="glide" aria-hidden />
           {LENS_TABS.map((t) => (
             <button key={t.group} className={`seg${o.group === t.group ? " seg-active" : ""}`} onClick={() => set({ group: t.group })}>{t.label}</button>
           ))}
         </span>
-      </div>
+      </div>}
       {scope.kind !== "all" && (
         <header className="scope-home">
           <span className="scope-kind">{scopeKind(scope)}</span>
@@ -148,27 +148,7 @@ export function Home() {
           </div>
         </header>
       )}
-      {overview && repos.length > 0 && (
-        <div className="repo-ledger">
-          <div className="home-greet">
-            <h2 className="home-hello">{greeting(new Date().getHours())}</h2>
-            <p className="home-status">{statusLine(counts)}</p>
-          </div>
-          <div className="repo-list">
-            <div className="repo-list-head"><span /><span>repository</span><span>worktrees</span><span>agents</span><span>apps</span><span>last activity</span></div>
-            {repoSummaries(inScope, repos, ctx, apps).map((r) => (
-              <div key={r.repo.id} className="repo-list-row" title={r.repo.path} onClick={() => setUi({ view: "home", home: { ...o, scope: { kind: "repo", repoId: r.repo.id } } })} onContextMenu={(e) => openMenu(e, repoMenu(r.repo), "repo")}>
-                <span className="repo-avatar-cell"><RepoAvatar repo={r.repo} /></span>
-                <span className="name">{r.repo.name}{!r.repo.exists && <span className="faint"> · missing</span>}</span>
-                <span className="num">{r.worktrees}</span>
-                <span className="num">{r.attention > 0 && <span className={dotClass("needs")} />}{r.agents}</span>
-                <span className="num">{r.apps}</span>
-                <span className="muted">{r.lastActiveMs === null ? "—" : `${durationLabel(r.lastActiveMs)} ago`}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {overview && repos.length > 0 && <HomeOverview />}
       {empty === "no-repos" && (
         <div className="home-empty rise">
           <Wordmark height={28} />
@@ -231,8 +211,11 @@ function Row({ w }: { w: Worktree }) {
       data-flip={flip}
       className={`wt-list-row${attention ? " row-attention" : ""}${w.exists || archived ? "" : " row-missing"}${archived ? " row-archived" : ""}${busy ? " row-archiving" : ""}`}
       onClick={() => !archived && !busy && openWorktree(w.id)}
+      onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && !archived && !busy && openWorktree(w.id)}
       onContextMenu={(e) => openMenu(e, worktreeMenu(w), "worktree")}
       title={w.path}
+      tabIndex={0}
+      data-nav
     >
       <WorktreeMark w={w} />
       <span className="name">{w.name}{w.is_main && <Star className="wt-main-star" aria-label="main worktree" />}</span>

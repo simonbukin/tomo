@@ -185,8 +185,8 @@
 [data-look="herdr"] .seg-active, [data-look="herdr"] .seg-active:hover { color: var(--fg); }
 [data-look="herdr"] .segmented > .seg-active, [data-look="herdr"] .segmented > .seg-active:hover { background: transparent; }
 
-/* ---- the greeting and a scope name: the text face, semibold, as written */
-[data-look="herdr"] :is(.home-hello, .scope-name) { font-family: var(--font-ui); font-size: 26px; font-weight: 600; letter-spacing: -0.01em; text-transform: none; }
+/* ---- a scope name: the text face, semibold, as written */
+[data-look="herdr"] .scope-name { font-family: var(--font-ui); font-size: 26px; font-weight: 600; letter-spacing: -0.01em; text-transform: none; }
 [data-look="herdr"] button.primary, [data-look="herdr"] .btn-default { background: var(--fg); color: var(--chrome); border-radius: var(--control-radius); }
 [data-look="herdr"] button.primary:hover, [data-look="herdr"] .btn-default:hover { background: var(--fg); opacity: 0.9; }
 [data-look="herdr"] .btn-subtle { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
@@ -264,18 +264,38 @@
 [data-look="herdr"] .seg { height: 24px; min-height: 24px; padding: 0 10px; border-radius: 6px; font-weight: 500; }
 [data-look="herdr"] .seg:hover { background: none; color: var(--fg); }
 [data-look="herdr"] .segmented > .glide { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
-[data-look="herdr"] :is(.home-greet, .scope-home) { padding: 16px 18px 12px; box-shadow: none; }
-[data-look="herdr"] .home-status { margin-top: 4px; }
+[data-look="herdr"] .scope-home { padding: 16px 18px 12px; box-shadow: none; }
 [data-look="herdr"] :is(.scope-kind, .scope-path) { font-family: var(--font-ui); }
 [data-look="herdr"] .scope-actions { gap: 6px; height: auto; margin: 12px 0 0; box-shadow: none; }
 [data-look="herdr"] .scope-actions > :is(*, button.link) { height: 28px; padding: 0 10px; border-radius: var(--control-radius); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
-[data-look="herdr"] :is(.repo-list, .reviews-group) { padding: 0 8px; }
-[data-look="herdr"] .repo-list-head { height: 30px; padding: 0 10px; box-shadow: none; font-size: 11.5px; font-weight: 500; color: var(--fg-3); }
-[data-look="herdr"] :is(.repo-list-row, .reviews-row) { height: 32px; padding: 0 10px; border-radius: var(--row-radius); box-shadow: none; transition: none; }
-[data-look="herdr"] :is(.repo-list-row, .reviews-row):hover { background: var(--tint-hover); }
-[data-look="herdr"] .repo-list-row .num { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
+[data-look="herdr"] .reviews-group { padding: 0 8px; }
+[data-look="herdr"] .reviews-row { height: 32px; padding: 0 10px; border-radius: var(--row-radius); box-shadow: none; transition: none; }
+[data-look="herdr"] .reviews-row:hover { background: var(--tint-hover); }
 [data-look="herdr"] :is(.home, .reviews) .section-label { height: 34px; padding: 0 10px; box-shadow: none; font-size: 11.5px; font-weight: 500; color: var(--fg-3); }
 [data-look="herdr"] .reviews-group-head:hover { background: none; color: var(--fg); }
+/* The Home overview: each section a run of pill rows in the 8px inset, with no rules; the meta in the text face. */
+[data-look="herdr"] .home-sec { padding: 0 8px; }
+[data-look="herdr"] .home-sec + .home-sec { margin-top: 14px; }
+[data-look="herdr"] .home .home-sec-head { height: 34px; padding: 0 10px; }
+[data-look="herdr"] .home-sec-when { font-family: var(--font-ui); font-size: 11.5px; font-weight: 400; }
+[data-look="herdr"] .home-sec-link { height: 26px; padding: 0 8px; border-radius: var(--control-radius); color: var(--fg-3); font-size: 11.5px; font-weight: 500; }
+[data-look="herdr"] .home-sec-link:hover { background: var(--tint-hover); color: var(--fg); }
+[data-look="herdr"] .home-sec-count { font-family: var(--font-ui); }
+[data-look="herdr"] .home-quiet { padding: 0 10px; line-height: 32px; }
+[data-look="herdr"] :is(.since-row, .space-line, .reopen-chip) { border-radius: var(--row-radius); box-shadow: none; transition: none; }
+[data-look="herdr"] .since-row { height: 32px; padding: 0 10px; }
+[data-look="herdr"] :is(.since-row:hover:not(:disabled), .space-line:hover, .reopen-chip:hover) { background: var(--tint-hover); }
+[data-look="herdr"] .space-line { height: 34px; padding: 0 10px; }
+[data-look="herdr"] .space-line-name { font-weight: 500; }
+[data-look="herdr"] .since-count { font-size: 11.5px; }
+[data-look="herdr"] :is(.since-age, .reopen-chip-age, .space-line-age, .space-line-where) { font-family: var(--font-ui); }
+[data-look="herdr"] .since-row .mark, [data-look="herdr"] .since-row .state { justify-self: center; }
+[data-look="herdr"] .home-machine { height: 30px; padding: 0 4px 0 10px; box-shadow: none; }
+[data-look="herdr"] .home-machine .btn-icon { width: 26px; height: 26px; border-radius: var(--control-radius); }
+[data-look="herdr"] .home-machine-name { font-weight: 500; }
+[data-look="herdr"] .reopen-grid { gap: 2px 8px; }
+[data-look="herdr"] .reopen-chip { height: 32px; padding: 0 10px; }
+[data-look="herdr"] .reopen-chip .space-avatar { width: 18px; height: 18px; font-size: 10.5px; }
 [data-look="herdr"] :is(.scope-cards, .board-cards) { gap: 8px; padding: 8px; }
 [data-look="herdr"] :is(.scope-cards, .board-cards) > :is(.card, .card-new), [data-look="herdr"] .board-col { box-shadow: none; }
 [data-look="herdr"] .card { padding: 10px 12px 12px; border-radius: var(--pane-radius); background: var(--chrome); box-shadow: inset 0 0 0 1px var(--line); transition: none; }

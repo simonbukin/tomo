@@ -8,6 +8,7 @@ import type { PaletteEntry } from "../paletteModel";
 import type { RailMarker } from "../rail";
 import type { State } from "../store";
 import type { PaneSource } from "../generated";
+import type { SinceItem } from "../sinceYouLeft";
 import type { ActivityEvent, Frame, Id, Repo, Snapshot, Worktree } from "../types";
 
 /** A button on an Activity row. `label` reads the store and returns null to hide the button. `run` happens on click. */
@@ -25,6 +26,14 @@ export interface ActivityKindView {
   url?: (e: ActivityEvent, s: State) => string | null;
   /** Buttons between "Open App" and "Resolve", in this order. */
   actions?: readonly ActivityRowAction[];
+  /** True when an event of this kind is news for the "since you left" summary on Home. */
+  since?: boolean;
+}
+
+/** A section of Home after the spaces, such as the pull requests to review. Its `id` is the anchor that a command scrolls to. */
+export interface HomeSection {
+  id: string;
+  component: ComponentType;
 }
 
 /** A center view next to Home and Activity. Its id is also the id of the command that opens it. */
@@ -198,4 +207,8 @@ export interface Addon {
   onSnapshot?: (snapshot: Snapshot) => void;
   /** Receives every daemon event frame except pane output. */
   onFrame?: (frame: Frame) => void;
+  /** Lines for the "since you left" summary on Home. It reads the store and starts no work. Home keeps the lines after `sinceMs`. */
+  homeSince?: (s: State, sinceMs: number) => SinceItem[];
+  /** Sections of Home after the spaces, in `builtins` order. */
+  homeSections?: readonly HomeSection[];
 }

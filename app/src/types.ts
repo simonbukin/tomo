@@ -118,6 +118,8 @@ export interface UiState {
   appearance: Appearance;
   /** Palette entry keys, most recent first. */
   paletteRecent: string[];
+  /** The last time a person had Home in front of them, or had the window focused. The "since you left" summary starts here. */
+  homeSeenMs: number | null;
 }
 
 export type FilterKind = "repo" | "tag" | "agent" | "archived" | "attention";

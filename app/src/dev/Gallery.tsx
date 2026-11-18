@@ -25,7 +25,7 @@ import { LayoutDnd } from "../LayoutDnd";
 import { getTerminal } from "../terminals";
 import { applyTheme, resolveTheme } from "../theme";
 import type { Config, Pane, Tab, ThemeFile } from "../types";
-import type { AgentPresence, AgentState, Frame, GitSummary, HomeOptions, Repo, Subagent, Worktree } from "../types";
+import type { ActivityEvent, AgentPresence, AgentState, Frame, GitSummary, HomeOptions, Repo, Subagent, Worktree } from "../types";
 
 const REPO: Repo = { id: "r1", path: "/Users/you/Projects/tomo", name: "tomo", exists: true, remote_url: "git@github.com:you/tomo.git" };
 
@@ -140,6 +140,23 @@ const SCENES: Scene[] = [
  * fixture is all a part needs to render on its own, with no daemon and no window chrome.
  */
 const CRASH = { id: "crash-storybook", worktree_id: "storybook", pane_id: "storybook-action", level: "attention", message: "storybook exited with code 1", created_at_ms: Date.now(), viewed_at_ms: null, kind: "crash", url: null, agent_kind: null, resolved_at_ms: null } as const;
+
+const MIN = 60_000;
+const CLOSED_SPACES = [
+  wt("old-spike", { name: "old-spike", branch: "you/old-spike", tab_count: 0, last_active_ms: Date.now() - 3 * 60 * MIN }),
+  wt("docs-pass", { name: "docs-pass", branch: "you/docs-pass", tab_count: 0, last_active_ms: Date.now() - 26 * 60 * MIN }),
+  wt("scratch-notes", { repo_id: "", kind: "loose", name: "notes", path: "/Users/you/notes", git: null, branch: null, tab_count: 0, last_active_ms: Date.now() - 50 * MIN }),
+];
+
+/** The events that the "since you left" summary reads: news after the mark, one event before it, and one that is not news. */
+const event = (id: string, kind: string, minutesAgo: number, patch: Partial<ActivityEvent>): ActivityEvent => ({ id, kind, occurred_at_ms: Date.now() - minutesAgo * MIN, worktree_id: null, pane_id: null, agent_kind: null, title: kind, detail: null, payload: {}, attention_id: null, ...patch });
+const ACTIVITY: ActivityEvent[] = [
+  event("e-merged", "pr_merged", 38, { worktree_id: "pr-merged", title: "PR #15 merged", detail: "Shipped the thing", payload: { number: 15, url: "https://github.com/you/tomo/pull/15" } }),
+  event("e-crash", "action_crashed", 22, { worktree_id: "storybook", pane_id: "storybook-action", title: "storybook crashed", detail: "exit code 1", attention_id: "crash-storybook" }),
+  event("e-hook", "hook_failed", 64, { worktree_id: "tagged", title: "hook post-create failed", detail: "pnpm install exited 1" }),
+  event("e-start", "agent_started", 12, { worktree_id: "working", agent_kind: "claude", title: "claude started" }),
+  event("e-old", "pr_merged", 300, { worktree_id: "pr-open", title: "PR #9 merged", payload: { number: 9, url: "https://github.com/you/tomo/pull/9" } }),
+];
 
 const STUDIO_REPO: Repo = { id: "studio/r1", path: "/Users/you/code/api", name: "api", exists: true, remote_url: null };
 const REMOTE_SPACES = [
@@ -256,7 +273,8 @@ function seed(): void {
     loaded: true,
     connected: true,
     repos: [REPO, BOARD_REPO, STUDIO_REPO],
-    worktrees: [...worktrees, ...board.worktrees, ...REMOTE_SPACES],
+    worktrees: [...worktrees, ...board.worktrees, ...REMOTE_SPACES, ...CLOSED_SPACES],
+    activity: ACTIVITY,
     machines: MACHINES.map((m) => ({ ...m })),
     agents: Object.fromEntries(agents.map((a) => [a.pane_id, a])),
     attention: [CRASH, ...board.attention],
@@ -265,7 +283,7 @@ function seed(): void {
     panes: Object.fromEntries([...panes, ...WORKSPACE_PANES.map((p) => ({ ...p, agent: agents.find((a) => a.pane_id === p.id) ?? null }))].map((p) => [p.id, p])),
     rowErrors: board.rowErrors,
     resources: Object.fromEntries(Object.entries(board.rssBytes).map(([id, rss]) => [id, { worktree_id: id, rss_bytes: rss, cpu_percent: 0, process_count: 1 }])),
-    ui: { ...defaultUi, view: "worktree", activeWorktreeId: WORKSPACE_ID, collapsedRepos: [BOARD_REPO.id] },
+    ui: { ...defaultUi, view: "worktree", activeWorktreeId: WORKSPACE_ID, collapsedRepos: [BOARD_REPO.id], homeSeenMs: Date.now() - 2 * 60 * MIN },
   });
   SCENES.forEach((s) => s.frame && applyFrame(s.frame));
   board.frames.forEach(applyFrame);
