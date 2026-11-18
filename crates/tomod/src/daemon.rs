@@ -959,7 +959,7 @@ impl Daemon {
         // screen, to the holder's cut: the saved modes come first.
         if let Some(screen) = pane.screen.as_mut() {
             screen.resize(cols, rows);
-            screen.write(&pane.scrollback.setup());
+            screen.write(&pane.scrollback.screen_and_modes());
         }
         Self::take_replay(pane, &replay);
         let _ = session.resize(cols, rows);
@@ -990,7 +990,7 @@ impl Daemon {
     }
 
     /// The pane's program asked whether the terminal speaks OSC 7501, or said what it is doing. A report counts as a
-    /// lifecycle event: the program says it of itself, as a hook does. See docs/agent-states.md.
+    /// lifecycle event: the program says it of itself, as a hook does. See docs/agent-integrations.md.
     fn apply_signals(inner: &mut Inner, pane_id: &str, signals: crate::vt::Signals) {
         if let Some(pty) = inner.panes.get(pane_id).and_then(|p| p.pty.clone()).filter(|_| !signals.replies.is_empty()) {
             let _ = pty.write(&signals.replies);
@@ -1004,7 +1004,14 @@ impl Daemon {
                 _ => (None, None),
             };
             let at_ms = now_ms();
-            let report = AgentReport { pane_id: pane_id.to_string(), kind: status.kind, state: Some(status.state), session_ref: None, authority: Authority::Lifecycle, at_ms };
+            let report = AgentReport {
+                pane_id: pane_id.to_string(),
+                kind: status.kind,
+                state: Some(status.state),
+                session_ref: None,
+                authority: Authority::Lifecycle,
+                at_ms,
+            };
             Self::apply_report(inner, &report, None, question, activity);
         }
     }
@@ -2093,12 +2100,8 @@ impl Daemon {
         Ok(Value::Null)
     }
 
-    /// Gives a new client the pane as it is now. A live pane with a Ghostty screen is painted from that screen: its
-    /// history, the screen, the cursor and the modes, exactly. Without one, a full-screen program on the alternate
-    /// screen gets an empty alternate screen in its modes, and a size nudge that makes it draw itself at the real size:
-    /// its old frames were drawn for other sizes and would land at the wrong places. Any other pane gets its output,
-    /// then the modes as they are now, which the front that was cut from the output may have set. A pane whose program
-    /// ended cannot draw again, so it keeps its last frames, with the mouse off so that the wheel scrolls.
+    /// A live pane with a Ghostty screen gets an exact paint and no nudge. The other cases keep the replay rules of
+    /// docs/architecture.md, "Reattach": old frames of a full-screen program were drawn for other sizes.
     async fn pane_attach(self: &Arc<Self>, client_id: u64, pane_id: Id) -> Result<Value, RpcError> {
         let mut inner = self.lock();
         Self::terminal_only(&inner, &pane_id)?;
@@ -3276,8 +3279,12 @@ pub(crate) mod tests {
         let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
         daemon.handle_inner(0, Call::RepoAdd { path: repo.clone() }).await.unwrap();
         let worktree_id = daemon.lock().worktrees.keys().next().unwrap().clone();
-        let script = r"stty raw -echo; printf '\033]7501;?\033\\'; head -c 8 > probe.reply; printf '\033]7501;state=working:app=claude-code:msg=QnVpbGRpbmc=\033\\'; sleep 30";
-        let spec = PaneCreate { worktree_id: Some(worktree_id), tab_id: None, cwd: None, command: Some(vec!["/bin/sh".into(), "-c".into(), script.into()]), title: None };
+        let script = concat!(
+            r"stty raw -echo; printf '\033]7501;?\033\\'; head -c 8 > probe.reply; ",
+            r"printf '\033]7501;state=working:app=claude-code:msg=QnVpbGRpbmc=\033\\'; sleep 30",
+        );
+        let command = Some(vec!["/bin/sh".into(), "-c".into(), script.into()]);
+        let spec = PaneCreate { worktree_id: Some(worktree_id), tab_id: None, cwd: None, command, title: None };
         let created: PaneResult = serde_json::from_value(daemon.handle_inner(0, Call::PaneCreate(spec)).await.unwrap()).unwrap();
 
         let reply = wait_for(|| std::fs::read(repo.join("probe.reply")).ok().filter(|r| r.len() == 8)).await;

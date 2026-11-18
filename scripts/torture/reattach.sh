@@ -1,8 +1,8 @@
 #!/bin/bash
-# Reattach of a full-screen program: a client that opens the pane after a long session and a resize gets the program's
-# current frame on the alternate screen, painted from the daemon's Ghostty screen with the mouse modes, and the program
-# is not asked to draw again. After a daemon restart the program draws itself once into the rebuilt screen. A shell
-# gets its modes back too, and a program that dies without cleanup leaves no mouse reporting behind.
+# Reattach of a full-screen program after a long session and a resize. The new client gets the program's current
+# frame on the alternate screen, painted from the daemon's Ghostty screen, with the mouse modes. The daemon does not ask
+# the program to draw again. After a daemon restart, the program draws itself into the rebuilt screen. A shell gets its
+# modes back too, and a program that dies without cleanup leaves no mouse reporting behind.
 set -u
 . "$(dirname "$0")/lib.sh"
 
@@ -32,7 +32,6 @@ AFTER=$(printf %s "$OUT" | last_draw)
 size_now=$($T pane list --json | jq_ "print([(p['cols'],p['rows']) for p in d if p['id']=='$P'][0])")
 [ "$size_now" = "(160, 45)" ] && check 0 "the pane keeps its size" || check 1 "size after attach" "$size_now"
 
-# 2. a resize right after a new client is the size that stays
 $RPC raw "$P" 0.01 >/dev/null; size "$P" 120 40
 wait_for "attach $P 0.5 | grep -q 'row 40 of 120x40'" 10 && check 0 "a resize right after a new client is the size that stays" || check 1 "resize after attach"
 

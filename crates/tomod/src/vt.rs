@@ -61,7 +61,6 @@ pub trait Screen: Send {
     fn rows(&self) -> Vec<String>;
     /// Follows the size of the pane, so the screen matches what the program draws for.
     fn resize(&mut self, cols: u16, rows: u16);
-    /// The status reports and the probe answers in the output written since the last call.
     fn take_signals(&mut self) -> Signals {
         Signals::default()
     }

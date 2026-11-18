@@ -29,27 +29,27 @@ pub struct Status {
 
 const MESSAGE_CHARS: usize = 200;
 
-fn hidden(c: char) -> bool {
+fn is_control_or_bidi(c: char) -> bool {
     c.is_control() || matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
 }
 
-/// The program's text, fit to show outside its terminal: no control or direction characters, one short line.
-fn plain(message: &str) -> Option<String> {
-    let text: String = message.chars().filter(|c| !hidden(*c)).take(MESSAGE_CHARS).collect();
+fn display_line(message: &str) -> Option<String> {
+    let text: String = message.chars().filter(|c| !is_control_or_bidi(*c)).take(MESSAGE_CHARS).collect();
     Some(text.trim().to_string()).filter(|t| !t.is_empty())
 }
 
 /// What a report means for the pane's agent. `known` is the agent the pane already has, for a program that does not
-/// name itself or names an app Tomo does not know.
+/// name itself. A report that names an app Tomo does not know is another program, such as a build after the agent
+/// exited, and does not count.
 pub fn status(report: &Report, known: Option<AgentKind>) -> Option<Status> {
-    let kind = crate::providers::by_status_app(&report.app).or(known)?;
+    let kind = crate::providers::by_status_app(&report.app).or(known.filter(|_| report.app.is_empty()))?;
     let state = match report.word {
         Word::Idle | Word::Clear => AgentState::Idle,
         Word::Working => AgentState::Working,
         Word::Done => AgentState::Done,
         Word::Blocked | Word::Error => AgentState::Waiting,
     };
-    Some(Status { kind, state, message: plain(&report.message) })
+    Some(Status { kind, state, message: display_line(&report.message) })
 }
 
 /// A reply the screen writes back to the program. Only the answer to the 7501 support probe goes back: the client
@@ -88,8 +88,9 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_app_counts_only_in_a_pane_that_already_has_an_agent() {
+    fn a_report_without_an_app_counts_for_the_agent_the_pane_has_and_another_app_never_does() {
         assert_eq!(status(&report(Word::Working, "amp", ""), None), None);
+        assert_eq!(status(&report(Word::Working, "cargo", ""), Some(AgentKind::Claude)), None, "a build after the agent exited");
         assert_eq!(status(&report(Word::Working, "", ""), Some(AgentKind::Codex)).map(|s| s.kind), Some(AgentKind::Codex));
         assert_eq!(status(&report(Word::Working, "opencode", ""), Some(AgentKind::Codex)).map(|s| s.kind), Some(AgentKind::OpenCode));
     }

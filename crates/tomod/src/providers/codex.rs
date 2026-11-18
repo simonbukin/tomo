@@ -269,14 +269,16 @@ fn snake(event: &str) -> String {
 /// in Codex's hooks crate computes it. A hook runs only when this hash is the one the user trusted.
 pub fn trust_hash(event: &str, group: &Value) -> Option<String> {
     let handler = group.get("hooks")?.get(0)?;
+    // Codex hashes the JSON with its keys sorted. The keys go in sorted order here, so the text is the same when a
+    // build turns on serde_json's preserve_order (any dependency can), which keeps insertion order.
     let mut normal = Map::new();
-    normal.insert("type".into(), handler.get("type")?.clone());
-    normal.insert("command".into(), handler.get("command")?.clone());
-    normal.insert("timeout".into(), handler.get("timeout")?.clone());
     normal.insert("async".into(), handler.get("async").cloned().unwrap_or(Value::Bool(false)));
+    normal.insert("command".into(), handler.get("command")?.clone());
     if let Some(message) = handler.get("statusMessage") {
         normal.insert("statusMessage".into(), message.clone());
     }
+    normal.insert("timeout".into(), handler.get("timeout")?.clone());
+    normal.insert("type".into(), handler.get("type")?.clone());
     let mut hashed = Map::new();
     hashed.insert("event_name".into(), Value::String(snake(event)));
     hashed.insert("hooks".into(), Value::Array(vec![Value::Object(normal)]));

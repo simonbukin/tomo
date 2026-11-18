@@ -345,11 +345,12 @@ daemon's Ghostty screen of each pane reads these reports
   daemon removes control and text-direction characters from it and keeps 200
   characters.
 - The `app` field names the agent through `status_app` in the provider table.
-  A report with an unknown `app` counts only in a pane that already has an
-  agent.
-- Output that the holder replays after a daemon restart is read, but its
-  probes get no answer and its reports are dropped: an answer now would reach
-  the program as typed text.
+  A report with no `app` counts for the agent that the pane already has. A
+  report that names an app Tomo does not know is from another program, such
+  as a build after the agent exited, and does not count.
+- The daemon reads the output that a holder replays after a restart. It does
+  not answer the probes in that output, and it drops the reports: an answer
+  now would reach the program as typed text.
 - A program that starts while the daemon is down gets no probe answer, so it
   reports through its hooks only. The `xterm` and `rio` engines keep no
   Ghostty screen and read no reports.
