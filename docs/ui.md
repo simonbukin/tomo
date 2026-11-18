@@ -33,8 +33,15 @@ ticker of a working agent, which keeps to one line (see "Glyph motion"). The hov
 shows everything. Both use the rules in `app/src/rowModel.ts` (pure
 functions) and the line components in `app/src/WorktreeLines.tsx`.
 
-The row has three columns: the 9px mark at x=14, the text at x=32, and the
-links, right-aligned 12px in. Every height is a multiple of 4:
+The row says who at the left and the state at the right ("option E"). It has
+four columns: the lead column (the space avatar on the name line, the program
+icon of each agent on its agent line), one text edge for every name, branch
+and line, the links, and a trail column as wide as the lead column that holds
+every state mark: of the space, of each agent, and of each subagent. So the
+state of the whole sidebar reads down one column at the right. The avatar has
+no badge. The look sets the measures (herdr: lead centre 25px, text 44px,
+trail centre 26px from the right; slab: 23, 41 and 22). Every height is a
+multiple of 4:
 
 1. The name line (20px): the row mark, the name, the main star, and at the
    right the links that addons give, such as pull requests. The links are
@@ -50,8 +57,11 @@ links, right-aligned 12px in. Every height is a multiple of 4:
    - problems: an archive in progress, an operation that failed (archive,
      restore, rename; a click dismisses it), a checkpoint that asks for a
      review, and a folder that is not on disk.
-   - agents: one line for each agent that has something to say, then every
-     subagent of it one level in (its 6px mark at x=32, its task at x=48).
+   - agents: one line for each agent that has something to say, then its
+     subagents one level in, behind a thin guide, with their marks in the
+     trail column. A closed space folds its subagents into `· N subagents`,
+     but a subagent that needs you or crashed stays visible. The open space
+     shows every subagent.
      An idle or sleeping agent has no line, because the row mark says it.
      The line shows the kind (`claude`) and only the words that the mark
      cannot say: what a working agent does now (the ticker), the question
@@ -84,6 +94,26 @@ and app lines are the same line groups as the sidebar row
 (`WorktreeLines`), and their links are the same links (`WorktreeLinks`). The
 board card shows the name, the repo, the lines, then `+12 −4` when the diff
 is not empty.
+
+## The sidebar is the inbox
+
+The sidebar has one destination, Home, and then the spaces. There is no
+Activity, Agents, Apps, or Reviews page (see [VIEWS.md in the research
+notes] and "Home" below).
+
+- **Needs you.** A group at the top of the space list, above the pinned
+  spaces, this Mac, and the other machines, holds each space that needs the
+  person: an agent or subagent that waits, a dead agent that nobody saw, a
+  crash that nobody viewed, or an open checkpoint. Waiting comes first, then
+  crashes, then reviews; in each kind the longest wait comes first, so a new
+  item does not push the others down. A space of another machine shows
+  `on <machine>`. A space in the group is not repeated below. The group hides
+  when it is empty.
+- **Jump.** `next_needs_you` (`mod+j`) opens the next space of the group and
+  focuses the agent that waits, and goes back to the first after the last.
+  The palette has it as "Next space that needs you".
+- **Dock badge.** The app shows the count of the group on its dock icon, and
+  clears it at 0.
 
 ## Home
 
