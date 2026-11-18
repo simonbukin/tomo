@@ -226,6 +226,8 @@ fn new_remote(row: MachineRow, generation: u64) -> Remote {
 
 pub fn start(daemon: &Arc<Daemon>) {
     let rows = load_rows(&daemon.lock());
+    let names: Vec<String> = rows.iter().map(|r| r.name.clone()).collect();
+    crate::ports::load(&mut daemon.lock(), &names);
     for row in rows {
         spawn_remote(daemon, row);
     }
@@ -264,6 +266,9 @@ pub fn add(daemon: &Arc<Daemon>, name: String, target: String) -> Result<Value, 
 
 pub fn remove(daemon: &Arc<Daemon>, name: &str) -> Result<Value, RpcError> {
     let mut inner = daemon.lock();
+    if inner.remotes.contains_key(name) {
+        crate::ports::machine_removed(daemon, &mut inner, name);
+    }
     let gone = inner.remotes.remove(name).ok_or_else(|| err(ErrorCode::NotFound, format!("no machine named {name}")))?;
     gone.wake.notify_one();
     fail_pending(gone.pending, name);
@@ -417,7 +422,8 @@ pub fn route(view: &RouteView, call: &Call) -> Route {
     }
     // A search names the worktree on screen only to rank its files first. It goes to every machine
     // (`search_everywhere`), not to the machine of that worktree.
-    if peer || view.machines.is_empty() || matches!(call, Call::Search { .. }) {
+    // A forward runs on this machine: it listens here, on the line to the machine of the space.
+    if peer || view.machines.is_empty() || matches!(call, Call::Search { .. } | Call::PortForward { .. } | Call::PortUnforward { .. }) {
         return Route::Here;
     }
     let Ok(v) = serde_json::to_value(call) else { return Route::Here };
@@ -683,6 +689,9 @@ fn set_state(daemon: &Daemon, name: &str, generation: u64, state: MachineState, 
     };
     r.machine.state = state;
     r.machine.problem = problem;
+    if state != MachineState::Connected {
+        crate::ports::line_down(daemon, &mut inner, name);
+    }
     close_searches(&inner, name, searches.into_values());
     emit_machines(&mut inner);
     Ok(())
@@ -714,11 +723,14 @@ async fn supervise(daemon: Arc<Daemon>, name: String, generation: u64) {
     }
 }
 
+/// The ssh options of the line. A forward on an ssh of its own takes them too.
+pub const LINE_SSH_OPTIONS: [&str; 9] = ["-T", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "ConnectTimeout=15"];
+
 fn ssh_command(target: &str, data_dir: &Path) -> tokio::process::Command {
     let ssh = std::env::var("TOMO_SSH").unwrap_or_else(|_| "ssh".into());
     let mut cmd = tokio::process::Command::new(ssh);
     let remote = remote_tomo_command(r#"exec "$T" connect"#);
-    cmd.args(["-T", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "ConnectTimeout=15"]);
+    cmd.args(LINE_SSH_OPTIONS);
     cmd.args(ssh_share_options(data_dir, target)).args([target, &remote]);
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     cmd
@@ -1022,6 +1034,7 @@ fn install(
     }
     emit_lists(&mut inner);
     emit_machines(&mut inner);
+    crate::ports::line_up(daemon, &inner, name);
     Ok(())
 }
 
@@ -1123,6 +1136,14 @@ mod tests {
         assert_ne!(moved, "0123abcd");
         assert_eq!(machine_id_for(&dir, "mac-b").unwrap(), moved);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_forward_runs_on_this_machine_even_for_a_space_of_another() {
+        let view = RouteView { peer: false, machines: vec!["studio".into()] };
+        assert!(matches!(route(&view, &Call::PortForward { worktree_id: "studio/w1".into(), port: 5173 }), Route::Here));
+        assert!(matches!(route(&view, &Call::PortUnforward { worktree_id: "studio/w1".into(), port: 5173 }), Route::Here));
+        assert!(matches!(route(&view, &Call::PaneList { worktree_id: Some("studio/w1".into()) }), Route::There { .. }));
     }
 
     #[test]

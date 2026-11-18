@@ -34,6 +34,8 @@ enum Cmd {
     Space(SpaceCmd),
     #[command(subcommand, about = "Other machines that this Tomo reaches over SSH")]
     Machine(MachineCmd),
+    #[command(subcommand, about = "Forwards of a port of a space on another machine to this Mac")]
+    Port(PortCmd),
     #[command(subcommand, about = "Git worktrees and their metadata")]
     Worktree(WorktreeCmd),
     #[command(subcommand, about = "Terminal panes")]
@@ -206,6 +208,24 @@ enum MachineCmd {
         name: String,
         #[arg(long, help = "A folder with tomo and tomod built for that machine, such as a Linux build")]
         from: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum PortCmd {
+    #[command(about = "Forward a port of a space on another machine to this Mac, and print the address here")]
+    Forward {
+        port: u16,
+        #[arg(long, help = "The space: an id, a name, or a path (default: this space)")]
+        space: Option<String>,
+    },
+    #[command(about = "The forwards of this Tomo")]
+    List,
+    #[command(about = "Stop the forward of a port")]
+    Stop {
+        port: u16,
+        #[arg(long, help = "The space: an id, a name, or a path (default: this space)")]
+        space: Option<String>,
     },
 }
 
@@ -519,6 +539,13 @@ async fn resolve_space_id(c: &client::Client, arg: String) -> Result<String> {
     }
 }
 
+async fn port_space(c: &client::Client, space: Option<String>) -> Result<String> {
+    match space {
+        Some(space) => resolve_space_id(c, space).await,
+        None => resolve_worktree_id(c, None).await,
+    }
+}
+
 async fn tab_ref(c: &client::Client, arg: Option<String>) -> Result<String> {
     if let Some(t) = arg.or_else(|| std::env::var("TOMO_TAB_ID").ok()) {
         return Ok(t);
@@ -763,6 +790,19 @@ async fn run() -> Result<()> {
                 let _: Value = c.call(Call::MachineDial { name: name.clone() }).await?;
             }
             print::machine_updated(&name, &version, json);
+        }
+        Cmd::Port(PortCmd::Forward { port, space }) => {
+            let worktree_id = port_space(&c, space).await?;
+            let forwarded: PortForwarded = c.call(Call::PortForward { worktree_id, port }).await?;
+            print::port_forwarded(&forwarded, port, json);
+        }
+        Cmd::Port(PortCmd::List) => {
+            let forwards: Vec<PortForward> = c.call(Call::PortList).await?;
+            print::ports(&forwards, json);
+        }
+        Cmd::Port(PortCmd::Stop { port, space }) => {
+            let worktree_id = port_space(&c, space).await?;
+            let _: Value = c.call(Call::PortUnforward { worktree_id, port }).await?;
         }
         Cmd::Space(SpaceCmd::Open { space }) => {
             let id = resolve_space_id(&c, space).await?;

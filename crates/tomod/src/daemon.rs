@@ -207,6 +207,7 @@ pub struct Inner {
     pub main_syncing: HashSet<Id>,
     pub remotes: std::collections::BTreeMap<String, crate::machines::Remote>,
     pub machine_generation: u64,
+    pub ports: crate::ports::Ports,
     /// The in-memory state of the addons of this daemon, under the same lock as Core state. Core never looks inside; the composition root fills it.
     pub addons: Box<dyn std::any::Any + Send>,
 }
@@ -396,6 +397,7 @@ impl Daemon {
                 recent_tabs: HashMap::new(),
                 main_syncing: HashSet::new(),
                 remotes: Default::default(),
+                ports: Default::default(),
                 machine_generation: 0,
                 addons,
             }),
@@ -2017,6 +2019,7 @@ impl Daemon {
             attention,
             resources: inner.resources.clone(),
             machines: vec![],
+            forwards: crate::ports::views(&inner),
             ui_state,
         })
     }
