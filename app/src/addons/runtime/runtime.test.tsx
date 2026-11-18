@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MenuEntry, MenuItem } from "../../components/ui";
-import type { ActivityEvent, AttentionItem, Pane, RuntimeEndpoint, Snapshot, Tab, Worktree } from "../../generated";
+import type { ActivityEvent, AttentionItem, Pane, PortForward, RuntimeEndpoint, Snapshot, Tab, Worktree } from "../../generated";
 import type { Frame } from "../../types";
 
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ isFocused: async () => true }) }));
@@ -148,5 +148,79 @@ describe("port ranking", () => {
 
   it("says what each port serves, and that a port is still being checked", () => {
     expect([next, devtools, compiling, db].map(endpointSummary)).toEqual(["page 307", "http 404", "checking", "tcp"]);
+  });
+});
+
+const { RuntimePopover } = await import("./Views");
+const { endpointMenu } = await import("./commands");
+const { appUrl, directUrl, forwardText, targetHost } = await import("./model");
+const { appLines } = await import("./apps");
+const { rpc } = await import("../../api");
+
+describe("a port of another machine", () => {
+  const there = { ...worktree, id: "studio/w2", name: "far" } as Worktree;
+  const vite = endpoint({ id: "studio/20:5173", worktree_id: "studio/w2", pane_id: null, pid: 20, port: 5173, host: "127.0.0.1", all_interfaces: false });
+  const next = endpoint({ id: "studio/21:3000", worktree_id: "studio/w2", pane_id: null, pid: 21, port: 3000, host: "localhost", all_interfaces: true });
+  const forward = (state: PortForward["state"], local: number | null): PortForward => ({ machine: "studio", worktree_id: "studio/w2", remote_port: 5173, local_port: local, state, via: "line", problem: null, url: state === "on" ? `http://localhost:${local}` : null });
+  const ports = (forwards: PortForward[]) => act(() => store.applyFrame({ event: "ports_changed", data: { forwards } } as unknown as Frame));
+  const farChanged = (endpoints: RuntimeEndpoint[]) => act(() => store.applyFrame({ event: "endpoints_changed", data: { worktree_id: "studio/w2", endpoints } } as unknown as Frame));
+  beforeEach(() => store.setState({ machines: [{ name: "studio", target: "me@studio.tail.ts.net", state: "connected", problem: null, host_name: null, version: null }] }));
+
+  it("never links to localhost of this Mac before a forward, and links to the forward when it is on", () => {
+    farChanged([vite]);
+    ports([]);
+    expect(appUrl(store.getState(), "studio/w2")).toBeNull();
+    expect(appLines(store.getState(), "studio/w2").map((l) => [l.full, l.url])).toEqual([[":5173 on studio", undefined]]);
+    ports([forward("on", 5174)]);
+    expect(appUrl(store.getState(), "studio/w2")).toBe("http://localhost:5174");
+    expect(appLines(store.getState(), "studio/w2").map((l) => l.url)).toEqual(["http://localhost:5174"]);
+  });
+
+  it("offers open on this Mac first, stop forward while a forward exists, and the direct address only as a copy for a server on all addresses", () => {
+    ports([]);
+    const loopback = endpointMenu("studio/w2", vite, store.getState());
+    expect(labels(loopback)).toEqual(["open on this Mac", "focus logs", "—", "copy"]);
+    expect(labels(entry(loopback, "copy").submenu!)).toEqual(["port"]);
+    const everywhere = endpointMenu("studio/w2", next, store.getState());
+    expect(labels(entry(everywhere, "copy").submenu!)).toEqual(["direct address", "port"]);
+    expect(directUrl(store.getState(), next)).toBe("http://studio.tail.ts.net:3000");
+    ports([forward("on", 5173)]);
+    const forwarded = endpointMenu("studio/w2", vite, store.getState());
+    expect(labels(forwarded)).toEqual(["open on this Mac", "stop forward", "focus logs", "—", "copy"]);
+    expect(labels(entry(forwarded, "copy").submenu!)).toEqual(["url", "port"]);
+  });
+
+  it("forwards the port before it opens it, and stops the forward on request", () => {
+    ports([]);
+    vi.mocked(rpc).mockClear();
+    entry(endpointMenu("studio/w2", vite, store.getState()), "open on this Mac").run!();
+    expect(vi.mocked(rpc)).toHaveBeenCalledWith("port_forward", { worktree_id: "studio/w2", port: 5173 });
+    ports([forward("on", 5173)]);
+    entry(endpointMenu("studio/w2", vite, store.getState()), "stop forward").run!();
+    expect(vi.mocked(rpc)).toHaveBeenCalledWith("port_unforward", { worktree_id: "studio/w2", port: 5173 });
+  });
+
+  it("shows the state of the forward under the port in the top bar", async () => {
+    farChanged([vite]);
+    ports([forward("on", 5174)]);
+    render(<RuntimePopover worktree={there} />);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Ports" }));
+    await screen.findByText("ports");
+    const line = document.querySelector(".runtime-forward")!;
+    expect([...line.children].map((c) => c.textContent)).toEqual(["on this Mac :5174, :5173 is in use here", "open on this Mac", "stop forward"]);
+  });
+
+  it("says each state of a forward in words", () => {
+    expect([forward("on", 5173), forward("starting", null), forward("waiting", 5173), { ...forward("failed", null), problem: "no route" }].map(forwardText)).toEqual([
+      "on this Mac :5173",
+      "forward starts",
+      "forward waits for the line",
+      "forward failed: no route",
+    ]);
+    expect(forwardText(null)).toBe("not on this Mac");
+  });
+
+  it("reads the host of an SSH target", () => {
+    expect(["me@studio", "studio", "ssh://me@studio:2222", "me@[fd7a::1]:22"].map(targetHost)).toEqual(["studio", "studio", "studio", "[fd7a::1]"]);
   });
 });

@@ -1,9 +1,11 @@
-import type { RuntimeEndpoint } from "../../generated";
+import type { PortForward, RuntimeEndpoint } from "../../generated";
+import { machineOf } from "../../spaces";
 import type { State } from "../../store";
 import type { Id } from "../../types";
 import type { SourceKey } from "../types";
-import { endpointsOf } from "./state";
+import { endpointsOf, forwardsOf } from "./state";
 
+/** The address of the endpoint on its own machine. For a space of another machine, use `endpointLink`. */
 export const endpointUrl = (e: RuntimeEndpoint): string => `${e.protocol === "tcp" ? "http" : e.protocol}://${e.host}:${e.port}`;
 
 export const httpEndpoints = (list: RuntimeEndpoint[]): RuntimeEndpoint[] => list.filter((e) => e.protocol !== "tcp");
@@ -28,10 +30,45 @@ export const endpointLabel = (e: RuntimeEndpoint): string => e.label ?? e.proces
 
 export const ofSource = (list: RuntimeEndpoint[], source: SourceKey): RuntimeEndpoint[] => list.filter((e) => e.source?.kind === source.kind && e.source.id === source.id);
 
+/** True for an endpoint in a space of another machine: `localhost` there is not this Mac. */
+export const isRemote = (e: RuntimeEndpoint): boolean => machineOf(e.worktree_id) !== null;
+
+export const forwardOf = (s: State, e: RuntimeEndpoint): PortForward | null => {
+  const machine = machineOf(e.worktree_id);
+  return forwardsOf(s).find((f) => f.machine === machine && f.remote_port === e.port) ?? null;
+};
+
+/** The address that opens on this Mac. A port of another machine has one only while its forward is on. */
+export const endpointLink = (s: State, e: RuntimeEndpoint): string | null => (isRemote(e) ? (forwardOf(s, e)?.url ?? null) : endpointUrl(e));
+
+/** The host of an SSH target such as `me@studio` or `ssh://me@studio:22`. */
+export function targetHost(target: string): string {
+  const host = target.replace(/^ssh:\/\//, "").split("@").pop() ?? target;
+  return host.startsWith("[") ? host.slice(0, host.indexOf("]") + 1) : host.split(":")[0];
+}
+
+/**
+ * The address of the machine itself, for a server there that listens on all addresses. It is not a secure context
+ * (no service worker, no `crypto.subtle`, and a login can refuse it), so it is only a copy item, never the main link.
+ */
+export function directUrl(s: State, e: RuntimeEndpoint): string | null {
+  const machine = machineOf(e.worktree_id);
+  const target = machine && e.all_interfaces ? s.machines.find((m) => m.name === machine)?.target : undefined;
+  return target ? `http://${targetHost(target)}:${e.port}` : null;
+}
+
+export function forwardText(f: PortForward | null): string {
+  if (!f) return "not on this Mac";
+  if (f.state === "on") return f.local_port === f.remote_port ? `on this Mac :${f.local_port}` : `on this Mac :${f.local_port}, :${f.remote_port} is in use here`;
+  if (f.state === "starting") return "forward starts";
+  if (f.state === "waiting") return "forward waits for the line";
+  return `forward failed: ${f.problem ?? "no reason"}`;
+}
+
 /** The best HTTP endpoint of a worktree, a page before a 404: the "Open App" link of an item without a URL. */
 export const primaryEndpoint = (s: State, worktreeId: Id): RuntimeEndpoint | null => httpEndpoints(byRank(endpointsOf(s, worktreeId)))[0] ?? null;
 
 export function appUrl(s: State, worktreeId: Id): string | null {
   const e = primaryEndpoint(s, worktreeId);
-  return e ? endpointUrl(e) : null;
+  return e ? endpointLink(s, e) : null;
 }
