@@ -308,5 +308,50 @@
 [data-look="herdr"] .stepper .btn-icon { width: 28px; height: 28px; border-radius: var(--control-radius); }
 [data-look="herdr"] .stepper .value { min-width: 54px; font-family: var(--font-ui); font-size: 13px; }
 [data-look="herdr"] .theme-swatch { border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); }
+/* ---- the inspector: the sidebar grid again. A section head is a pill with its icon in the lead column and its
+   chevron in the trail column, and the rows of a section start on the text edge at x=44. */
+[data-look="herdr"] .inspector-head .inspector-title { padding-left: calc(var(--row-inset) + var(--lead-pad)); font-family: var(--font-ui); font-size: 11.5px; font-weight: 500; color: var(--fg-3); }
+[data-look="herdr"] .inspector-head .side-toggle { width: 28px; height: 28px; align-self: center; margin-right: calc(var(--row-inset) + var(--lead-pad) + var(--lead) / 2 - 14px); border-radius: var(--control-radius); box-shadow: none; }
+[data-look="herdr"] .side-section { padding: 2px 0 6px; box-shadow: none; }
+[data-look="herdr"] .side-section > .section-label { height: 30px; gap: 4px; margin: 0 var(--row-inset); padding: 0 var(--lead-pad); border-radius: var(--row-radius); font-size: var(--fs-2); font-weight: 500; color: var(--fg-2); }
+[data-look="herdr"] .side-section > .section-label:hover { background: var(--tint-hover); color: var(--fg); }
+[data-look="herdr"] .side-section .section-fold { gap: var(--lead-gap); }
+[data-look="herdr"] .side-section .section-fold > .icon { width: var(--lead); height: 14px; }
+[data-look="herdr"] .side-section .section-label .chevron { width: var(--lead); height: 11px; }
+[data-look="herdr"] .side-section .section-label .btn-icon { width: 26px; height: 26px; border-radius: var(--control-radius); }
+[data-look="herdr"] .side-section .collapsible-panel { padding: 0 calc(var(--row-inset) + var(--lead-pad)) 4px calc(var(--row-inset) + var(--lead-pad) + var(--lead) + var(--lead-gap)); }
+[data-look="herdr"] .kv { min-height: 26px; }
+[data-look="herdr"] :is(.kv .mono, .proc-list, .proc-total .proc-total-value) { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
+[data-look="herdr"] .proc-total .proc-total-value { font-size: var(--fs-3); font-weight: 600; }
+[data-look="herdr"] :is(.proc-total, .proc-row) { box-shadow: none; }
+
+/* ---- floating surfaces: one popover ground with a hairline frame and a deep soft shadow, pill rows inside it */
+[data-look="herdr"] :is(.menu-popup, .select-popup, .combobox-popup, .popover, .dialog) { border-radius: var(--float-radius); background: var(--popover); box-shadow: inset 0 0 0 1px var(--line-strong), 0 16px 40px -8px rgb(0 0 0 / 0.55), 0 4px 12px rgb(0 0 0 / 0.25); }
+[data-look="herdr"] :is(.menu-popup, .select-popup, .combobox-popup) { border-radius: 9px; }
+[data-look="herdr"] .menu-sep { margin: 4px 6px; }
+[data-look="herdr"] .dialog .segmented { align-self: stretch; }
+[data-look="herdr"] .dialog .choice-row { display: flex; }
+[data-look="herdr"] .dialog .choice-row > .seg { flex: 1; justify-content: center; }
+
+/* ---- the palette: a bare search line over the list, its icon in the same column as the marks of the rows */
+[data-look="herdr"] .palette { padding: 0 4px 0; }
+[data-look="herdr"] .palette-input { height: 48px; gap: 10px; padding: 0 10px; box-shadow: inset 0 -1px 0 var(--line); }
+[data-look="herdr"] .palette-input .icon { width: 14px; height: 14px; }
+[data-look="herdr"] .palette .palette-input input, [data-look="herdr"] .palette .palette-input input:focus-visible { height: 48px; padding: 0; border-radius: 0; background: none; box-shadow: none; font-size: 15px; }
+[data-look="herdr"] .palette-list { padding: 4px 0; }
+[data-look="herdr"] .palette-item { height: 32px; padding: 0 10px; border-radius: 7px; color: var(--fg-1); }
+[data-look="herdr"] .palette-hit { height: 52px; }
+[data-look="herdr"] .palette-group { height: 28px; padding: 0 10px; box-shadow: none; font-family: var(--font-ui); font-size: 11.5px; font-weight: 500; }
+[data-look="herdr"] :is(.palette-hint, .palette-snippet) { font-family: var(--font-ui); font-size: 12px; color: var(--fg-3); }
+[data-look="herdr"] .palette-crumb { border-radius: 5px; font-family: var(--font-ui); }
+[data-look="herdr"] .palette-foot { margin: 0 -4px; padding: 0 14px; font-family: var(--font-ui); font-size: 11.5px; }
+[data-look="herdr"] .kbd { border-radius: 4px; font-family: var(--font-ui); }
+
+/* ---- toasts: a popover card, its level as a mark and a soft tint, never a bar */
+[data-look="herdr"] .toast { gap: 0 10px; align-items: center; padding: 10px 6px 10px 14px; border-radius: var(--float-radius); background: var(--popover); box-shadow: inset 0 0 0 1px var(--line-strong), 0 12px 32px -8px rgb(0 0 0 / 0.5); }
+[data-look="herdr"] .toast-warning { background: color-mix(in srgb, var(--waiting) 7%, var(--popover)); }
+[data-look="herdr"] .toast-error { background: color-mix(in srgb, var(--danger) 8%, var(--popover)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 35%, transparent), 0 12px 32px -8px rgb(0 0 0 / 0.5); }
+[data-look="herdr"] .toast-title { font-weight: 500; }
+[data-look="herdr"] .toast-close { width: 24px; height: 24px; margin-top: 0; border-radius: var(--control-radius); }
 [data-look="herdr"] .empty-state { gap: 6px; }
 [data-look="herdr"] .empty-state > :first-child { color: var(--fg); font-weight: 500; }
