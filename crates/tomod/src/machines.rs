@@ -399,12 +399,13 @@ pub fn client_gone(inner: &mut Inner, attached: &std::collections::HashSet<Id>) 
 /// do not mix there; the daemon there drops the older search of the line, as it does for one client.
 pub fn search_everywhere(inner: &mut Inner, client_id: u64, call: &Call) -> Vec<String> {
     let Call::Search { query_id, query, sources, limit, worktree_id } = call else { return vec![] };
+    let live: std::collections::HashSet<u64> = inner.clients.keys().copied().collect();
     let mut searched = Vec::new();
     for (name, r) in inner.remotes.iter_mut() {
+        r.searches.retain(|_, (client, _)| *client != client_id && live.contains(client));
         let Some(line) = r.line.clone() else { continue };
         r.next_id += 1;
         let there = r.next_id;
-        r.searches.retain(|_, (client, _)| *client != client_id);
         r.searches.insert(there, (client_id, *query_id));
         let lead = format!("{name}{MACHINE_SEP}");
         let here = worktree_id.as_deref().and_then(|w| w.strip_prefix(&lead));
