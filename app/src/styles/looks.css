@@ -213,3 +213,27 @@
 [data-look="herdr"] .palette-icon { display: inline-block; grid-column: 1; justify-self: center; }
 [data-look="herdr"] .seg-icon { display: inline-block; flex: none; margin-right: 7px; }
 [data-look="herdr"] .seg:not(.seg-active) .seg-icon:not(.agent-mark-pi) { color: var(--fg-3); }
+
+/* ---- state marks: round, in place of the cells of slab. A ring turns while an agent works, a filled dot is a turn
+   that nobody looked at, a hollow ring is idle, and an agent that needs you gets a dot with a halo and, where a
+   line has room, a "needs you" pill. Done is blue, apart from the yellow of work. */
+:root:where([data-look="herdr"]) { --done: var(--ansi-4, var(--accent)); }
+@keyframes herdr-spin { to { rotate: 360deg; } }
+[data-look="herdr"] .state.mark { --dot: radial-gradient(circle closest-side, var(--mk) 68%, transparent 76%); --ring: radial-gradient(circle closest-side, transparent 46%, var(--mk) 52%, var(--mk) 70%, transparent 78%); width: 10px; height: 10px; border-radius: 50%; }
+[data-look="herdr"] .state.mark.state-small { width: 7px; height: 7px; }
+[data-look="herdr"] .state.mark > svg { display: none; }
+[data-look="herdr"] .mark:is([data-mark="done"], [data-mark="sleeping-done"]) { --mk: var(--done); }
+[data-look="herdr"] .mark[data-mark="complete"] { --mk: var(--success); }
+[data-look="herdr"] .mark:is([data-mark="working"], [data-mark="archiving"]) { border: 1.5px solid color-mix(in srgb, var(--mk) 24%, transparent); border-top-color: var(--mk); animation: herdr-spin 900ms linear infinite; }
+[data-look="herdr"] .mark:is([data-mark="done"], [data-mark="failed"]) { background: var(--dot); }
+[data-look="herdr"] .mark:is([data-mark="idle"], [data-mark="complete"]) { background: var(--ring); }
+[data-look="herdr"] .mark[data-mark="unknown"] { border: 1.5px dotted var(--mk); }
+[data-look="herdr"] .mark:is([data-mark="sleeping"], [data-mark="sleeping-done"]) { background: var(--ring); opacity: 0.55; }
+[data-look="herdr"] .mark[data-mark="needs"] { background: var(--dot); box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--waiting) 28%, transparent); }
+[data-look="herdr"] .state:not(.mark) { border-radius: 50%; rotate: 0deg; animation: none; }
+[data-look="herdr"] .space-avatar-badge { padding: 2px; }
+[data-look="herdr"] .space-avatar-badge .mark { width: 8px; height: 8px; box-shadow: none; }
+[data-look="herdr"] :is(.wt-line:has(> .wt-mcell > [data-mark="needs"]) > .wt-line-text, .agents-row:has(> .mark[data-mark="needs"]) > .agents-state)::after { content: "needs you"; display: inline-flex; align-items: center; height: 18px; margin-left: 8px; padding: 0 7px; border-radius: 9px; background: color-mix(in srgb, var(--waiting) 15%, transparent); color: var(--waiting); font-family: var(--font-ui); font-size: 11px; font-weight: 600; line-height: 1; vertical-align: 1px; }
+[data-look="herdr"] .agents-row:has(> .mark[data-mark="needs"]) > .agents-state { font-size: 0; }
+[data-look="herdr"] .agents-row:has(> .mark[data-mark="needs"]) > .agents-state::after { margin-left: 0; }
+@media (prefers-reduced-motion: reduce) { [data-look="herdr"] .mark { animation: none; } }
