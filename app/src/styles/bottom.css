@@ -67,3 +67,8 @@
 
 .frame-meter { display: inline-flex; align-items: center; height: var(--u); padding: 0 var(--sp-2); border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .frame-meter:hover .num { color: var(--fg); }
+
+.space-status { display: inline-flex; align-items: stretch; flex: none; }
+.space-status-item { display: inline-flex; align-items: center; gap: 6px; height: var(--u); padding: 0 var(--sp-2); color: var(--fg-2); white-space: nowrap; }
+.space-status-item .icon { width: 12px; height: 12px; color: var(--fg-3); }
+.space-status-item .mono { font-size: var(--fs-0); }

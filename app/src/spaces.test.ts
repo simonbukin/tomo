@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avatarHue, avatarLetter, closedSpaces, isOpenSpace, tabLabel } from "./spaces";
+import { avatarHue, avatarLetter, closedSpaces, isOpenSpace, spaceStatus, tabLabel } from "./spaces";
 import { aWorktree as worktree } from "./test-fixtures";
 
 describe("open spaces", () => {
@@ -49,5 +49,14 @@ describe("a space's avatar", () => {
     expect(hues.every((h) => h >= 1 && h <= 8)).toBe(true);
     expect(avatarHue("83e941b72a98")).toBe(avatarHue("83e941b72a98"));
     expect(new Set(["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"].map(avatarHue)).size).toBeGreaterThan(3);
+  });
+});
+
+describe("the status of the space on screen", () => {
+  it("names the branch and counts the agents that run in it", () => {
+    const agent = (worktree_id: string, state: string) => ({ worktree_id, state }) as never;
+    const w = worktree({ id: "w", branch: "feat/x", git: null });
+    expect(spaceStatus(w, [agent("w", "working"), agent("w", "exited"), agent("other", "idle")])).toEqual({ branch: "feat/x", agents: 1 });
+    expect(spaceStatus(worktree({ id: "s", branch: null, git: null, kind: "loose" }), [])).toEqual({ branch: null, agents: 0 });
   });
 });

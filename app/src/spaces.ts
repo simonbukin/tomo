@@ -1,4 +1,4 @@
-import type { Pane, Tab, Worktree } from "./types";
+import type { AgentPresence, Pane, Tab, Worktree } from "./types";
 
 export const LOOSE_GROUP = "spaces";
 
@@ -24,3 +24,9 @@ export const avatarLetter = (name: string): string => (name.match(/[\p{L}\p{N}]/
 
 /** One of 8 hues for a space's avatar, stable for its id. A theme decides what each hue looks like. */
 export const avatarHue = (id: string): number => ([...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 8) + 1;
+
+/** What the status bar says about the space on screen: its branch, if any, and how many agents run in it. */
+export function spaceStatus(w: Worktree, agents: readonly AgentPresence[]): { branch: string | null; agents: number } {
+  const branch = w.git?.branch ?? w.branch ?? null;
+  return { branch, agents: agents.filter((a) => a.worktree_id === w.id && a.state !== "exited").length };
+}
