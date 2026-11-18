@@ -144,11 +144,6 @@ export interface AppLine {
   url?: string;
 }
 
-export interface ModWorktreeFields {
-  fields: (s: State, w: Worktree) => Record<string, unknown>;
-  watch: (s: State) => unknown;
-}
-
 /** One built-in addon. Every slot is optional. The order of `builtins` is the render order of every slot. */
 export interface Addon {
   id: string;
@@ -157,7 +152,6 @@ export interface Addon {
   /** One line on what this addon adds, shown beside the name. */
   description: string;
   views?: readonly GlobalView[];
-  modWorktree?: ModWorktreeFields;
   commands?: readonly Action[];
   inspectorSections?: readonly InspectorSection[];
   /** Links on the name line of a worktree row and in its hover card, in `builtins` order. They read the store and start no work. */

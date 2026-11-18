@@ -33,7 +33,7 @@ A machine name has 1 to 32 lowercase letters, digits or dashes.
   so the app does not wait.
 - A machine answers a peer (`tomo-peer` in the hello) with its own things only. Two Macs that add each other do not
   echo.
-- The settings, themes, mods, insights, reviews and system stats of a machine stay on that machine.
+- The settings, themes, insights, reviews and system stats of a machine stay on that machine.
 - The addon part of the mirror is JSON that the addons keep through the `mirror_event` seam. Core does not read it.
 - Under the bare key `id`, only a value with the shape of a Tomo id (12 hex digits) gets the prefix. Agent
   session ids, subagent ids and action ids keep their values.

@@ -1,39 +1,5 @@
-/* Mods: trees that a mod returns, drawn with tokens only, so a mod follows every theme. */
-.mod-row { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
-.mod-col { display: flex; flex-direction: column; gap: 0; min-width: 0; }
-.mod-grow { flex: 1 1 0; }
-.mod-row > .mod-col.mod-grow { min-width: 160px; }
-.mod-spacer { flex: 1; }
-.mod-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-1); }
-.mod-size-s { font-size: var(--fs-0); }
-.mod-size-m { font-size: var(--fs-1); }
-.mod-size-l { font-size: var(--fs-3); font-weight: 600; color: var(--fg); }
-.mod-bold { font-weight: 600; color: var(--fg); }
-.mod-mark { margin: 0 var(--sp-1); }
-.mod-meter { display: inline-block; flex: 1 1 auto; min-width: 24px; width: 100%; height: 4px; background: var(--line); border-radius: var(--radius-sm); overflow: hidden; }
-.mod-meter > span { display: block; height: 100%; }
-.mod-button { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; height: var(--u); padding: 0 var(--sp-2); background: none; border: 0; box-shadow: none; border-radius: var(--radius-sm); color: var(--fg-1); font: inherit; font-size: var(--fs-1); cursor: pointer; }
-.mod-button:hover { background: var(--bg-2); color: var(--fg); }
-.mod-button:disabled { cursor: default; background: none; }
-.mod-button:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
-.mod-button-row { width: 100%; justify-content: flex-start; padding: 0 var(--inset); text-align: left; }
-.mod-col > .mod-button-row { height: auto; min-height: var(--u); padding-top: var(--sp-1); padding-bottom: var(--sp-1); }
-.mod-pending { min-height: var(--u); }
-.mod-error { display: flex; align-items: center; gap: var(--sp-1); min-height: var(--u); padding: 0 var(--sp-2); font-size: var(--fs-0); color: var(--danger); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mod-error-name { font-family: var(--mono); color: var(--fg-2); }
-
-.mod-status { display: flex; align-items: center; height: 100%; min-width: 0; }
-.mod-status .mod-button { height: 100%; }
-.mod-section { padding: var(--sp-1) var(--inset); }
-.mod-section .mod-button-row { padding: 0 var(--sp-1); }
-.mod-page { padding: var(--u) var(--u2); overflow: auto; height: 100%; }
-.mod-page-title { margin: 0 0 var(--sp-3); font-family: var(--font-display); font-size: 44px; font-weight: 800; line-height: var(--u2); text-transform: uppercase; color: var(--fg); }
-.mod-page-body > .mod-col { gap: 0; }
-.mod-page-body > .mod-col > .mod-button-row { box-shadow: inset 0 -1px 0 var(--line); }
-
 .mod-list { display: flex; flex-direction: column; }
 .mod-list-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: var(--sp-2); align-items: center; padding: var(--sp-2) 0; box-shadow: inset 0 -1px 0 var(--line); cursor: pointer; }
 .mod-list-name { font-weight: 600; color: var(--fg); }
 .mod-list-where { font-family: var(--mono); font-size: var(--fs-0); color: var(--fg-3); }
 .mod-list-about { grid-column: 2 / 4; margin: var(--sp-1) 0 0; font-size: var(--fs-1); color: var(--fg-2); }
-.settings-actions { display: flex; align-items: center; gap: var(--sp-3); }

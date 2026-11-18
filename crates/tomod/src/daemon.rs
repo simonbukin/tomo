@@ -2756,8 +2756,6 @@ impl Daemon {
             Call::ConfigOpen => crate::settings::open(self).map(|_| Value::Null),
             Call::ThemeList => ok(crate::themes::list(&crate::config::themes_dir(&self.paths.config))),
             Call::ThemesOpen => crate::settings::open_path(self, &crate::config::themes_dir(&self.paths.config)).map(|_| Value::Null),
-            Call::ModList => ok(crate::mods::list(&crate::mods::dir(&self.paths.config))),
-            Call::ModsOpen => crate::settings::open_path(self, &crate::mods::dir(&self.paths.config)).map(|_| Value::Null),
             Call::HookLog { limit } => ok(events::read_log(&self.paths.hook_log, limit.unwrap_or(50))),
             Call::LayoutEqualize { tab_id } => {
                 let mut inner = self.lock();
@@ -3150,7 +3148,6 @@ pub(crate) fn tracked_call(call: &Call) -> Option<String> {
             | Call::InsightsEvents { .. }
             | Call::InsightsSql { .. }
             | Call::ThemeList { .. }
-            | Call::ModList { .. }
             | Call::DiagnosticsList { .. }
             | Call::SystemStats { .. }
             | Call::EditorCursor { .. }

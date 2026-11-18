@@ -23,10 +23,6 @@ export function openConfigFile(): void {
   rpc("config_open").catch(failToast("Could not open the config file"));
 }
 
-export function openModsFolder(): void {
-  rpc("mods_open").catch(failToast("Could not open the mods folder"));
-}
-
 export function openThemesFolder(): void {
   rpc("themes_open").catch(failToast("Could not open the themes folder"));
 }
@@ -42,7 +38,6 @@ export const commands = (): Action[] => [
   { id: "settings", label: "Settings...", group: "General", run: () => openSettings() },
   { id: "open_config", label: "Open config file", group: "General", run: openConfigFile },
   { id: "open_themes", label: "Open themes folder", group: "General", run: openThemesFolder },
-  { id: "open_mods", label: "Open mods folder", group: "General", run: openModsFolder },
   pickTheme("system", "system"),
   ...getState().themes.map((t) => pickTheme(t.name, t.label)),
 ];

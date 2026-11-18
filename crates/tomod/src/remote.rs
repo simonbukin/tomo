@@ -203,7 +203,6 @@ impl Mirror {
             | Event::Notice { .. }) => vec![Forward(e)],
             Event::ConfigChanged { .. }
             | Event::ThemesChanged { .. }
-            | Event::ModsChanged { .. }
             | Event::SystemStats { .. }
             | Event::Diagnostic { .. }
             | Event::SearchResults { .. }

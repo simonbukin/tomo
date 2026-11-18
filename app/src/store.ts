@@ -8,14 +8,12 @@ import { attentionToastKey } from "./notifyRoute";
 import { addonViews, builtins, inspectorSections } from "./addons";
 import { defaultUi, sanitizeUi } from "./uiState";
 import { record, uiEvents } from "./insights";
-import type { ModMeta, Reply } from "./mods/runtime";
 import type { Diagnostic, DiagnosticLevel,
   ActivityEvent,
   AgentPresence,
   AttentionItem,
   Config,
   ThemeFile,
-  ModFile,
   Frame,
   Id,
   Machine,
@@ -38,9 +36,6 @@ export interface State {
   loaded: boolean;
   config: Config | null;
   themes: ThemeFile[];
-  mods: ModFile[];
-  modMeta: Record<string, Reply<ModMeta>>;
-  modCounts: Record<string, number>;
   repos: Repo[];
   worktrees: Worktree[];
   tabs: Record<Id, Tab[]>;
@@ -96,9 +91,6 @@ let state: State = {
   loaded: false,
   config: null,
   themes: [],
-  mods: [],
-  modMeta: {},
-  modCounts: {},
   repos: [],
   worktrees: [],
   tabs: {},
@@ -257,10 +249,6 @@ export function applyFrame(frame: Frame): void {
       break;
     case "themes_changed":
       setState({ themes: (d as { themes: ThemeFile[] }).themes });
-      break;
-    case "mods_changed":
-      setState({ mods: (d as { mods: ModFile[] }).mods });
-      void import("./mods/state").then((m) => m.syncMods());
       break;
     case "hook_ran":
       break;

@@ -1,6 +1,5 @@
 import { mergeApps, type AppRow } from "../appsModel";
-import { getState, type State } from "../store";
-import { modInspectorSections, modViews } from "../mods/entries";
+import type { State } from "../store";
 import type { Id, Worktree } from "../types";
 import type { ComponentType } from "react";
 import { actions } from "./actions";
@@ -20,13 +19,13 @@ export const addonSummaries = (): { id: string; label: string; description: stri
     slots: Object.keys(a).filter((k) => !["id", "label", "description"].includes(k)).length,
   }));
 
-export const addonViews = (): GlobalView[] => [...builtins.flatMap((a) => a.views ?? []), ...modViews(getState())];
+export const addonViews = (): GlobalView[] => builtins.flatMap((a) => a.views ?? []);
 
 export const worktreeNameField = () => builtins.find((a) => a.worktreeNameField)?.worktreeNameField ?? null;
 
 export const repoAvatar = () => builtins.find((a) => a.repoAvatar)?.repoAvatar ?? null;
 
-export const inspectorSections = (): InspectorSection[] => [...builtins.flatMap((a) => a.inspectorSections ?? []), ...modInspectorSections(getState())];
+export const inspectorSections = (): InspectorSection[] => builtins.flatMap((a) => a.inspectorSections ?? []);
 
 export const worktreeLinks = (s: State, w: Worktree): WorktreeLink[] => builtins.flatMap((a) => a.worktreeLinks?.(s, w) ?? []);
 
