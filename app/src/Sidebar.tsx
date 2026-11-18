@@ -2,15 +2,13 @@ import { SpaceAvatar } from "./SpaceAvatar";
 import { isLooseGroup, isOpenSpace, looseGroup, machineOf } from "./spaces";
 import { MachineEmpty, MachineHead } from "./MachineHead";
 import { machineSectionKey } from "./machineText";
-import { AppWindow, ArrowDownUp, BellDot, Bot, ChevronDown, ChevronRight, Ellipsis, History, House, Layers, Pin, Plus, Star, type LucideIcon } from "lucide-react";
+import { ArrowDownUp, BellDot, ChevronDown, ChevronRight, Ellipsis, House, Layers, Pin, Plus, Star, type LucideIcon } from "lucide-react";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { restrictToFirstScrollableAncestor, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { addonApps, addonViews, repoAvatar } from "./addons";
-import type { GlobalView } from "./addons/types";
+import { repoAvatar } from "./addons";
 import { LENSES, LENS_LABEL, lensGroups, PINNED_GROUP, type LensGroup } from "./lenses";
-import { rosterSize } from "./agentRoster";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { dotClass } from "./glyphs";
 import { useFlip } from "./useFlip";
@@ -21,7 +19,7 @@ import { openMenu } from "./contextMenu";
 import { needsAttention } from "./homeQuery";
 import { bulkMenu, repoMenu, worktreeMenu } from "./menus";
 import { useShortcuts } from "./shortcuts";
-import { clearSelection, getState, needsMe, queryContext, setSelection, setState, setUi, useStore, visibleRepos } from "./store";
+import { clearSelection, getState, queryContext, setSelection, setState, setUi, useStore, visibleRepos } from "./store";
 import type { Id, Repo, SidebarSort, Worktree } from "./types";
 import { useGlide } from "./glide";
 import { WorktreePreview } from "./WorktreePreview";
@@ -41,9 +39,6 @@ export function Sidebar() {
   const agents = useStore((s) => s.agents);
   const attention = useStore((s) => s.attention);
   const ui = useStore((s) => s.ui);
-  const needCount = useStore((s) => needsMe(s).length);
-  const agentCount = rosterSize(Object.values(agents));
-  const appCount = useStore((s) => addonApps(s).length);
   const shortcut = useShortcuts();
   const active = ui.view === "worktree" ? ui.activeWorktreeId : null;
   const ctx = useMemo(() => ({ repos, agents: Object.values(agents), attention }), [repos, agents, attention]);
@@ -104,12 +99,6 @@ export function Sidebar() {
       <nav className="side-nav" aria-label="Views" ref={nav}>
         <span className="glide" aria-hidden />
         <Destination id="home" label="home" icon={House} current={ui.view === "home"} shortcut={shortcut("home")} />
-        <Destination id="activity" label="activity" icon={History} count={needCount} current={ui.view === "activity"} shortcut={shortcut("activity")} />
-        <Destination id="agents" label="agents" icon={Bot} count={agentCount} current={ui.view === "agents"} shortcut={shortcut("agents")} />
-        <Destination id="apps" label="apps" icon={AppWindow} count={appCount} current={ui.view === "apps"} shortcut={shortcut("apps")} />
-        {addonViews().map((v) => (
-          <ViewDestination key={v.id} view={v} current={ui.view === v.id} shortcut={shortcut(v.id)} />
-        ))}
       </nav>
       <div className="side-lens">
         <span>{LENS_LABEL[ui.lens]}</span>
@@ -188,19 +177,13 @@ function NeedsGroup({ spaces, active }: { spaces: Worktree[]; active: string | n
 }
 
 /** One place to go. The id is the view id, so the row and its command agree. */
-function Destination({ id, label, icon: Icon, count = 0, current, shortcut }: { id: string; label: string; icon: LucideIcon; count?: number; current: boolean; shortcut?: string }) {
+function Destination({ id, label, icon: Icon, current, shortcut }: { id: string; label: string; icon: LucideIcon; current: boolean; shortcut?: string }) {
   return (
     <button type="button" className="side-row" aria-current={current ? "page" : undefined} title={shortcut ? `${label} · ${shortcut}` : label} onClick={() => setUi({ view: id })}>
       <Icon className="icon" />
       <span>{label}</span>
-      {count > 0 ? <span className="side-row-count">{count}</span> : <span />}
     </button>
   );
-}
-
-function ViewDestination({ view, current, shortcut }: { view: GlobalView; current: boolean; shortcut?: string }) {
-  const count = useStore((s) => view.count?.(s) ?? 0);
-  return <Destination id={view.id} label={view.label.toLowerCase()} icon={view.icon} count={count} current={current} shortcut={shortcut} />;
 }
 
 type DragData = { kind: "repo"; id: Id } | { kind: "worktree"; id: Id; repoId: Id };

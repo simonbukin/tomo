@@ -15,8 +15,6 @@
 .side-row:hover { background: var(--bg-2); color: var(--fg); }
 .side-row[aria-current] { background: var(--select-bg); color: var(--select-fg); }
 .side-row .icon { width: 14px; height: 14px; }
-.side-row-count { font-family: var(--mono); font-weight: 400; font-variant-numeric: tabular-nums; font-size: var(--fs-1); color: var(--fg-3); }
-.side-row[aria-current] .side-row-count { color: inherit; }
 .side-lens { display: flex; align-items: center; height: var(--u); padding-left: var(--inset); font-size: var(--fs-2); font-weight: 700; color: var(--fg); background: var(--bg-1); box-shadow: inset 0 -1px 0 var(--line); flex: none; }
 .side-lens::first-letter { text-transform: uppercase; }
 .side-lens-actions { display: inline-flex; align-items: stretch; margin-left: auto; height: 100%; }
