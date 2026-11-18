@@ -23,6 +23,7 @@ import { Palette } from "./Palette";
 import { RightSidebar } from "./RightSidebar";
 import { Settings } from "./Settings";
 import { useAppMenu } from "./appMenu";
+import { useDockBadge } from "./dockBadge";
 import { ShortcutReference } from "./ShortcutReference";
 import { opensShortcutHelp } from "./shortcuts";
 import { Sidebar } from "./Sidebar";
@@ -94,6 +95,7 @@ function Shell() {
   useCovers();
   const windowWidth = useWindowWidth();
   useAppMenu();
+  useDockBadge();
   const theme = useResolvedTheme();
 
   useEffect(() => {

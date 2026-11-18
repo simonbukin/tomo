@@ -15,6 +15,7 @@
     "core:default",
     "core:window:allow-set-title",
     "core:window:allow-start-dragging",
+    "core:window:allow-set-badge-count",
     "opener:default",
     "dialog:default",
     "notification:allow-is-permission-granted",
