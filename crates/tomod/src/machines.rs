@@ -10,6 +10,7 @@ use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::Arc;
@@ -671,11 +672,12 @@ async fn supervise(daemon: Arc<Daemon>, name: String, generation: u64) {
     }
 }
 
-fn ssh_command(target: &str) -> tokio::process::Command {
+fn ssh_command(target: &str, data_dir: &Path) -> tokio::process::Command {
     let ssh = std::env::var("TOMO_SSH").unwrap_or_else(|_| "ssh".into());
     let mut cmd = tokio::process::Command::new(ssh);
     let remote = remote_tomo_command(r#"exec "$T" connect"#);
-    cmd.args(["-T", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "ConnectTimeout=15", target, &remote]);
+    cmd.args(["-T", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "ConnectTimeout=15"]);
+    cmd.args(ssh_share_options(data_dir, target)).args([target, &remote]);
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     cmd
 }
@@ -747,8 +749,20 @@ async fn answer_of(hearing: &mut Hearing, id: u64, early: &mut Vec<Heard>) -> Op
     None
 }
 
+/// A master that does not answer (its network died, or the Mac slept) would hold every redial until SSH gives up on
+/// it. Without its socket, the next dial makes a new master, and the old one ends on its own.
+fn forget_shared_connection(data_dir: &Path, target: &str) {
+    if let Some(socket) = ssh_control_path(data_dir, target) {
+        let _ = std::fs::remove_file(socket);
+    }
+}
+
 async fn run_line(daemon: &Arc<Daemon>, name: &str, generation: u64, target: &str) -> (MachineState, String) {
-    let mut child = match ssh_command(target).spawn() {
+    let data_dir = daemon.paths.data_dir.clone();
+    if let Err(e) = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(data_dir.join("ssh")) {
+        tracing::warn!("make the folder for shared SSH connections: {e}");
+    }
+    let mut child = match ssh_command(target, &data_dir).spawn() {
         Ok(c) => c,
         Err(e) => return (MachineState::Unreachable, format!("start ssh: {e}")),
     };
@@ -756,7 +770,7 @@ async fn run_line(daemon: &Arc<Daemon>, name: &str, generation: u64, target: &st
         return (MachineState::Unreachable, "ssh has no pipes".into());
     };
     let stderr_text = Arc::new(std::sync::Mutex::new(String::new()));
-    let stderr_task = {
+    let mut stderr_task = {
         let keep = stderr_text.clone();
         tokio::spawn(async move {
             let mut buf = [0u8; 4096];
@@ -793,16 +807,24 @@ async fn run_line(daemon: &Arc<Daemon>, name: &str, generation: u64, target: &st
             None
         }
     };
-    let _ = tokio::time::timeout(Duration::from_secs(1), stderr_task).await;
+    // A shared master that this ssh started keeps its stderr open for up to 60 s, so the read may not end.
+    let _ = tokio::time::timeout(Duration::from_secs(1), &mut stderr_task).await;
+    stderr_task.abort();
     let text = stderr_text.lock().unwrap_or_else(|p| p.into_inner()).clone();
     match outcome {
         Ended::Because(state, why) => (state, why),
+        Ended::Silent(why) => {
+            forget_shared_connection(&data_dir, target);
+            (MachineState::Unreachable, why)
+        }
         Ended::Early => classify(&text, exit),
     }
 }
 
 enum Ended {
     Because(MachineState, String),
+    /// The line is open, but nothing came in time.
+    Silent(String),
     /// The line closed before the subscribe answer: what SSH printed tells why.
     Early,
 }
@@ -821,12 +843,12 @@ async fn talk(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &mpsc::Unbo
 }
 
 async fn talk_until_end(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &mpsc::UnboundedSender<String>, hearing: &mut Hearing) -> Result<std::convert::Infallible, Ended> {
-    use Ended::{Because, Early};
+    use Ended::{Because, Early, Silent};
     let client = format!("tomo-peer/{} host={}", crate::daemon::VERSION, host_name());
     let _ = tx.send(json!({ "id": 1, "method": "hello", "params": { "protocol": PROTOCOL_VERSION, "client": client, "features": line_features() } }).to_string());
     let mut early = Vec::new();
     let hello = match tokio::time::timeout(HELLO_TIMEOUT, answer_of(hearing, 1, &mut early)).await {
-        Err(_) => return Err(Because(MachineState::Unreachable, format!("no hello in {} s", HELLO_TIMEOUT.as_secs()))),
+        Err(_) => return Err(Silent(format!("no hello in {} s", HELLO_TIMEOUT.as_secs()))),
         Ok(None) => return Err(Early),
         Ok(Some(Err(e))) if e.code == ErrorCode::Unsupported => return Err(Because(MachineState::NeedsUpdate, e.message)),
         Ok(Some(Err(e))) => return Err(Because(MachineState::Unreachable, e.message)),
@@ -836,7 +858,7 @@ async fn talk_until_end(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &
     let pinged = Instant::now();
     let _ = tx.send(json!({ "id": 3, "method": "status" }).to_string());
     let first_rtt = match tokio::time::timeout(HELLO_TIMEOUT, answer_of(hearing, 3, &mut early)).await {
-        Err(_) => return Err(Because(MachineState::Unreachable, format!("no status in {} s", HELLO_TIMEOUT.as_secs()))),
+        Err(_) => return Err(Silent(format!("no status in {} s", HELLO_TIMEOUT.as_secs()))),
         Ok(None) => return Err(Early),
         Ok(Some(_)) => pinged.elapsed(),
     };
@@ -850,7 +872,7 @@ async fn talk_until_end(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &
         }
         Ok(Some(Err(e))) => return Err(Because(MachineState::Unreachable, e.message)),
         Ok(None) => return Err(Early),
-        Err(_) => return Err(Because(MachineState::Unreachable, "no snapshot".into())),
+        Err(_) => return Err(Silent("no snapshot".into())),
     };
     install(daemon, name, generation, tx, hello, snapshot, first_rtt)?;
     tracing::info!("machine {name}: connected");
@@ -871,7 +893,7 @@ async fn talk_until_end(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &
             },
             _ = tick.tick() => {
                 if heard.elapsed() > silence_limit() {
-                    return Err(Because(MachineState::Unreachable, format!("no answer for {} s", silence_limit().as_secs())));
+                    return Err(Silent(format!("no answer for {} s", silence_limit().as_secs())));
                 }
                 if beat.elapsed() >= PEER_HEARTBEAT {
                     beat = Instant::now();

@@ -857,6 +857,29 @@ pub fn remote_tomo_command(args: &str) -> String {
     format!("exec /bin/sh -c '{tree}; {probe}; {pick}; {args}'")
 }
 
+/// ssh adds a dot and 16 characters to the control path for the temporary name of a new socket.
+const SSH_TEMP_SUFFIX: usize = 17;
+/// The longest path of a Unix socket on macOS: `sun_path` has 104 bytes, with the closing zero.
+const SOCKET_PATH_MAX: usize = 103;
+
+/// The socket of the shared SSH connection to `target`, in `<data dir>/ssh`. The name is a hash of the target, so
+/// the path stays short. `None` when the path is too long for a socket, or has a `"` that the option cannot quote.
+pub fn ssh_control_path(data_dir: &std::path::Path, target: &str) -> Option<PathBuf> {
+    let fnv1a = target.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    let path = data_dir.join("ssh").join(format!("{fnv1a:016x}"));
+    let text = path.to_str()?;
+    (text.len() + SSH_TEMP_SUFFIX <= SOCKET_PATH_MAX && !text.contains('"')).then_some(path)
+}
+
+/// The options that let the line to a machine and `tomo machine update` share one SSH connection. The first ssh
+/// becomes the master. The others go through it, and it stays 60 s after the last one ends. A master that died
+/// leaves a socket that refuses, and ssh then deletes it and dials as before. The quotes keep a space in the path.
+pub fn ssh_share_options(data_dir: &std::path::Path, target: &str) -> Vec<String> {
+    let Some(path) = ssh_control_path(data_dir, target) else { return vec![] };
+    let options = ["ControlMaster=auto".to_string(), format!("ControlPath=\"{}\"", path.display()), "ControlPersist=60".to_string()];
+    options.into_iter().flat_map(|o| ["-o".to_string(), o]).collect()
+}
+
 pub fn machine_of(id: &str) -> Option<&str> {
     id.split_once(MACHINE_SEP).map(|(m, _)| m)
 }
@@ -1763,6 +1786,23 @@ pub fn utc_ms(text: &str) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_shared_ssh_connection_has_a_short_quoted_socket_path_or_none() {
+        let home = std::path::Path::new("/Users/someone/Library/Application Support/tomo");
+        let path = ssh_control_path(home, "me@studio").unwrap();
+        assert_eq!(path.parent(), Some(home.join("ssh").as_path()));
+        assert_eq!(path, ssh_control_path(home, "me@studio").unwrap(), "the same target has the same socket");
+        assert_ne!(path, ssh_control_path(home, "me@studio2").unwrap());
+        let options = ssh_share_options(home, "me@studio");
+        assert_eq!(options[..2], ["-o", "ControlMaster=auto"]);
+        assert_eq!(options[3], format!("ControlPath=\"{}\"", path.display()), "the quotes keep the space");
+        assert_eq!(options[4..], ["-o", "ControlPersist=60"]);
+        let deep = std::path::PathBuf::from(format!("/Users/{}/tomo", "x".repeat(60)));
+        assert_eq!(ssh_control_path(&deep, "me@studio"), None, "a socket path has at most 103 bytes");
+        assert!(ssh_share_options(&deep, "me@studio").is_empty(), "no sharing, but the line still works");
+        assert_eq!(ssh_control_path(std::path::Path::new("/tmp/a\"b"), "me@studio"), None);
+    }
 
     #[test]
     fn utc_ms_reads_github_and_linear_times() {

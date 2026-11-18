@@ -79,6 +79,12 @@ that address. Remove the machine and add it again if the change is correct.
   end of each frame. The stream keeps its context across frames, so a prompt or a redraw that repeats costs little.
 - `TOMO_LINE_FEATURES` (a comma list, empty for none) sets the features of a daemon, so a test can act as an older
   Tomo.
+- The line and `tomo machine update` share one SSH connection (`ControlMaster=auto`, `ControlPersist=60`). An
+  update, and the redial after it, do not dial again. The socket is `<data folder>/ssh/<hash of the target>`, because
+  the path of a socket on macOS has at most 103 bytes. A data folder with a longer path gets no sharing.
+- A master that died leaves a socket that refuses. ssh then deletes it and dials as before. A line that goes quiet
+  (no hello, or no answer for 45 s) deletes the socket before the redial, so a master that hangs on a dead network
+  cannot hold the next dial. That master ends on its own.
 
 ## Files, Finder and editors
 
