@@ -31,7 +31,7 @@ Your pane has these variables:
 | Type into a pane | `tomo pane send "<text>" --pane P` (ends with Enter; `--no-newline` to leave it out) |
 | Read a pane | `tomo pane read [pane]` (the screen), `tomo pane read [pane] --lines 40` (recent output) |
 | Close a pane | `tomo pane close [pane]` |
-| Agents | `tomo agent list`, `tomo agent spawn <kind> [--worktree W]` |
+| Agents | `tomo agent list`, `tomo agent spawn <kind> [--worktree W] [--split] -- "<first task>"` (Claude Code and Codex take the task as their first prompt) |
 | Ask the person | `tomo checkpoint "<question>"`, `tomo notify "<text>"` |
 | What happened | `tomo activity [--worktree W]`, `tomo attention list` |
 | Servers and actions | `tomo runtime [W]`, `tomo action list`, `tomo action run <action>` |
