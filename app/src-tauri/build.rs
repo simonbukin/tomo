@@ -5,14 +5,6 @@ const COMMANDS: &[&str] = &[
     "open_folder",
     "splash_ready",
     "remember_scheme",
-    "browser_create",
-    "browser_set_bounds",
-    "browser_set_visible",
-    "browser_navigate",
-    "browser_back",
-    "browser_forward",
-    "browser_reload",
-    "browser_close",
 ];
 
 fn main() {
