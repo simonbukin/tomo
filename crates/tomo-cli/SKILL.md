@@ -39,4 +39,6 @@ Your pane has these variables:
 | Pull requests | `tomo pr [W]`, `tomo reviews`, `tomo review-open <repo> <number>` |
 | Other | `tomo repo list`, `tomo sessions`, `tomo kill <pid>`, `tomo hook`, `tomo hooks log`, `tomo integrations status`, `tomo config check`, `tomo insights`, `tomo daemon status`, `tomo checkpoint resolve <id>`, `tomo skill` |
 
+| Addons | `tomo usage` (plan limits of Claude, Codex, and Pi), `tomo linear issue [W]` (the issue that a branch names), `tomo towns list` (names for new worktrees) |
+
 `tomo <command> --help` gives every option.
