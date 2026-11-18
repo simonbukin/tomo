@@ -9,7 +9,7 @@ import { encodeBase64, rpc } from "./api";
 import { containsPoint, cssPoint, dropText } from "./fileDrop";
 import { candidatePaths, findLinks, type TermLink } from "./links";
 import type { MenuItem } from "./components/ui";
-import { openMenu } from "./MenuHost";
+import { openMenu } from "./contextMenu";
 import { openFile, worktreeRelative } from "./editor/editor";
 import { isViewable } from "./editor/fileView";
 import { editorName } from "./menus";

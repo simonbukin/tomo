@@ -6,7 +6,8 @@ import type { AgentPresence, FsEntry, Worktree } from "./types";
 vi.mock("./api", async (importOriginal) => (await import("./test-api")).mockApi(await importOriginal<typeof import("./api")>(), vi.fn(() => Promise.resolve(null))));
 
 const { rpc } = await import("./api");
-const { RightSidebar, ago } = await import("./RightSidebar");
+const { RightSidebar } = await import("./RightSidebar");
+const { ago } = await import("./previewModel");
 const { getState, setState } = await import("./store");
 const { defaultUi } = await import("./uiState");
 

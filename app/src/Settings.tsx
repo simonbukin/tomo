@@ -10,7 +10,7 @@ import { Button, IconButton, SkeletonRows } from "./components/ui";
 import { INSIGHTS_EMPTY, MACHINES_EMPTY } from "./emptyStates";
 import { track } from "./insights";
 import { EmptyState, InlineError } from "./states";
-import { machineTitle, STATE_TEXT } from "./MachineHead";
+import { machineTitle, STATE_TEXT } from "./machineText";
 import { describeBinding } from "./keys";
 import { bindingFromEvent, SETTINGS_SECTIONS, splitList, type SettingsSection } from "./settingsModel";
 import { failToast, getState, setState, setUi, showStatus, toast, useStore } from "./store";

@@ -11,8 +11,8 @@ vi.mock("../api", async (importOriginal) => ({ ...(await importOriginal<typeof i
 const { rpc } = await import("../api");
 const { WorktreeHeader } = await import("../WorktreeHeader");
 const { overflowMenu } = await import("../menus");
-const { paletteEntries } = await import("../Palette");
-const store = await import("../store");
+const { paletteEntries } = await import("../paletteSources");
+const store = { ...(await import("../store")), ...(await import("../daemonSync")) };
 
 const worktree = { id: "w1", name: "aogashima", repo_id: "r1", path: "/src/aogashima", branch: "feat/x", head: "abc1234", detached: false, exists: true, archived_at_ms: null, archiving: false, is_main: false, git: null, metadata: { state: null, tags: [], project: null, display_name: null } } as unknown as Worktree;
 const tab = { id: "t1", worktree_id: "w1", title: "one", position: 0, is_active: true, active_pane_id: "p1", layout: { type: "leaf", pane_id: "p1" } } as unknown as Tab;

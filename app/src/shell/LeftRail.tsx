@@ -12,7 +12,7 @@ import { SpaceAvatar } from "../SpaceAvatar";
 import { needsMe, queryContext, setUi, type State, useStore } from "../store";
 import type { Worktree } from "../types";
 
-export const railWorktrees = (s: State): Worktree[] => sidebarSpaces(s);
+const railWorktrees = (s: State): Worktree[] => sidebarSpaces(s);
 
 /** The minimal left sidebar: views, the attention count, and one mark per worktree. */
 export function LeftRail() {

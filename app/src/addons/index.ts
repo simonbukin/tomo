@@ -5,7 +5,7 @@ import type { ComponentType } from "react";
 import { actions } from "./actions";
 import { github } from "./github";
 import { runtime } from "./runtime";
-import type { RailMarker } from "../sections";
+import type { RailMarker } from "../rail";
 import type { Addon, AppLine, GlobalView, InspectorSection, SourceKey, SourceMenu, WorktreeLink } from "./types";
 
 /** The composition root of the GUI: every built-in addon, in render order. Core client files reach addons only through this module. */

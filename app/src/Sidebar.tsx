@@ -1,6 +1,7 @@
 import { SpaceAvatar } from "./SpaceAvatar";
 import { isLooseGroup, isOpenSpace, looseGroup, machineOf } from "./spaces";
-import { MachineEmpty, MachineHead, machineSectionKey } from "./MachineHead";
+import { MachineEmpty, MachineHead } from "./MachineHead";
+import { machineSectionKey } from "./machineText";
 import { AppWindow, ArrowDownUp, Bot, ChevronDown, ChevronRight, Ellipsis, History, House, Layers, Pin, Plus, Star, type LucideIcon } from "lucide-react";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { restrictToFirstScrollableAncestor, restrictToVerticalAxis } from "@dnd-kit/modifiers";
@@ -16,7 +17,7 @@ import { useFlip } from "./useFlip";
 import { SidebarHead } from "./shell/TopStrip";
 import { openWorktree, runAction, toggleRepoCollapsed } from "./actions";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, HoverCard, IconButton, MenuItems, RevealButton, type MenuItem } from "./components/ui";
-import { openMenu } from "./MenuHost";
+import { openMenu } from "./contextMenu";
 import { needsAttention } from "./homeQuery";
 import { bulkMenu, repoMenu, worktreeMenu } from "./menus";
 import { useShortcuts } from "./shortcuts";
@@ -24,7 +25,8 @@ import { clearSelection, getState, needsMe, queryContext, setSelection, setState
 import type { Id, Repo, SidebarSort, Worktree } from "./types";
 import { useGlide } from "./glide";
 import { WorktreePreview } from "./WorktreePreview";
-import { LineGroups, RowMark, useRowInput, WorktreeLinks } from "./WorktreeLines";
+import { LineGroups, RowMark, WorktreeLinks } from "./WorktreeLines";
+import { useRowInput } from "./rowInput";
 import { branchFlags, branchText, rowGroups } from "./rowModel";
 
 const SORTS: SidebarSort[] = ["name", "recent", "created", "attention", "manual"];

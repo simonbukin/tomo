@@ -1,7 +1,8 @@
 import { SortableContext } from "@dnd-kit/sortable";
 import { Bold, Ellipsis, Info, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
-import { keepInPlace, LayoutDnd, LayoutPreview, PaneDropZone, usePaneDrag, usePaneDropHover, useTabSortable } from "../LayoutDnd";
+import { LayoutDnd, LayoutPreview, PaneDropZone } from "../LayoutDnd";
+import { keepInPlace, usePaneDrag, usePaneDropHover, useTabSortable } from "../layoutDrag";
 import { movePane, reorder } from "../layoutModel";
 import type { LayoutNode } from "../types";
 import {

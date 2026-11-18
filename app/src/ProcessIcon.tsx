@@ -56,7 +56,7 @@ const BY_COMMAND: [RegExp, Brand][] = [
 
 const BY_AGENT: Record<AgentKind, Brand | null> = { claude: siClaude ?? siAnthropic, codex: null, pi: null, opencode: siOpencode };
 
-export function brandFor(agent: AgentKind | null | undefined, cmd: string | null | undefined): Brand | null {
+function brandFor(agent: AgentKind | null | undefined, cmd: string | null | undefined): Brand | null {
   if (agent) return BY_AGENT[agent];
   const text = (cmd ?? "").toLowerCase();
   return BY_COMMAND.find(([re]) => re.test(text))?.[1] ?? null;

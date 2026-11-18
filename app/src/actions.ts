@@ -1,7 +1,7 @@
 import { lensGroups } from "./lenses";
 import { isOpenSpace, machineOf } from "./spaces";
 import { track, type Via } from "./insights";
-import { openPalette } from "./Palette";
+import { openPalette } from "./paletteSources";
 import { paneResultSchema, spawnResultSchema, tabSchema, worktreeOpenedSchema, worktreeSchema } from "./schemas";
 import { builtins } from "./addons";
 import { moduleCommands } from "./commands";

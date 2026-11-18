@@ -5,7 +5,7 @@ import { copyText, openExternalUrl, openWorktree } from "../../actions";
 import { rpcParsed } from "../../api";
 import { IconButton } from "../../components/ui";
 import { useGlide } from "../../glide";
-import { openMenu } from "../../MenuHost";
+import { openMenu } from "../../contextMenu";
 import { durationLabel } from "../../previewModel";
 import { reviewOpenedSchema } from "../../schemas";
 import { EmptyState } from "../../states";

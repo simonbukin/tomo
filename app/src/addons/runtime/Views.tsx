@@ -1,7 +1,7 @@
 import { ArrowUpRight, Radio } from "lucide-react";
 import { Button, HoverCard, IconButton, Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../../components/ui";
 import type { RuntimeEndpoint } from "../../generated";
-import { openMenu } from "../../MenuHost";
+import { openMenu } from "../../contextMenu";
 import { durationLabel } from "../../previewModel";
 import { useStore } from "../../store";
 import type { SourceMarkProps, TopbarProps } from "../types";

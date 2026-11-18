@@ -1,7 +1,7 @@
 import { addonApps, sourceMenu } from "./addons";
 import { addressLabel, type AppRow } from "./appsModel";
 import { focusPane, openExternalUrl, openWorktree } from "./actions";
-import { openMenu } from "./MenuHost";
+import { openMenu } from "./contextMenu";
 import { EmptyState } from "./states";
 import { getState, repoName, useStore } from "./store";
 

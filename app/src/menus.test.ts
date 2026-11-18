@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MenuEntry, MenuItem } from "./components/ui";
-import { tidySeparators } from "./components/ui/menu";
+import { tidySeparators } from "./components/ui/menuItems";
 import { allActions } from "./actions";
 import { editorName, paneMenu, spawnMenu, tabMenu, terminalMenu, toggledTag, worktreeMenu } from "./menus";
 import { getState, setState, type State } from "./store";

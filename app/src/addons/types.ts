@@ -5,7 +5,7 @@ import type { AppRow } from "../appsModel";
 import type { MenuItem } from "../components/ui";
 import type { BranchTone, Mark, Status } from "../glyphs";
 import type { PaletteEntry } from "../paletteModel";
-import type { RailMarker } from "../sections";
+import type { RailMarker } from "../rail";
 import type { State } from "../store";
 import type { PaneSource } from "../generated";
 import type { ActivityEvent, Frame, Id, Repo, Snapshot, Worktree } from "../types";

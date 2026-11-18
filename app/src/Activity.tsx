@@ -1,33 +1,17 @@
 import { useEffect, useState } from "react";
 import { activityView } from "./activityKinds";
-import { groupByDay, mergeActivity, needsMeItem, payloadString, timeLabel } from "./activityModel";
+import { groupByDay, needsMeItem, payloadString, timeLabel } from "./activityModel";
 import { openExternalUrl, resolveCheckpoint } from "./actions";
-import { rpcParsed } from "./api";
-import { activityEventSchema } from "./schemas";
-import { z } from "zod";
 import { SkeletonRows } from "./components/ui";
 import { activityEmptyText, type ActivityFilter as Filter } from "./emptyStates";
 import { GLYPH } from "./glyphs";
 import "./styles/previews.css";
 import { ProcessIcon } from "./ProcessIcon";
 import { EmptyState } from "./states";
-import { setState, useStore } from "./store";
+import { useStore } from "./store";
 import { KIND_LABEL, type ActivityEvent } from "./types";
 import { useGlide } from "./glide";
-
-const PAGE = 200;
-
-function load(beforeMs: number | null): Promise<ActivityEvent[]> {
-  return rpcParsed("activity_list", z.array(activityEventSchema), { limit: PAGE, before_ms: beforeMs, worktree_id: null, needs_me: false }).catch(() => []);
-}
-
-/** Loads one page of activity into the store and reports how many events arrived. */
-export function fetchActivity(beforeMs: number | null): Promise<number> {
-  return load(beforeMs).then((list) => {
-    setState((s) => ({ activity: mergeActivity(s.activity, list) }));
-    return list.length;
-  });
-}
+import { ACTIVITY_PAGE, fetchActivity } from "./activityFetch";
 
 export function Activity() {
   const segments = useGlide<HTMLSpanElement>(".seg-active");
@@ -39,13 +23,13 @@ export function Activity() {
   useEffect(() => {
     fetchActivity(null).then((count) => {
       setLoading(false);
-      setMore(count >= PAGE);
+      setMore(count >= ACTIVITY_PAGE);
     });
   }, []);
   const loadMore = () => {
     const last = activity[activity.length - 1];
     if (!last) return;
-    fetchActivity(last.occurred_at_ms).then((count) => setMore(count >= PAGE && activity.length + count < 500));
+    fetchActivity(last.occurred_at_ms).then((count) => setMore(count >= ACTIVITY_PAGE && activity.length + count < 500));
   };
   const shown = activity.filter((e) => (filter === "needs_me" ? !!e.attention_id && openIds.includes(e.attention_id) : true));
   const filters: { id: Filter; label: string }[] = [{ id: "all", label: "All" }, { id: "needs_me", label: "Needs me" }];
