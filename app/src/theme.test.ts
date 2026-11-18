@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyTheme, cssVar, cssVars, mixHex, resolveTheme, themeStyle, themeTokens, THEMES, TOKENS, xtermTheme } from "./theme";
+import { applyTheme, cssVar, cssVars, mixHex, resolveTheme, themeLook, themeStyle, themeTokens, THEMES, TOKENS, xtermTheme } from "./theme";
 import type { ThemeFile } from "./types";
 
 const config = (patch: Record<string, unknown> = {}) => ({ name: "system", light: "slab-light", dark: "slab-dark", colors: {}, ...patch }) as never;
@@ -109,5 +109,33 @@ describe("token mapping", () => {
   it("mixes hex colors like color-mix", () => {
     expect(mixHex("#ffffff", "#000000", 0.5)).toBe("#808080");
     expect(mixHex("#fff", "#000", 1)).toBe("#ffffff");
+  });
+});
+
+describe("looks", () => {
+  it("come from the header comment of a theme, and slab when it names none or an unknown one", () => {
+    expect(themeLook("/* label: Dusk · scheme: dark · look: herdr */\n:root {}")).toBe("herdr");
+    expect(themeLook("/*\n * label: Day\n * look: Herdr\n */")).toBe("herdr");
+    expect(themeLook("/* label: Night · scheme: dark */")).toBe("slab");
+    expect(themeLook("/* look: bubbles */")).toBe("slab");
+    expect(themeLook(":root { --bg: #000; } /* look: herdr */")).toBe("slab");
+    expect(themeLook("")).toBe("slab");
+  });
+
+  it("reach the root element with the theme", () => {
+    const file: ThemeFile = { name: "dusk", label: "Dusk", scheme: "dark", css: "/* look: herdr */", builtin: true };
+    const root = document.createElement("html");
+    applyTheme(root, resolveTheme(config({ name: "dusk" }), true, [file]));
+    expect(root.dataset.look).toBe("herdr");
+    applyTheme(root, resolveTheme(config({ name: "slab-dark" }), true, [file]));
+    expect(root.dataset.look).toBe("slab");
+  });
+
+  it("dusk ships in the herdr look; the other built-in themes keep their own shape", async () => {
+    const nodeFsWithoutNodeTypes = "node:fs";
+    const { readFileSync } = await import(/* @vite-ignore */ nodeFsWithoutNodeTypes);
+    const look = (name: string): string => themeLook(readFileSync(`../crates/tomod/themes/${name}.css`, "utf8"));
+    expect(look("dusk")).toBe("herdr");
+    ["slab-dark", "slab-light", "graphite", "porcelain", "moss", "sand", "contrast"].forEach((name) => expect(look(name), name).toBe("slab"));
   });
 });
