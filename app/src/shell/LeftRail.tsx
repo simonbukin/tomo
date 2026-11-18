@@ -1,24 +1,18 @@
 import { AppWindow, Bot, History, House } from "lucide-react";
 import { Fragment } from "react";
 import { addonViews } from "../addons";
-import { openWorktree } from "../actions";
+import { openWorktree, sidebarSpaces } from "../actions";
 import { IconButton, Tooltip } from "../components/ui";
 import { STATUS_LABEL } from "../glyphs";
 import { WorktreeMark } from "../StateMark";
-import { sortWorktrees, worktreeStatus } from "../homeQuery";
-import { byManualOrder } from "../order";
+import { worktreeStatus } from "../homeQuery";
 import { useShortcuts } from "../shortcuts";
 import { WorktreePreview } from "../WorktreePreview";
-import { needsMe, queryContext, setUi, type State, useStore, visibleRepos } from "../store";
+import { SpaceAvatar } from "../SpaceAvatar";
+import { needsMe, queryContext, setUi, type State, useStore } from "../store";
 import type { Worktree } from "../types";
 
-export function railWorktrees(s: State): Worktree[] {
-  const repos = visibleRepos(s);
-  const ordered = s.ui.sidebarSort === "manual" ? byManualOrder(repos, s.ui.repoOrder, (r) => r.id) : repos;
-  const ctx = queryContext(s);
-  const live = s.worktrees.filter((w) => !w.archived_at_ms);
-  return ordered.flatMap((r) => sortWorktrees(live.filter((w) => w.repo_id === r.id), s.ui.sidebarSort, ctx, s.ui.manualOrder[r.id] ?? [], s.ui.pinned));
-}
+export const railWorktrees = (s: State): Worktree[] => sidebarSpaces(s);
 
 /** The minimal left sidebar: views, the attention count, and one mark per worktree. */
 export function LeftRail() {
@@ -67,7 +61,7 @@ function RailWorktree({ w, active }: { w: Worktree; active: boolean }) {
   return (
     <Tooltip side="right" delay={0} content={<WorktreePreview w={w} />}>
       <button type="button" className="rail-wt" aria-label={label} aria-current={active ? "page" : undefined} onClick={() => openWorktree(w.id)}>
-        <WorktreeMark w={w} />
+        <SpaceAvatar w={w} badge={<WorktreeMark w={w} />} />
       </button>
     </Tooltip>
   );
