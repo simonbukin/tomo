@@ -143,7 +143,17 @@ CREATE TABLE IF NOT EXISTS activity (
   attention_id TEXT
 );
 CREATE INDEX IF NOT EXISTS activity_occurred_at ON activity(occurred_at_ms);
+CREATE TABLE IF NOT EXISTS insights (
+  at_ms INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  name TEXT NOT NULL,
+  detail TEXT
+);
+CREATE INDEX IF NOT EXISTS insights_at ON insights(at_ms);
 "#;
+
+/// Uses older than this leave the insights table, so it stays small.
+const INSIGHTS_KEEP_MS: u64 = 90 * 24 * 3600 * 1000;
 
 const META_SELECT: &str =
     "SELECT id, repo_id, path, gitdir, display_name, project, priority, tags, last_active_ms, first_seen_ms, archived_at_ms, archived_branch, state, infra_name FROM worktree_meta";
@@ -654,6 +664,42 @@ impl Store {
         Ok(())
     }
 
+    pub fn insights_add(&self, events: &[tomo_proto::InsightEvent], now_ms: u64) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        {
+            let mut st = tx.prepare("INSERT INTO insights (at_ms, kind, name, detail) VALUES (?1, ?2, ?3, ?4)")?;
+            for e in events {
+                st.execute(params![e.at_ms as i64, e.kind, e.name, e.detail])?;
+            }
+        }
+        tx.execute("DELETE FROM insights WHERE at_ms < ?1", params![now_ms.saturating_sub(INSIGHTS_KEEP_MS) as i64])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn insights_report(&self, since_ms: u64, catalog: &[String]) -> Result<tomo_proto::InsightsReport> {
+        let mut st = self.conn.prepare(
+            "SELECT kind, name, detail, COUNT(*), MAX(at_ms) FROM insights WHERE at_ms >= ?1
+             GROUP BY kind, name, detail ORDER BY COUNT(*) DESC, MAX(at_ms) DESC",
+        )?;
+        let counts: Vec<tomo_proto::InsightCount> = st
+            .query_map(params![since_ms as i64], |r| {
+                Ok(tomo_proto::InsightCount {
+                    kind: r.get(0)?,
+                    name: r.get(1)?,
+                    detail: r.get(2)?,
+                    count: r.get::<_, i64>(3)? as u64,
+                    last_ms: r.get::<_, i64>(4)? as u64,
+                })
+            })?
+            .filter_map(|r| r.ok())
+            .collect();
+        let first_ms: Option<i64> = self.conn.query_row("SELECT MIN(at_ms) FROM insights", [], |r| r.get(0))?;
+        let used = |entry: &String| counts.iter().any(|c| format!("{}:{}", c.kind, c.name) == *entry);
+        let unused = catalog.iter().filter(|e| !used(e)).cloned().collect();
+        Ok(tomo_proto::InsightsReport { since_ms, first_ms: first_ms.map(|v| v as u64), counts, unused })
+    }
+
     pub fn kv_get(&self, key: &str) -> Result<Option<String>> {
         Ok(self.conn.query_row("SELECT value FROM kv WHERE key = ?1", params![key], |r| r.get(0)).optional()?)
     }
@@ -668,6 +714,20 @@ impl Store {
 mod tests {
     use super::*;
     use tomo_proto::CoreActivity;
+
+    #[test]
+    fn insights_count_uses_since_a_time_and_name_what_was_never_used() {
+        let store = Store::open_in_memory().unwrap();
+        let ev = |at_ms, kind: &str, name: &str| tomo_proto::InsightEvent { at_ms, kind: kind.into(), name: name.into(), detail: None };
+        store.insights_add(&[ev(10, "command", "new_tab"), ev(20, "command", "new_tab"), ev(30, "ui", "rightSidebarOpen"), ev(5, "command", "old")], 40).unwrap();
+        let catalog = vec!["command:new_tab".to_string(), "command:zoom_pane".to_string(), "command:old".to_string()];
+        let report = store.insights_report(10, &catalog).unwrap();
+        assert_eq!(report.counts.iter().map(|c| (c.name.as_str(), c.count)).collect::<Vec<_>>(), [("new_tab", 2), ("rightSidebarOpen", 1)]);
+        assert_eq!(report.unused, ["command:zoom_pane", "command:old"], "a use before the window does not count");
+        assert_eq!(report.first_ms, Some(5));
+        store.insights_add(&[], 40 + 91 * 24 * 3600 * 1000).unwrap();
+        assert!(store.insights_report(0, &[]).unwrap().counts.is_empty(), "uses older than 90 days leave the table");
+    }
 
     #[test]
     fn metadata_round_trip_and_malformed_tags_degrade() {

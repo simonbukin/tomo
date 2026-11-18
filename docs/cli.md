@@ -372,6 +372,19 @@ The history of meaningful events, newest first, 100 by default:
 `--worktree` filters by worktree; without it every worktree is listed,
 also inside a pane. See [activity.md](activity.md).
 
+### insights
+
+```bash
+tomo insights [--days 7] [--json]
+```
+
+What you used in Tomo: each command, setting, and control, with a count, then
+the commands and settings that you did not use in the period. The app records
+uses in the daemon's database on this machine. Nothing leaves the machine.
+The app records a command id, a setting with a short value, or a control's
+label with the region it sits in. It never records a path, a branch, or text
+that you type. Uses older than 90 days are deleted.
+
 ### runtime
 
 ```bash

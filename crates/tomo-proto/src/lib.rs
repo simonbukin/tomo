@@ -15,6 +15,8 @@ use ts_rs::TS;
 
 pub mod activity;
 pub use activity::*;
+pub mod insights;
+pub use insights::*;
 
 pub mod addons {
     pub mod actions;
@@ -387,6 +389,16 @@ pub enum Call {
         worktree_id: Option<Id>,
     },
     ActivityList(ActivityQuery),
+    /// Records what the person used in a client, on this machine only. `catalog` names everything there is
+    /// to use, so a report can list what nobody used.
+    InsightsTrack {
+        events: Vec<InsightEvent>,
+        #[serde(default)]
+        catalog: Option<Vec<String>>,
+    },
+    InsightsReport {
+        since_ms: u64,
+    },
     CheckpointCreate(CheckpointSpec),
     CheckpointResolve {
         id: Id,
@@ -1653,6 +1665,8 @@ mod bindings {
         ThemeConfig::export_all(&cfg).unwrap();
         ActivityEvent::export_all(&cfg).unwrap();
         ActivityQuery::export_all(&cfg).unwrap();
+        InsightsReport::export_all(&cfg).unwrap();
+        InsightEvent::export_all(&cfg).unwrap();
         CoreActivity::export_all(&cfg).unwrap();
         ActionActivity::export_all(&cfg).unwrap();
         RuntimeActivity::export_all(&cfg).unwrap();

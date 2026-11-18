@@ -3,7 +3,8 @@ import { lazy, Suspense, useEffect, type ComponentType } from "react";
 import { addonViews, builtins } from "./addons";
 import { onConnection, onFrame, rpc, rpcParsed, startEventPump } from "./api";
 import { snapshotSchema } from "./schemas";
-import { applyZoom, runAction } from "./actions";
+import { allActions, applyZoom, runAction } from "./actions";
+import { setCatalog, startInsights, UI_CATALOG } from "./insights";
 import { zoomKey } from "./appearance";
 import { applyTheme, useResolvedTheme } from "./theme";
 import { openSplash } from "./splash";
@@ -98,9 +99,12 @@ function Shell() {
       if (up) rpcParsed("subscribe", snapshotSchema).then(applySnapshot).catch(failQuietly("subscribe"));
     });
     startEventPump();
+    const stopInsights = startInsights();
+    setCatalog([...allActions({ withUnoffered: true }).map((a) => `command:${a.id}`), ...UI_CATALOG]);
     return () => {
       offFrame();
       offConn();
+      stopInsights();
     };
   }, []);
 

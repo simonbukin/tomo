@@ -82,6 +82,11 @@ enum Cmd {
     Action(ActionCmd),
     #[command(about = "Ports that processes in Tomo panes listen on")]
     Runtime { worktree: Option<String> },
+    #[command(about = "What you used in Tomo, and what you never used: local only")]
+    Insights {
+        #[arg(long, default_value_t = 7)]
+        days: u64,
+    },
     #[command(about = "History of meaningful events, newest first")]
     Activity {
         #[arg(long, default_value_t = 100)]
@@ -803,6 +808,11 @@ async fn run() -> Result<()> {
             };
             let list: Vec<RuntimeEndpoint> = c.call(Call::RuntimeList { worktree_id }).await?;
             print::runtime(&list, json);
+        }
+        Cmd::Insights { days } => {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+            let report: InsightsReport = c.call(Call::InsightsReport { since_ms: now.saturating_sub(days * 24 * 3600 * 1000) }).await?;
+            print::insights(&report, days, json);
         }
         Cmd::Activity { limit, needs_me, worktree } => {
             let worktree_id = match worktree {

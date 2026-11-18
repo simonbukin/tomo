@@ -2805,6 +2805,20 @@ impl Daemon {
                 let waiting: Vec<Id> = inner.agents.values().filter(|a| a.state == AgentState::Waiting).map(|a| a.pane_id.clone()).collect();
                 ok(inner.store.activity_list(&query, &waiting).map_err(internal)?)
             }
+            Call::InsightsTrack { events, catalog } => {
+                let inner = self.lock();
+                inner.store.insights_add(&events, now_ms()).map_err(internal)?;
+                if let Some(catalog) = catalog {
+                    inner.store.kv_set(INSIGHTS_CATALOG, &serde_json::to_string(&catalog).map_err(|e| internal(e.into()))?).map_err(internal)?;
+                }
+                Ok(Value::Null)
+            }
+            Call::InsightsReport { since_ms } => {
+                let inner = self.lock();
+                let catalog: Vec<String> =
+                    inner.store.kv_get(INSIGHTS_CATALOG).map_err(internal)?.and_then(|c| serde_json::from_str(&c).ok()).unwrap_or_default();
+                ok(inner.store.insights_report(since_ms, &catalog).map_err(internal)?)
+            }
             Call::CheckpointCreate(spec) => self.checkpoint_create(spec).await,
             Call::CheckpointResolve { id } => self.checkpoint_resolve(id).await,
             Call::BrowserOpen { worktree_id, url, tab_id } => self.browser_open(worktree_id, url, tab_id),
@@ -2827,6 +2841,8 @@ impl Daemon {
         }
     }
 }
+
+const INSIGHTS_CATALOG: &str = "insights.catalog";
 
 // Bracketed paste keeps a multi-line block as one input in Claude, Codex, and Pi;
 // a bare newline would submit the first line alone. The final CR submits. No ESC gets

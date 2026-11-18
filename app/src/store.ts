@@ -7,6 +7,7 @@ import { announceAttention } from "./attention";
 import { attentionToastKey } from "./notifyRoute";
 import { addonViews, builtins, inspectorSections } from "./addons";
 import { defaultUi, sanitizeUi } from "./uiState";
+import { track, uiEvents } from "./insights";
 import type { Diagnostic, DiagnosticLevel,
   ActivityEvent,
   AgentPresence,
@@ -157,7 +158,9 @@ export function useStore<T>(selector: (s: State) => T): T {
 
 let uiSaveTimer: number | undefined;
 export function setUi(patch: Partial<UiState>): void {
+  const before = state.ui;
   setState((s) => ({ ui: { ...s.ui, ...patch } }));
+  track(uiEvents(before, state.ui, Date.now()));
   window.clearTimeout(uiSaveTimer);
   uiSaveTimer = window.setTimeout(() => {
     rpc("ui_state_set", { state: state.ui }).catch(failQuietly("ui_state_set"));

@@ -1,3 +1,4 @@
+import { commandEvent, track } from "./insights";
 import { openPalette } from "./Palette";
 import { paneResultSchema, spawnResultSchema, tabSchema, worktreeOpenedSchema, worktreeSchema } from "./schemas";
 import { builtins } from "./addons";
@@ -677,6 +678,7 @@ export function allActions({ withUnoffered = false } = {}): Action[] {
 }
 
 export function runAction(id: string): void {
+  track([commandEvent(id, Date.now())]);
   const a = builtins.flatMap((addon) => addon.shortcuts?.(getState()) ?? []).find((x) => x.id === id) ?? allActions().find((x) => x.id === id);
   if (!a) return;
   if (a.whenWorktree && !currentWorktree()) {

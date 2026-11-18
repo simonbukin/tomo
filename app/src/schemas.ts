@@ -329,6 +329,28 @@ export const hookPaneSchema = z.object({
     cwd: z.string()
 });
 
+export const insightCountSchema = z.object({
+    kind: z.string(),
+    name: z.string(),
+    detail: z.string().nullable(),
+    count: z.number(),
+    last_ms: z.number()
+});
+
+export const insightEventSchema = z.object({
+    at_ms: z.number(),
+    kind: z.string(),
+    name: z.string(),
+    detail: z.string().nullable()
+});
+
+export const insightsReportSchema = z.object({
+    since_ms: z.number(),
+    first_ms: z.number().nullable(),
+    counts: z.array(insightCountSchema),
+    unused: z.array(z.string())
+});
+
 export const integrationLevelSchema = z.union([z.literal("full"), z.literal("partial"), z.literal("process_only"), z.literal("unavailable")]);
 
 export const integrationStatusSchema = z.object({
