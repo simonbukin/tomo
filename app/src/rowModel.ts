@@ -111,6 +111,30 @@ export function agentLines(input: RowInput): Line[] {
   });
 }
 
+/** An agent line of a sidebar row, the subagent lines that it shows, and how many more it folds into `· N subagents`. */
+export interface AgentTree {
+  head: Line;
+  subs: Line[];
+  folded: number;
+}
+
+const loud = (line: Line): boolean => line.mark === "needs" || line.mark === "failed";
+
+/**
+ * The agent lines of a row as trees. The open space shows every subagent. A closed space folds them into a count,
+ * but a subagent that needs you or that crashed stays in view.
+ */
+export function agentTrees(lines: readonly Line[], open: boolean): AgentTree[] {
+  const trees = lines.reduce<{ head: Line; all: Line[] }[]>(
+    (acc, line) => (line.sub && acc.length > 0 ? [...acc.slice(0, -1), { ...acc[acc.length - 1], all: [...acc[acc.length - 1].all, line] }] : [...acc, { head: line, all: [] }]),
+    [],
+  );
+  return trees.map(({ head, all }) => {
+    const subs = open ? all : all.filter(loud);
+    return { head, subs, folded: all.length - subs.length };
+  });
+}
+
 export const appLinesOf = (input: RowInput): Line[] =>
   input.worktree.archived_at_ms ? [] : input.apps.map((l) => ({ key: l.id, mark: l.mark, label: l.label, text: l.detail, tone: l.bad ? "bad" : "mute" }));
 

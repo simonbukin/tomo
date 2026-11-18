@@ -25,7 +25,8 @@ import { clearSelection, getState, needsMe, queryContext, setSelection, setState
 import type { Id, Repo, SidebarSort, Worktree } from "./types";
 import { useGlide } from "./glide";
 import { WorktreePreview } from "./WorktreePreview";
-import { LineGroups, RowMark, WorktreeLinks } from "./WorktreeLines";
+import { RowLines, WorktreeLinks } from "./WorktreeLines";
+import { WorktreeMark } from "./StateMark";
 import { useRowInput } from "./rowInput";
 import { branchFlags, branchText, rowGroups } from "./rowModel";
 
@@ -263,14 +264,19 @@ function selectRow(e: React.MouseEvent, w: Worktree, siblings: Worktree[]): bool
   return false;
 }
 
-export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId }: { w: Worktree; active: boolean; siblings?: Worktree[]; sortable?: boolean; sortId?: string }) {
+/**
+ * A space in the sidebar. Who is at the left: the space avatar on the name line, the program icon on each agent line.
+ * Every state mark is in the trail column at the right. The name line has a mark only when no agent line has one.
+ * `where` names the machine of a space that shows outside its machine section.
+ */
+export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId, where }: { w: Worktree; active: boolean; siblings?: Worktree[]; sortable?: boolean; sortId?: string; where?: string }) {
   const drag = useSortable({ id: sortId ?? w.id, data: { kind: "worktree", id: w.id, repoId: w.kind === "loose" ? looseGroup(machineOf(w.id)) : w.repo_id } satisfies DragData, disabled: !sortable || w.is_main || !!w.archived_at_ms });
   const selected = useStore((s) => s.selection.has(w.id));
-  const input = useRowInput(w);
-  const groups = rowGroups(input);
+  const groups = rowGroups(useRowInput(w));
   const archived = !!w.archived_at_ms;
   const busy = w.archiving;
   const pinned = useStore((s) => s.ui.pinned.includes(w.id));
+  const spaceMark = !archived && !busy && groups.agents.length === 0;
   return (
     <HoverCard side="right" content={<WorktreePreview w={w} />}>
       <div
@@ -286,15 +292,17 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId
           openMenu(e, sel.size > 1 && sel.has(w.id) ? bulkMenu([...sel]) : worktreeMenu(w), sel.size > 1 && sel.has(w.id) ? "worktrees" : "worktree");
         }}
       >
-        <span className="wt-mcell"><SpaceAvatar w={w} badge={<RowMark w={w} input={input} groups={groups} />} /></span>
+        <span className="wt-mcell"><SpaceAvatar w={w} /></span>
         <span className="wt-name">
           <span className="wt-name-text">{w.name}</span>
           {w.is_main && <Star className="wt-main-star" aria-label="main worktree" />}
           {pinned && <Pin className="wt-pin" aria-label="pinned" />}
+          {where && <span className="wt-where">{where}</span>}
         </span>
         <span className="wt-links">
           <WorktreeLinks w={w} />
         </span>
+        <span className="wt-trail">{spaceMark && <WorktreeMark w={w} />}</span>
         <DropdownMenu>
           <DropdownMenuTrigger render={<IconButton label="More" className="wt-more" onClick={(e) => e.stopPropagation()} />}><Ellipsis className="icon" /></DropdownMenuTrigger>
           <DropdownMenuContent align="end"><MenuItems items={() => worktreeMenu(w)} /></DropdownMenuContent>
@@ -303,7 +311,7 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId
           {branchText(w)}
           {branchFlags(w).map((f) => <span key={f.text} className={f.bad ? "wt-flag wt-flag-bad" : "wt-flag"}>{f.text}</span>)}
         </span>
-        <LineGroups w={w} groups={groups} />
+        <RowLines w={w} groups={groups} open={active} />
       </div>
     </HoverCard>
   );

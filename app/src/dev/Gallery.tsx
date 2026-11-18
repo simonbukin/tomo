@@ -287,6 +287,10 @@ function RowBoard() {
       <SortableContext items={[]}>
         <h2 className="gallery-head">worktree rows</h2>
         <div className="gallery-rows" data-board="rows">{board.worktrees.map((w) => row(w.id))}</div>
+        <h2 className="gallery-head">the open space shows every subagent</h2>
+        <div className="gallery-rows" data-board="open">
+          <WorktreeRow w={byId("board-isahaya")} active />
+        </div>
         <h2 className="gallery-head">worktree hover cards</h2>
         <div className="gallery-pairs" data-board="hovers">
           {board.hovers.map((id) => (

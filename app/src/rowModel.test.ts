@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentLines, aboutDetails, leadLine, branchFlags, branchText, gitDetails, homePath, hoverAgentLines, hoverAppLines, problemLines, question, rowGroups, shortSession, type RowInput } from "./rowModel";
+import { agentLines, agentTrees, aboutDetails, leadLine, branchFlags, branchText, gitDetails, homePath, hoverAgentLines, hoverAppLines, problemLines, question, rowGroups, shortSession, type RowInput } from "./rowModel";
 import type { AgentPresence, AttentionItem, GitSummary, Subagent, Worktree } from "./types";
 
 const worktree = (over: Partial<Worktree> = {}): Worktree => ({
@@ -100,6 +100,31 @@ describe("agent lines on the row", () => {
 
   it("keeps the line of a quiet agent that still holds subagents, and names a subagent with no task by its kind", () => {
     expect(texts(agentLines(input({ agents: [agent("p1", "idle", { subagents: [sub("a", "exited", null)] })] })))).toEqual(["claude", "Explore"]);
+  });
+});
+
+describe("the fold rule for subagents", () => {
+  const lines = () => agentLines(input({ agents: [agent("p1", "working", { subagents: [sub("a", "working"), sub("b", "exited"), sub("c", "waiting"), sub("d", "dead")] }), agent("p2", "working", { kind: "codex" })] }));
+
+  it("folds every quiet subagent of a closed space into a count, and keeps one that needs you or crashed", () => {
+    const trees = agentTrees(lines(), false);
+    expect(trees.map((t) => [t.head.label, t.subs.map((l) => l.text), t.folded])).toEqual([
+      ["claude", ["task c", "task d"], 2],
+      ["codex", [], 0],
+    ]);
+  });
+
+  it("shows every subagent of the open space and folds none", () => {
+    const trees = agentTrees(lines(), true);
+    expect(trees.map((t) => [t.subs.map((l) => l.text), t.folded])).toEqual([
+      [["task a", "task b", "task c", "task d"], 0],
+      [[], 0],
+    ]);
+  });
+
+  it("folds all subagents when none is loud", () => {
+    const quiet = agentLines(input({ agents: [agent("p1", "done", { subagents: [sub("a", "working"), sub("b", "exited")] })] }));
+    expect(agentTrees(quiet, false).map((t) => [t.subs.length, t.folded])).toEqual([[0, 2]]);
   });
 });
 
