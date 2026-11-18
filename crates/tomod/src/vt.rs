@@ -83,6 +83,8 @@ pub trait Screen: Send {
 pub struct Signals {
     pub replies: Vec<u8>,
     pub reports: Vec<crate::program_status::Report>,
+    /// Desktop notifications (OSC 9 and OSC 777), as one line each.
+    pub notices: Vec<String>,
 }
 
 #[cfg(feature = "rio")]
@@ -170,6 +172,16 @@ fn primary_behind(term: &libghostty_vt::Terminal<'_, '_>) -> Option<Vec<u8>> {
     vt_of(&copy)
 }
 
+/// `title: body`, or the one that is there, cleaned to show outside the terminal.
+#[cfg(feature = "ghostty")]
+fn notice_line(title: &[u8], body: &[u8]) -> Option<String> {
+    let [title, body] = [title, body].map(|b| crate::program_status::display_line(&String::from_utf8_lossy(b)));
+    match (title, body) {
+        (Some(t), Some(b)) => Some(format!("{t}: {b}")),
+        (t, b) => t.or(b),
+    }
+}
+
 #[cfg(feature = "ghostty")]
 fn report_of(status: libghostty_vt::terminal::ProgramStatus<'_>) -> Option<crate::program_status::Report> {
     use crate::program_status::{Report, Word};
@@ -200,7 +212,7 @@ impl GhosttyScreen {
         term.set_scrollback_max_lines(Some(scrollback)).ok()?;
         term.set_continuation_max_bytes(CONTINUATION_BYTES).ok()?;
         let signals = std::sync::Arc::new(std::sync::Mutex::new(Signals::default()));
-        let (replies, reports) = (signals.clone(), signals.clone());
+        let (replies, reports, notices) = (signals.clone(), signals.clone(), signals.clone());
         term.on_pty_write(move |_, bytes| {
             if crate::program_status::is_probe_reply(bytes) {
                 replies.lock().unwrap_or_else(|p| p.into_inner()).replies.extend_from_slice(bytes);
@@ -210,6 +222,12 @@ impl GhosttyScreen {
         .on_program_status(move |_, status| {
             if let Some(report) = report_of(status) {
                 reports.lock().unwrap_or_else(|p| p.into_inner()).reports.push(report);
+            }
+        })
+        .ok()?
+        .on_desktop_notification(move |_, n| {
+            if let Some(line) = notice_line(n.title(), n.body()) {
+                notices.lock().unwrap_or_else(|p| p.into_inner()).notices.push(line);
             }
         })
         .ok()?;
@@ -306,6 +324,14 @@ pub fn screen_for(engine: VtEngine, cols: u16, rows: u16, scrollback: usize) -> 
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "ghostty")]
+    #[test]
+    fn desktop_notifications_arrive_as_one_clean_line_each() {
+        let mut screen = GhosttyScreen::new(40, 4, 10).unwrap();
+        screen.write(b"\x1b]9;build done\x07\x1b]777;notify;Tests;3 failed\x1b\\\x1b]777;notify;;\x07");
+        assert_eq!(screen.take_signals().notices, ["build done", "Tests: 3 failed"], "an empty one is dropped");
+    }
+
     #[cfg(feature = "ghostty")]
     #[test]
     fn a_saved_ghostty_screen_loads_back_the_same_at_any_later_size() {

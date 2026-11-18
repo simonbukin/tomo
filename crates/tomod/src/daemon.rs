@@ -1014,6 +1014,12 @@ impl Daemon {
         if let Some(pty) = inner.panes.get(pane_id).and_then(|p| p.pty.clone()).filter(|_| !signals.replies.is_empty()) {
             let _ = pty.write(&signals.replies);
         }
+        let reported = inner.agents.get(pane_id).is_some_and(|a| a.authority == Authority::Lifecycle);
+        if let Some(worktree_id) = inner.panes.get(pane_id).map(|p| p.row.worktree_id.clone()).filter(|_| !reported) {
+            for notice in signals.notices {
+                Self::add_attention(inner, &worktree_id, Some(pane_id), AttentionLevel::Attention, notice);
+            }
+        }
         for report in &signals.reports {
             let Some(status) = crate::program_status::status(report, inner.agents.get(pane_id).map(|a| a.kind)) else { continue };
             let message = status.message.as_deref();
@@ -3398,6 +3404,21 @@ pub(crate) mod tests {
     }
 
     #[cfg(feature = "ghostty")]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_desktop_notification_from_a_pane_needs_the_person() {
+        let (dir, repo) = repo_fixture("desktop-notification");
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.handle_inner(0, Call::RepoAdd { path: repo.clone() }).await.unwrap();
+        let worktree_id = daemon.lock().worktrees.keys().next().unwrap().clone();
+        let command = Some(vec!["/bin/sh".into(), "-c".into(), r"printf '\033]777;notify;Deploy;staging is up\007'; sleep 30".into()]);
+        let spec = PaneCreate { worktree_id: Some(worktree_id), tab_id: None, cwd: None, command, title: None };
+        let created: PaneResult = serde_json::from_value(daemon.handle_inner(0, Call::PaneCreate(spec)).await.unwrap()).unwrap();
+        let item = wait_for(|| daemon.lock().store.attention_list().ok()?.into_iter().find(|a| a.pane_id.as_deref() == Some(created.pane.id.as_str()))).await;
+        assert_eq!((item.message.as_str(), item.level), ("Deploy: staging is up", AttentionLevel::Attention));
+        daemon.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn a_program_that_speaks_osc_7501_gets_its_probe_answered_and_sets_its_agent_state() {
         let (dir, repo) = repo_fixture("program-status");
