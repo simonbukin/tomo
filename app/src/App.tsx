@@ -5,6 +5,8 @@ import { onConnection, onFrame, rpc, rpcParsed, startEventPump } from "./api";
 import { snapshotSchema } from "./schemas";
 import { allActions, applyZoom, runAction } from "./actions";
 import { setCatalog, startInsights, UI_CATALOG } from "./insights";
+import { fetchMods } from "./mods/state";
+import { useModCounts } from "./mods/slots";
 import { zoomKey } from "./appearance";
 import { applyTheme, useResolvedTheme } from "./theme";
 import type { ThemeFile } from "./types";
@@ -50,6 +52,7 @@ const DEV_ROUTES: Record<string, () => Promise<{ default: ComponentType }>> = {
   "#ui-gallery": () => import("./dev/Gallery").then((m) => ({ default: m.Gallery })),
   "#terminal-lab": () => import("./dev/TerminalLab").then((m) => ({ default: m.TerminalLab })),
   "#editor-lab": () => import("./dev/EditorLab").then((m) => ({ default: m.EditorLab })),
+  "#mod-lab": () => import("./dev/ModLab").then((m) => ({ default: m.ModLab })),
 };
 
 const devRoute = import.meta.env.DEV ? DEV_ROUTES[window.location.hash] : undefined;
@@ -90,6 +93,7 @@ function Shell() {
   useCovers();
   const windowWidth = useWindowWidth();
   useAppMenu();
+  useModCounts();
   const theme = useResolvedTheme();
 
   useEffect(() => {
@@ -99,6 +103,7 @@ function Shell() {
       if (up) {
         rpcParsed("subscribe", snapshotSchema).then(applySnapshot).catch(failQuietly("subscribe"));
         rpc<ThemeFile[]>("theme_list").then((themes) => setState({ themes })).catch(failQuietly("theme_list"));
+        fetchMods();
       }
     });
     startEventPump();

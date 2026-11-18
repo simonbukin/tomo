@@ -248,6 +248,14 @@ export const themeFileSchema = z.object({
     builtin: z.boolean()
 });
 
+export const modFileSchema = z.object({
+    name: z.string(),
+    label: z.string(),
+    about: z.string(),
+    source: z.string(),
+    builtin: z.boolean()
+});
+
 export const diagnosticSchema = z.object({
     at_ms: z.number(),
     level: diagnosticLevelSchema,
@@ -845,6 +853,11 @@ export const eventSchema = z.union([z.object({
         "event": z.literal("themes_changed"),
         "data": z.object({
             themes: z.array(themeFileSchema)
+        })
+    }), z.object({
+        "event": z.literal("mods_changed"),
+        "data": z.object({
+            mods: z.array(modFileSchema)
         })
     }), z.object({
         "event": z.literal("diagnostic"),

@@ -58,6 +58,7 @@ export * from "./IssueLevel";
 export * from "./LayoutNode";
 export * from "./MainSync";
 export * from "./MetadataPatch";
+export * from "./ModFile";
 export * from "./NoticeLevel";
 export * from "./NotificationSettings";
 export * from "./Ownership";

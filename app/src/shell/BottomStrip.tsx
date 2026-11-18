@@ -14,6 +14,7 @@ import { stripMetrics, systemDetail } from "./bottomModel";
 import { HealthArea } from "./Diagnostics";
 import { HoverPopover } from "./HoverPopover";
 import { StatusSlot } from "./StatusSlot";
+import { ModStatusItems } from "../mods/slots";
 
 /**
  * The fixed bottom strip, aligned to the shell columns: help and settings, addon items, the status message, system metrics,
@@ -24,7 +25,10 @@ export function BottomStrip({ left }: { left: SidebarMode }) {
     <footer className="bottom-strip" data-left={left}>
       {left !== "closed" && <HelpControls minimal={left === "minimal"} />}
       <div className="bottom-middle">
-        <div className="bottom-items">{builtins.map(({ id, bottomItem: Item }) => Item && <Item key={id} />)}</div>
+        <div className="bottom-items">
+          {builtins.map(({ id, bottomItem: Item }) => Item && <Item key={id} />)}
+          <ModStatusItems />
+        </div>
         <div className="bottom-status">
           <StatusSlot />
         </div>
