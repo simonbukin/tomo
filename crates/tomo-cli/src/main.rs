@@ -514,11 +514,13 @@ async fn resolve_repo_id(c: &client::Client, arg: &str) -> Result<String> {
 }
 
 /// The SSH options of `tomo machine update`. They share the connection of the line of the daemon, when it has one.
+/// A master that an update starts serves the next line too, so it gets the keepalives of the line.
 fn ssh_options(target: &str) -> Vec<String> {
     let data_dir = client::data_dir();
     let made = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(data_dir.join("ssh"));
     let shared = made.map(|()| ssh_share_options(&data_dir, target)).unwrap_or_default();
-    [vec!["-o".to_string(), "BatchMode=yes".to_string()], shared].concat()
+    let own = ["BatchMode=yes", "ServerAliveInterval=15", "ServerAliveCountMax=3"].into_iter().flat_map(|o| ["-o".to_string(), o.to_string()]);
+    own.chain(shared).collect()
 }
 
 fn ssh_out(target: &str, command: &str) -> Result<String> {
