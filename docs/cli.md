@@ -78,6 +78,8 @@ tomo space new --project <repo> --branch <branch> [--agent codex] [-- "first tas
 tomo space new [folder] --machine <name> [--name N] [--agent claude]
 tomo space open <space>
 tomo space close <space>
+tomo space import [--machine <name>] [--list] [--limit N] [--days D]
+tomo space import <session> [--machine <name>]
 ```
 
 A space is a place with tabs; a tab is one terminal. A worktree space is a
@@ -94,6 +96,19 @@ space stays, so `open` brings it back. A space argument is an id, a name in
 any case, or a path. Archive is for worktrees only. With `--machine`, `new`
 makes the space on that machine; the folder is a path there, and the default
 is the home folder there.
+
+`import` works with the agent sessions that a machine keeps and that no tab
+runs: Claude Code, Codex, Pi and OpenCode, in every folder. With no session,
+or with `--list`, it lists them, newest first: the age, the agent, the start
+of the id, the space, the folder and the title. The space column is `space`
+when a space holds the folder, `new` when the import makes a loose space,
+and `gone` when the folder no longer exists. `--limit` sets the most rows
+(default 50), and `--days` keeps the sessions with activity in the last D
+days. With a session id, or the start of one, `import` resumes that session
+in a new tab: in the worktree that holds the folder, or in a loose space at
+the folder. When no space has the folder, it makes a loose space there. With
+`--machine`, the sessions and the space are on that machine. See
+[machines.md](machines.md#import-sessions).
 
 ### machine
 
