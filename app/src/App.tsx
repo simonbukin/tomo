@@ -23,6 +23,7 @@ import { Palette } from "./Palette";
 import { RightSidebar } from "./RightSidebar";
 import { Settings } from "./Settings";
 import { useAppMenu } from "./appMenu";
+import { useDockBadge } from "./dockBadge";
 import { ShortcutReference } from "./ShortcutReference";
 import { opensShortcutHelp } from "./shortcuts";
 import { Sidebar } from "./Sidebar";
@@ -94,6 +95,7 @@ function Shell() {
   useCovers();
   const windowWidth = useWindowWidth();
   useAppMenu();
+  useDockBadge();
   const theme = useResolvedTheme();
 
   useEffect(() => {
@@ -139,7 +141,7 @@ function Shell() {
       const action = findAction(e, keyBindings(getState()));
       if (!action) return;
       const typing = target && (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA");
-      if (typing && !["palette", "home", "toggle_left_sidebar", "toggle_right_sidebar", "next_attention"].includes(action)) return;
+      if (typing && !["palette", "home", "toggle_left_sidebar", "toggle_right_sidebar", "next_attention", "next_needs_you"].includes(action)) return;
       e.preventDefault();
       runAction(action, "key");
     };

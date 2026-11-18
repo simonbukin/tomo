@@ -1,6 +1,5 @@
-import { AppWindow, Bot, History, House } from "lucide-react";
+import { House } from "lucide-react";
 import { Fragment } from "react";
-import { addonViews } from "../addons";
 import { openWorktree, sidebarSpaces } from "../actions";
 import { IconButton, Tooltip } from "../components/ui";
 import { STATUS_LABEL } from "../glyphs";
@@ -9,17 +8,18 @@ import { worktreeStatus } from "../homeQuery";
 import { useShortcuts } from "../shortcuts";
 import { WorktreePreview } from "../WorktreePreview";
 import { SpaceAvatar } from "../SpaceAvatar";
-import { needsMe, queryContext, setUi, type State, useStore } from "../store";
+import { needsYouOf } from "../needsYou";
+import { queryContext, setUi, type State, useStore } from "../store";
 import type { Worktree } from "../types";
 
 const railWorktrees = (s: State): Worktree[] => sidebarSpaces(s);
 
-/** The minimal left sidebar: views, the attention count, and one mark per worktree. */
+/** The minimal left sidebar: Home, then one cell per space, the spaces that need you first. */
 export function LeftRail() {
   const view = useStore((s) => s.ui.view);
   const activeId = useStore((s) => (s.ui.view === "worktree" ? s.ui.activeWorktreeId : null));
-  const count = useStore((s) => needsMe(s).length);
   const worktrees = useStore(railWorktrees);
+  const needCount = useStore((s) => needsYouOf(s).length);
   const shortcut = useShortcuts();
   const current = (v: State["ui"]["view"]) => (view === v ? "page" : undefined);
   return (
@@ -28,25 +28,11 @@ export function LeftRail() {
       <IconButton label="Home" shortcut={shortcut("home")} tooltipSide="right" tooltipDelay={0} className="rail-btn" aria-current={current("home")} onClick={() => setUi({ view: "home" })}>
         <House className="icon" />
       </IconButton>
-      <IconButton label={count ? `Activity, ${count} need you` : "Activity"} shortcut={shortcut("activity")} tooltipSide="right" tooltipDelay={0} className="rail-btn" aria-current={current("activity")} onClick={() => setUi({ view: "activity" })}>
-        <History className="icon" />
-      </IconButton>
-      <IconButton label="Agents" shortcut={shortcut("agents")} tooltipSide="right" tooltipDelay={0} className="rail-btn" aria-current={current("agents")} onClick={() => setUi({ view: "agents" })}>
-        <Bot className="icon" />
-      </IconButton>
-      <IconButton label="Apps" shortcut={shortcut("apps")} tooltipSide="right" tooltipDelay={0} className="rail-btn" aria-current={current("apps")} onClick={() => setUi({ view: "apps" })}>
-        <AppWindow className="icon" />
-      </IconButton>
-      {addonViews().map((v) => (
-        <IconButton key={v.id} label={v.label} shortcut={shortcut(v.id)} tooltipSide="right" tooltipDelay={0} className="rail-btn" aria-current={current(v.id)} onClick={() => setUi({ view: v.id })}>
-          <v.icon className="icon" />
-        </IconButton>
-      ))}
       <div className="rail-sep" />
       <div className="rail-scroll">
         {worktrees.map((w, i) => (
           <Fragment key={w.id}>
-            {i > 0 && worktrees[i - 1].repo_id !== w.repo_id && <div className="rail-sep" />}
+            {i > 0 && (i === needCount || (i > needCount && worktrees[i - 1].repo_id !== w.repo_id)) && <div className="rail-sep" />}
             <RailWorktree w={w} active={w.id === activeId} />
           </Fragment>
         ))}

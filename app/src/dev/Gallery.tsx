@@ -255,7 +255,7 @@ function Workspace() {
 function seed(): void {
   const board = rowBoard(Date.now());
   const worktrees = SCENES.map((s) => s.worktree);
-  const agents = [...SCENES.flatMap((s) => s.agents ?? []), ...board.agents];
+  const agents = [...SCENES.flatMap((s) => s.agents ?? []), ...board.agents, agent("studio/api-auth", "codex", "waiting")];
   const panes = [aPane({ id: CRASH.pane_id, worktree_id: "storybook", live: false, exit_code: 1, source: { kind: "action", id: "storybook", label: "storybook" } }), ...board.panes];
   setState({
     ...getState(),
@@ -287,6 +287,10 @@ function RowBoard() {
       <SortableContext items={[]}>
         <h2 className="gallery-head">worktree rows</h2>
         <div className="gallery-rows" data-board="rows">{board.worktrees.map((w) => row(w.id))}</div>
+        <h2 className="gallery-head">the open space shows every subagent</h2>
+        <div className="gallery-rows" data-board="open">
+          <WorktreeRow w={byId("board-isahaya")} active />
+        </div>
         <h2 className="gallery-head">worktree hover cards</h2>
         <div className="gallery-pairs" data-board="hovers">
           {board.hovers.map((id) => (

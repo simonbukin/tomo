@@ -95,11 +95,9 @@ describe("Reviews view", () => {
     expect(await screen.findByText("gh is not installed")).toBeTruthy();
   });
 
-  it("shows the direct requests on the sidebar button, and an event changes them", () => {
+  it("has no row in the sidebar, which lists only Home and the spaces", () => {
     render(<Sidebar />);
-    const button = () => screen.getByRole("button", { name: /^reviews/ });
-    expect(button().textContent).toBe("reviews");
-    reviewsChanged(list([review(1, { why: "requested" }), review(2, { why: "team_requested" })]));
-    expect(button().textContent).toBe("reviews1");
+    reviewsChanged(list([review(1, { why: "requested" })]));
+    expect(screen.queryByRole("button", { name: /^reviews/ })).toBeNull();
   });
 });
