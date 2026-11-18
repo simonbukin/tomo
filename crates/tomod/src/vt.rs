@@ -69,12 +69,22 @@ pub trait Screen: Send {
     fn paint(&mut self) -> Option<Vec<u8>> {
         None
     }
+    /// The exact screen, to rebuild it after a daemon restart. `None` from an engine that cannot save itself.
+    fn save(&self) -> Option<Vec<u8>> {
+        None
+    }
+    /// Replaces the screen with a saved one. False when the engine cannot, or the bytes are no saved screen.
+    fn load(&mut self, _saved: &[u8]) -> bool {
+        false
+    }
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Signals {
     pub replies: Vec<u8>,
     pub reports: Vec<crate::program_status::Report>,
+    /// Desktop notifications (OSC 9 and OSC 777), as one line each.
+    pub notices: Vec<String>,
 }
 
 #[cfg(feature = "rio")]
@@ -132,6 +142,7 @@ impl Screen for RioScreen {
 pub struct GhosttyScreen {
     term: libghostty_vt::Terminal<'static, 'static>,
     signals: std::sync::Arc<std::sync::Mutex<Signals>>,
+    scrollback: usize,
 }
 
 #[cfg(feature = "ghostty")]
@@ -161,6 +172,16 @@ fn primary_behind(term: &libghostty_vt::Terminal<'_, '_>) -> Option<Vec<u8>> {
     vt_of(&copy)
 }
 
+/// `title: body`, or the one that is there, cleaned to show outside the terminal.
+#[cfg(feature = "ghostty")]
+fn notice_line(title: &[u8], body: &[u8]) -> Option<String> {
+    let [title, body] = [title, body].map(|b| crate::program_status::display_line(&String::from_utf8_lossy(b)));
+    match (title, body) {
+        (Some(t), Some(b)) => Some(format!("{t}: {b}")),
+        (t, b) => t.or(b),
+    }
+}
+
 #[cfg(feature = "ghostty")]
 fn report_of(status: libghostty_vt::terminal::ProgramStatus<'_>) -> Option<crate::program_status::Report> {
     use crate::program_status::{Report, Word};
@@ -184,11 +205,14 @@ fn report_of(status: libghostty_vt::terminal::ProgramStatus<'_>) -> Option<crate
 #[cfg(feature = "ghostty")]
 impl GhosttyScreen {
     pub fn new(cols: u16, rows: u16, scrollback: usize) -> Option<Self> {
-        let mut term = libghostty_vt::Terminal::new(cols, rows).ok()?;
+        Self::wire(libghostty_vt::Terminal::new(cols, rows).ok()?, scrollback)
+    }
+
+    fn wire(mut term: libghostty_vt::Terminal<'static, 'static>, scrollback: usize) -> Option<Self> {
         term.set_scrollback_max_lines(Some(scrollback)).ok()?;
         term.set_continuation_max_bytes(CONTINUATION_BYTES).ok()?;
         let signals = std::sync::Arc::new(std::sync::Mutex::new(Signals::default()));
-        let (replies, reports) = (signals.clone(), signals.clone());
+        let (replies, reports, notices) = (signals.clone(), signals.clone(), signals.clone());
         term.on_pty_write(move |_, bytes| {
             if crate::program_status::is_probe_reply(bytes) {
                 replies.lock().unwrap_or_else(|p| p.into_inner()).replies.extend_from_slice(bytes);
@@ -200,8 +224,14 @@ impl GhosttyScreen {
                 reports.lock().unwrap_or_else(|p| p.into_inner()).reports.push(report);
             }
         })
+        .ok()?
+        .on_desktop_notification(move |_, n| {
+            if let Some(line) = notice_line(n.title(), n.body()) {
+                notices.lock().unwrap_or_else(|p| p.into_inner()).notices.push(line);
+            }
+        })
         .ok()?;
-        Some(GhosttyScreen { term, signals })
+        Some(GhosttyScreen { term, signals, scrollback })
     }
 
     fn visible(&self) -> libghostty_vt::error::Result<Vec<String>> {
@@ -261,6 +291,21 @@ impl Screen for GhosttyScreen {
         // Each screen starts at the top left: the formatter writes from wherever the cursor is.
         Some([HOME.to_vec(), behind, HOME.to_vec(), vt_of(&self.term)?, unfinished].concat())
     }
+
+    fn save(&self) -> Option<Vec<u8>> {
+        Some(self.term.encode_snapshot_alloc(None).ok()??.to_vec())
+    }
+
+    fn load(&mut self, saved: &[u8]) -> bool {
+        let Some(term) = libghostty_vt::snapshot::Decoder::new_buf(saved).ok().and_then(|d| d.decode().ok()) else { return false };
+        match Self::wire(term, self.scrollback) {
+            Some(screen) => {
+                *self = screen;
+                true
+            }
+            None => false,
+        }
+    }
 }
 
 pub fn screen_for(engine: VtEngine, cols: u16, rows: u16, scrollback: usize) -> Option<Box<dyn Screen>> {
@@ -279,6 +324,27 @@ pub fn screen_for(engine: VtEngine, cols: u16, rows: u16, scrollback: usize) -> 
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "ghostty")]
+    #[test]
+    fn desktop_notifications_arrive_as_one_clean_line_each() {
+        let mut screen = GhosttyScreen::new(40, 4, 10).unwrap();
+        screen.write(b"\x1b]9;build done\x07\x1b]777;notify;Tests;3 failed\x1b\\\x1b]777;notify;;\x07");
+        assert_eq!(screen.take_signals().notices, ["build done", "Tests: 3 failed"], "an empty one is dropped");
+    }
+
+    #[cfg(feature = "ghostty")]
+    #[test]
+    fn a_saved_ghostty_screen_loads_back_the_same_at_any_later_size() {
+        let mut screen = GhosttyScreen::new(20, 4, 100).unwrap();
+        screen.write(b"one\r\n\x1b[1mbold\x1b[0m two\r\nwrapped-line-that-is-longer-than-twenty");
+        let saved = screen.save().unwrap();
+        let mut other = GhosttyScreen::new(80, 24, 100).unwrap();
+        assert!(other.load(&saved));
+        assert_eq!(other.rows(), screen.rows(), "the same cells, wraps included");
+        assert!(!other.load(b"not a snapshot"));
+        assert_eq!(other.rows(), screen.rows(), "a bad snapshot changes nothing");
+    }
+
     use super::*;
 
     #[test]

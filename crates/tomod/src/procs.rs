@@ -212,23 +212,53 @@ pub fn worktrees_by_weight(infos: &[ProcessInfo]) -> Vec<WorktreeResources> {
 }
 
 pub fn kill_tree(rows: &[ProcRow], root: u32) {
-    kill_descendants(rows, root);
-    unsafe {
-        libc::kill(root as i32, libc::SIGKILL);
-    }
+    terminate([descendants(rows, root), vec![root]].concat(), KILL_GRACE);
 }
 
 pub fn kill_descendants(rows: &[ProcRow], root: u32) {
-    for pid in descendants(rows, root) {
-        unsafe {
-            libc::kill(pid as i32, libc::SIGKILL);
-        }
-    }
+    terminate(descendants(rows, root), KILL_GRACE);
+}
+
+/// Time to save and exit after SIGTERM, such as an agent that writes its session, before SIGKILL.
+const KILL_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// SIGTERM now, then SIGKILL after `grace` to each process that is still there. Returns at once.
+fn terminate(pids: Vec<u32>, grace: std::time::Duration) {
+    pids.iter().for_each(|pid| unsafe {
+        libc::kill(*pid as i32, libc::SIGTERM);
+    });
+    std::thread::spawn(move || {
+        std::thread::sleep(grace);
+        pids.iter().filter(|pid| unsafe { libc::kill(**pid as i32, 0) } == 0).for_each(|pid| unsafe {
+            libc::kill(*pid as i32, libc::SIGKILL);
+        });
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn terminate_asks_first_and_kills_only_what_stays() {
+        let polite = std::process::Command::new("/bin/sleep").arg("30").spawn().unwrap();
+        let stubborn = std::process::Command::new("/bin/sh").args(["-c", "trap '' TERM; while :; do sleep 1; done"]).spawn().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let (mut polite, mut stubborn) = (polite, stubborn);
+        terminate(vec![polite.id(), stubborn.id()], std::time::Duration::from_millis(600));
+        let soon = std::time::Instant::now() + std::time::Duration::from_millis(400);
+        let polite_status = loop {
+            if let Some(status) = polite.try_wait().unwrap() {
+                break status;
+            }
+            assert!(std::time::Instant::now() < soon, "SIGTERM ends a process that listens to it");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        use std::os::unix::process::ExitStatusExt;
+        assert_eq!(polite_status.signal(), Some(libc::SIGTERM));
+        assert!(stubborn.try_wait().unwrap().is_none(), "one that ignores SIGTERM gets its grace");
+        assert_eq!(stubborn.wait().unwrap().signal(), Some(libc::SIGKILL), "then SIGKILL");
+    }
 
     fn row(pid: u32, ppid: u32, name: &str, cwd: &str, rss: u64) -> ProcRow {
         ProcRow {

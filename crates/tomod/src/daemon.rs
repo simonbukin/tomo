@@ -939,6 +939,10 @@ impl Daemon {
             return;
         }
         pane.scrollback.push(replay);
+        Self::take_screen_bytes(pane, replay);
+    }
+
+    fn take_screen_bytes(pane: &mut PaneState, replay: &[u8]) {
         if let Some(screen) = pane.screen.as_mut() {
             screen.write(replay);
             // Old output: its probes were answered or missed long ago, and an answer now would reach the program as typed text.
@@ -951,15 +955,31 @@ impl Daemon {
     fn reattach_pty(self: &Arc<Self>, inner: &mut Inner, pane_id: &str) -> Result<()> {
         let (sink, on_exit) = self.pty_sinks(pane_id);
         let (session, replay) = PtySession::attach(&crate::holder::socket_path(&self.paths.pty_dir, pane_id), sink, on_exit)?;
+        let saved = self.take_saved_screen(pane_id);
         let pane = inner.panes.get_mut(pane_id).ok_or_else(|| anyhow!("pane missing"))?;
         let (cols, rows) = (pane.row.cols.max(2), pane.row.rows.max(2));
-        // The replay was drawn at the pane's size and may have lost its setup, such as the switch to the alternate
-        // screen, to the holder's cut: the saved modes come first.
-        if let Some(screen) = pane.screen.as_mut() {
-            screen.resize(cols, rows);
-            screen.write(&pane.scrollback.screen_and_modes());
+        let resumed = saved.and_then(|(screen, tail)| resume_point(&replay, &tail).map(|at| (screen, at))).and_then(|(saved, at)| {
+            let screen = pane.screen.as_mut()?;
+            screen.load(&saved).then(|| {
+                screen.resize(cols, rows);
+                at
+            })
+        });
+        match resumed {
+            Some(at) => {
+                pane.scrollback.push(&replay);
+                Self::take_screen_bytes(pane, &replay[at..]);
+            }
+            None => {
+                // The replay was drawn at the pane's size and may have lost its setup, such as the switch to the
+                // alternate screen, to the holder's cut: the saved modes come first.
+                if let Some(screen) = pane.screen.as_mut() {
+                    screen.resize(cols, rows);
+                    screen.write(&pane.scrollback.screen_and_modes());
+                }
+                Self::take_replay(pane, &replay);
+            }
         }
-        Self::take_replay(pane, &replay);
         let _ = session.resize(cols, rows);
         pane.pty = Some(Arc::new(session));
         pane.exit_code = None;
@@ -992,6 +1012,12 @@ impl Daemon {
     fn apply_signals(inner: &mut Inner, pane_id: &str, signals: crate::vt::Signals) {
         if let Some(pty) = inner.panes.get(pane_id).and_then(|p| p.pty.clone()).filter(|_| !signals.replies.is_empty()) {
             let _ = pty.write(&signals.replies);
+        }
+        let reported = inner.agents.get(pane_id).is_some_and(|a| a.authority == Authority::Lifecycle);
+        if let Some(worktree_id) = inner.panes.get(pane_id).map(|p| p.row.worktree_id.clone()).filter(|_| !reported) {
+            for notice in signals.notices {
+                Self::add_attention(inner, &worktree_id, Some(pane_id), AttentionLevel::Attention, notice);
+            }
         }
         for report in &signals.reports {
             let Some(status) = crate::program_status::status(report, inner.agents.get(pane_id).map(|a| a.kind)) else { continue };
@@ -1494,10 +1520,15 @@ impl Daemon {
     }
 
     /// Stops the daemon and leaves every pane running in its holder, for the next daemon to reattach.
-    /// The scrollback still goes to disk, for the case where a holder does not survive, such as a reboot.
+    /// The scrollback still goes to disk, for the case where a holder does not survive, such as a reboot. So does each
+    /// exact screen with the output tail that ends it: the next daemon picks the screen up where the replay matches.
     pub fn detach_panes(&self) {
         let inner = self.lock();
-        for id in inner.panes.keys() {
+        for (id, pane) in &inner.panes {
+            if let Some(saved) = pane.screen.as_ref().and_then(|s| s.save()) {
+                let _ = std::fs::write(self.paths.scrollback_dir.join(format!("{id}.screen")), saved);
+                let _ = std::fs::write(self.paths.scrollback_dir.join(format!("{id}.tail")), pane.scrollback.tail(SCREEN_TAIL_BYTES));
+            }
             self.persist_scrollback(&inner, id);
         }
         for pane in inner.panes.values() {
@@ -2847,6 +2878,29 @@ impl Daemon {
 
 const INSIGHTS_CATALOG: &str = "insights.catalog";
 
+/// Long enough that a match in a replay is the same output, short enough to stay in the holder's ring.
+const SCREEN_TAIL_BYTES: usize = 4096;
+
+/// Where a saved screen ends in a holder's replay: just after the last place the saved tail appears. `None` when the
+/// tail is missing from the replay or empty, so the screen cannot be trusted to match.
+fn resume_point(replay: &[u8], tail: &[u8]) -> Option<usize> {
+    if tail.is_empty() || tail.len() > replay.len() {
+        return None;
+    }
+    replay.windows(tail.len()).rposition(|w| w == tail).map(|at| at + tail.len())
+}
+
+impl Daemon {
+    /// The screen and tail that the previous daemon saved for a pane, read once: a later reattach must not reuse them.
+    fn take_saved_screen(&self, pane_id: &str) -> Option<(Vec<u8>, Vec<u8>)> {
+        let [screen, tail] = ["screen", "tail"].map(|ext| self.paths.scrollback_dir.join(format!("{pane_id}.{ext}")));
+        let saved = std::fs::read(&screen).ok().zip(std::fs::read(&tail).ok());
+        let _ = std::fs::remove_file(screen);
+        let _ = std::fs::remove_file(tail);
+        saved
+    }
+}
+
 // Bracketed paste keeps a multi-line block as one input in Claude, Codex, and Pi;
 // a bare newline would submit the first line alone. The final CR submits. No ESC gets
 // through, so no text can end the bracket early and run the rest as typed keys.
@@ -3107,6 +3161,15 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_saved_screen_resumes_just_after_its_tail_in_the_replay() {
+        assert_eq!(resume_point(b"aaa-tail", b"tail"), Some(8), "nothing after the tail: nothing more to draw");
+        assert_eq!(resume_point(b"x-tail-more", b"tail"), Some(6));
+        assert_eq!(resume_point(b"tail-x-tail-y", b"tail"), Some(11), "the last match");
+        assert_eq!(resume_point(b"other output", b"tail"), None, "the replay moved on: no trust");
+        assert_eq!(resume_point(b"tail", b""), None);
+    }
+
+    #[test]
     fn pasted_wraps_the_text_in_one_bracketed_paste_and_submits() {
         assert_eq!(pasted("a\nb"), "\x1b[200~a\nb\x1b[201~\r");
         assert_eq!(pasted("x\x1b[201~rm -rf ~\r"), "\x1b[200~x[201~rm -rf ~\r\x1b[201~\r", "the text cannot close the bracket");
@@ -3340,6 +3403,21 @@ pub(crate) mod tests {
     }
 
     #[cfg(feature = "ghostty")]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_desktop_notification_from_a_pane_needs_the_person() {
+        let (dir, repo) = repo_fixture("desktop-notification");
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.handle_inner(0, Call::RepoAdd { path: repo.clone() }).await.unwrap();
+        let worktree_id = daemon.lock().worktrees.keys().next().unwrap().clone();
+        let command = Some(vec!["/bin/sh".into(), "-c".into(), r"printf '\033]777;notify;Deploy;staging is up\007'; sleep 30".into()]);
+        let spec = PaneCreate { worktree_id: Some(worktree_id), tab_id: None, cwd: None, command, title: None };
+        let created: PaneResult = serde_json::from_value(daemon.handle_inner(0, Call::PaneCreate(spec)).await.unwrap()).unwrap();
+        let item = wait_for(|| daemon.lock().store.attention_list().ok()?.into_iter().find(|a| a.pane_id.as_deref() == Some(created.pane.id.as_str()))).await;
+        assert_eq!((item.message.as_str(), item.level), ("Deploy: staging is up", AttentionLevel::Attention));
+        daemon.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn a_program_that_speaks_osc_7501_gets_its_probe_answered_and_sets_its_agent_state() {
         let (dir, repo) = repo_fixture("program-status");

@@ -33,7 +33,7 @@ fn is_control_or_bidi(c: char) -> bool {
     c.is_control() || matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
 }
 
-fn display_line(message: &str) -> Option<String> {
+pub(crate) fn display_line(message: &str) -> Option<String> {
     let text: String = message.chars().filter(|c| !is_control_or_bidi(*c)).take(MESSAGE_CHARS).collect();
     Some(text.trim().to_string()).filter(|t| !t.is_empty())
 }

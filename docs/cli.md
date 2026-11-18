@@ -223,6 +223,7 @@ tomo pane swap <pane-a> <pane-b>
 tomo pane zoom [pane]
 tomo pane focus [pane]
 tomo pane send <text> [--pane P] [--no-newline]
+tomo pane read [pane] [--lines N]
 tomo pane close [pane] [--force]
 tomo pane rename <title> [--pane P]
 tomo pane kill-tree [pane]
@@ -230,6 +231,9 @@ tomo pane sleep [pane]
 tomo pane wake [pane]
 tomo pane keep-awake [pane] [--off]
 ```
+
+`read` prints what the pane shows now, one row per line; `--lines N` prints
+its last N lines of output instead. An agent can read another pane this way.
 
 `send` types the text, then the Enter key (CR), so a raw-mode agent submits it as a
 shell does. `--no-newline` leaves out the Enter key.
@@ -382,6 +386,17 @@ The history of meaningful events, newest first, 100 by default:
 `--needs-me` keeps only the events whose attention item is still open.
 `--worktree` filters by worktree; without it every worktree is listed,
 also inside a pane. See [activity.md](activity.md).
+
+### skill
+
+```bash
+tomo skill
+```
+
+Prints the manual for an agent that runs in a Tomo pane: the variables it
+gets, the rules (look first, do not move the person, ask with a
+checkpoint), and every command. A test fails when the manual leaves out a
+command.
 
 ### insights
 
