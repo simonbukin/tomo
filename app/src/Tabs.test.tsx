@@ -41,7 +41,7 @@ describe("the tab strip", () => {
     expect(tabs[0]).toHaveAttribute("aria-label", "Setup");
     expect(tabs[0].querySelector(".tab-title")).toBeNull();
     expect(tabs[0].querySelector(".tab-close")).toBeNull();
-    expect(tabs[1].querySelector(".tab-title")).toHaveTextContent("Tab 1");
+    expect(tabs[1].querySelector(".tab-title")).toHaveTextContent("zsh");
   });
 
   it("marks a running setup hook as working and a failed one as dead", () => {

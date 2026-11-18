@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closedSpaces, isOpenSpace } from "./spaces";
+import { closedSpaces, isOpenSpace, tabLabel } from "./spaces";
 import { aWorktree as worktree } from "./test-fixtures";
 
 describe("open spaces", () => {
@@ -19,5 +19,19 @@ describe("open spaces", () => {
       worktree({ id: "archived", tab_count: 0, archived_at_ms: 3 }),
     ];
     expect(closedSpaces(list).map((w) => w.id)).toEqual(["new", "old"]);
+  });
+});
+
+describe("a tab's label", () => {
+  const pane = { user_title: null, title: "zsh", agent: null, cwd: "/code/blog" };
+  it("is the name the person gave the tab", () => {
+    expect(tabLabel({ title: "deploy" }, pane)).toBe("deploy");
+  });
+  it("is what runs in the tab when it still has the daemon's name", () => {
+    expect(tabLabel({ title: "Tab 2" }, pane)).toBe("zsh");
+    expect(tabLabel({ title: "Tab 2" }, { ...pane, user_title: "logs" })).toBe("logs");
+    expect(tabLabel({ title: "Tab 2" }, { ...pane, agent: { kind: "claude", state: "working" } as never })).toBe("claude");
+    expect(tabLabel({ title: "Tab 2" }, { ...pane, title: "" })).toBe("blog");
+    expect(tabLabel({ title: "Tab 2" }, undefined)).toBe("Tab 2");
   });
 });

@@ -1,3 +1,4 @@
+import { tabLabel } from "./spaces";
 import { z } from "zod";
 import { SortableContext } from "@dnd-kit/sortable";
 import { Plus, X } from "lucide-react";
@@ -137,7 +138,7 @@ function TabItem({ tab: t, arrived, closable, editing, setEditing, commit }: { t
       ) : (
         <span className="tab-title">
           {dirty && <span aria-label="unsaved edits">● </span>}
-          <GlyphText text={t.title} effect="hitsujun" enter={arrived} />
+          <GlyphText text={tabLabel(t, lead)} effect="hitsujun" enter={arrived} />
         </span>
       )}
       {closable && !t.pinned && (
