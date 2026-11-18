@@ -58,7 +58,7 @@ function byRepo(list: Worktree[], ctx: QueryContext, o: LensOptions): LensGroup[
     }))
     .filter((g) => g.items.length > 0 || !g.repo.exists);
   const orphans = sortWorktrees(list.filter((w) => w.kind !== "loose" && !o.repos.some((r) => r.id === w.repo_id)), o.sort, ctx, [], o.pinned);
-  const loose = sortWorktrees(list.filter((w) => w.kind === "loose"), o.sort, ctx, [], o.pinned);
+  const loose = sortWorktrees(list.filter((w) => w.kind === "loose"), o.sort, ctx, o.manualOrder[LOOSE_GROUP] ?? [], o.pinned);
   return [
     ...groups,
     ...(orphans.length > 0 ? [{ key: "", label: OTHER_REPO.name, repo: OTHER_REPO, prefill: {}, items: orphans }] : []),

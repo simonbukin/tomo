@@ -6,7 +6,6 @@ use crate::store::TabRow;
 use itertools::Itertools;
 use tomo_proto::{Id, LayoutNode};
 
-/// The `repo_id` of a loose space's row.
 pub const LOOSE: &str = "";
 
 pub fn is_loose(repo_id: &str) -> bool {
@@ -21,7 +20,9 @@ pub fn one_pane_per_tab(tabs: Vec<TabRow>, title_of: impl Fn(&str) -> Option<Str
         .into_iter()
         .sorted_by(|a, b| a.worktree_id.cmp(&b.worktree_id).then(a.position.cmp(&b.position)))
         .flat_map(|tab| {
-            let panes = layout::pane_ids(&tab.layout);
+            let all = layout::pane_ids(&tab.layout);
+            let focused = tab.active_pane_id.clone().filter(|p| all.contains(p));
+            let panes: Vec<Id> = focused.iter().cloned().chain(all.iter().filter(|p| Some(*p) != focused.as_ref()).cloned()).collect();
             let Some((first, rest)) = panes.split_first() else { return vec![tab] };
             if rest.is_empty() {
                 return vec![tab];
@@ -86,6 +87,14 @@ mod tests {
         assert_eq!(out.iter().find(|t| t.id == "new1").map(|t| t.title.as_str()), Some("logs"), "a pane's own title names its tab");
         assert_eq!(out.iter().find(|t| t.id == "new2").map(|t| t.title.as_str()), Some("Ta"));
         assert_eq!(out.iter().filter(|t| t.is_active).map(|t| t.id.as_str()).collect::<Vec<_>>(), ["a", "c"], "the active tab stays active");
+    }
+
+    #[test]
+    fn the_pane_that_had_focus_stays_in_the_tab() {
+        let tabs = vec![TabRow { active_pane_id: Some("p2".into()), ..tab("a", "w", 0, split(leaf("p1"), leaf("p2"))) }];
+        let (out, moved) = one_pane_per_tab(tabs, |_| None, || "new".into());
+        assert_eq!(out.iter().find(|t| t.id == "a").map(|t| layout::pane_ids(&t.layout)), Some(vec!["p2".to_string()]));
+        assert_eq!(moved, [("p1".to_string(), "new".to_string())]);
     }
 
     #[test]

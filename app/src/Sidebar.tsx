@@ -129,7 +129,7 @@ export function Sidebar() {
             ))}
           </SortableContext>
         </DndContext>
-        {groups.length === 0 && (
+        {groups.every((g) => g.items.length === 0) && (
           <div className="sidebar-empty">
             No open spaces. Make one with <kbd>{shortcut("new_space") || "the plus button"}</kbd>, or open one from Home.
           </div>
@@ -240,7 +240,7 @@ function selectRow(e: React.MouseEvent, w: Worktree, siblings: Worktree[]): bool
 }
 
 export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId }: { w: Worktree; active: boolean; siblings?: Worktree[]; sortable?: boolean; sortId?: string }) {
-  const drag = useSortable({ id: sortId ?? w.id, data: { kind: "worktree", id: w.id, repoId: w.repo_id } satisfies DragData, disabled: !sortable || w.is_main || !!w.archived_at_ms });
+  const drag = useSortable({ id: sortId ?? w.id, data: { kind: "worktree", id: w.id, repoId: w.kind === "loose" ? LOOSE_GROUP : w.repo_id } satisfies DragData, disabled: !sortable || w.is_main || !!w.archived_at_ms });
   const selected = useStore((s) => s.selection.has(w.id));
   const input = useRowInput(w);
   const groups = rowGroups(input);

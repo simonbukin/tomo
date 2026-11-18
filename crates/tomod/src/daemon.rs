@@ -736,7 +736,11 @@ impl Daemon {
                 },
             );
         }
-        let fresh: Vec<Id> = if inner.discovered_once { next.keys().filter(|id| !inner.worktrees.contains_key(*id)).cloned().collect() } else { Vec::new() };
+        let fresh: Vec<Id> = if inner.discovered_once {
+            next.values().filter(|w| !inner.worktrees.contains_key(&w.id) && !crate::spaces::is_loose(&w.repo_id)).map(|w| w.id.clone()).collect()
+        } else {
+            Vec::new()
+        };
         inner.worktrees = next;
         inner.discovered_once = true;
         for id in fresh {
@@ -868,9 +872,13 @@ impl Daemon {
         Some(summary)
     }
 
+    /// The worktree that holds `path`, the deepest one. A loose space counts only for its own folder, and a worktree
+    /// at the same folder wins: a loose space at `~` must not claim everything under home.
     pub fn resolve_worktree(worktrees: &HashMap<Id, WorktreeState>, path: &Path) -> Option<Id> {
         let path = canonical(path);
-        worktrees.values().filter(|w| path.starts_with(&w.path)).max_by_key(|w| w.path.as_os_str().len()).map(|w| w.id.clone())
+        let checkout = worktrees.values().filter(|w| !crate::spaces::is_loose(&w.repo_id) && path.starts_with(&w.path)).max_by_key(|w| w.path.as_os_str().len());
+        let loose = || worktrees.values().filter(|w| crate::spaces::is_loose(&w.repo_id) && w.path == path).min_by_key(|w| w.id.clone());
+        checkout.or_else(loose).map(|w| w.id.clone())
     }
 
     pub(crate) fn touch(inner: &mut Inner, worktree_id: &str) {
@@ -1408,7 +1416,10 @@ impl Daemon {
             let row = panes.iter().find(|r| r.id == pane)?;
             row.user_title.clone().or_else(|| row.agent_kind.map(|k| k.label().to_string()))
         };
-        let (tabs, moved) = crate::spaces::one_pane_per_tab(inner.store.tabs()?, title_of, new_id);
+        let retired = |pane: &Id| panes.iter().any(|r| r.id == *pane && r.kind == PaneKind::Browser);
+        let stored: Vec<TabRow> =
+            inner.store.tabs()?.into_iter().map(|t| TabRow { active_pane_id: t.active_pane_id.clone().filter(|p| !retired(p)), ..t }).collect();
+        let (tabs, moved) = crate::spaces::one_pane_per_tab(stored, title_of, new_id);
         if !moved.is_empty() {
             tabs.iter().try_for_each(|t| inner.store.tab_upsert(t))?;
             for (pane, tab) in &moved {
@@ -3327,6 +3338,16 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_loose_space_wins_a_path_only_for_its_own_folder_and_never_over_a_worktree() {
+        let loose = |id: &str, path: &str| WorktreeState { id: id.into(), repo_id: crate::spaces::LOOSE.into(), path: PathBuf::from(path), ..a_worktree() };
+        let all = worktrees(vec![a_worktree(), loose("home", "/Users/me"), loose("twin", "/repo/wt"), loose("side", "/side")]);
+        assert_eq!(Daemon::resolve_worktree(&all, Path::new("/repo/wt")).as_deref(), Some("w1"), "the worktree at the same folder wins");
+        assert_eq!(Daemon::resolve_worktree(&all, Path::new("/Users/me/code/thing")), None, "a loose space at home claims nothing under it");
+        assert_eq!(Daemon::resolve_worktree(&all, Path::new("/Users/me")).as_deref(), Some("home"));
+        assert_eq!(Daemon::resolve_worktree(&all, Path::new("/side")).as_deref(), Some("side"));
+    }
+
+    #[test]
     fn an_archive_refuses_before_it_marks_the_worktree_in_flight() {
         let repo = a_repo();
         let none = HashSet::new();
@@ -3685,6 +3706,10 @@ pub(crate) mod tests {
         let created: Worktree =
             serde_json::from_value(daemon.handle_inner(0, Call::SpaceCreate { name: Some(" Side stuff ".into()), folder: Some(folder.clone()) }).await.unwrap()).unwrap();
         assert_eq!((created.name.as_str(), created.kind, created.repo_id.as_str(), created.tab_count), ("Side stuff", SpaceKind::Loose, "", 0));
+        assert!(
+            daemon.lock().hook_queue.iter().all(|e| !serde_json::to_string(e).unwrap_or_default().contains("worktree.discovered")),
+            "a loose space does not run the hooks for a new worktree"
+        );
         assert_eq!(created.path, canonical(&folder));
         let opened: WorktreeOpened = serde_json::from_value(daemon.handle_inner(0, Call::WorktreeOpen { worktree_id: created.id.clone() }).await.unwrap()).unwrap();
         assert_eq!(opened.tabs.len(), 1, "opening a space with no tabs starts a shell tab");

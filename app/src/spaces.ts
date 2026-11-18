@@ -1,6 +1,5 @@
 import type { Pane, Tab, Worktree } from "./types";
 
-/** The sidebar group of loose spaces. */
 export const LOOSE_GROUP = "spaces";
 
 /** A space is open while it has tabs. The one on screen counts too, so it does not vanish while its first tab starts. */

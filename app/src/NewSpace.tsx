@@ -1,5 +1,6 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
 import { useMemo, useState } from "react";
+import { useGlide } from "./glide";
 import { rpc, rpcParsed } from "./api";
 import { openWorktree } from "./actions";
 import { Button, DialogActions, DialogTitle } from "./components/ui";
@@ -7,7 +8,7 @@ import { CreateWorktree } from "./Dialogs";
 import { worktreeSchema } from "./schemas";
 import { closedSpaces } from "./spaces";
 import { InlineError } from "./states";
-import { setState, useStore } from "./store";
+import { failToast, setState, useStore } from "./store";
 import type { AgentKind, Worktree } from "./types";
 
 export type NewSpaceMode = "loose" | "worktree" | "reopen";
@@ -25,19 +26,30 @@ const STARTS: readonly { kind: AgentKind | null; label: string }[] = [
   { kind: "pi", label: "Pi" },
 ];
 
+function Segmented<T>({ label, role, options, value, onPick, className }: { label: string; role: "tablist" | "radiogroup"; options: readonly { value: T; label: string }[]; value: T; onPick: (v: T) => void; className?: string }) {
+  const ref = useGlide<HTMLSpanElement>(".seg-active");
+  return (
+    <span ref={ref} className={`segmented choice-row${className ? ` ${className}` : ""}`} role={role} aria-label={label}>
+      <span className="glide" aria-hidden />
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <button key={o.label} type="button" role={role === "tablist" ? "tab" : "radio"} aria-selected={role === "tablist" ? on : undefined} aria-checked={role === "radiogroup" ? on : undefined} className={`seg${on ? " seg-active" : ""}`} onClick={() => onPick(o.value)}>
+            {o.label}
+          </button>
+        );
+      })}
+    </span>
+  );
+}
+
 /** ⌘N: make a loose space, make a worktree of a project, or open a closed space again. */
 export function NewSpace({ close, mode: initial = "loose" }: { close: () => void; mode?: NewSpaceMode }) {
   const [mode, setMode] = useState<NewSpaceMode>(initial);
   return (
     <>
       <DialogTitle>New space</DialogTitle>
-      <div className="choice-row new-space-modes" role="tablist" aria-label="Kind of space">
-        {MODES.map((m) => (
-          <button key={m.mode} type="button" role="tab" aria-selected={mode === m.mode} className="choice" onClick={() => setMode(m.mode)}>
-            {m.label}
-          </button>
-        ))}
-      </div>
+      <Segmented label="Kind of space" role="tablist" className="new-space-modes" options={MODES.map((m) => ({ value: m.mode, label: m.label }))} value={mode} onPick={setMode} />
       {mode === "loose" && <LooseSpace close={close} />}
       {mode === "worktree" && <CreateWorktree close={close} prefill={{}} titled={false} />}
       {mode === "reopen" && <Reopen close={close} />}
@@ -45,7 +57,6 @@ export function NewSpace({ close, mode: initial = "loose" }: { close: () => void
   );
 }
 
-/** Opens a new space with its first tab: the agent with its first message, or a shell. */
 export async function startSpace(id: string, agent: AgentKind | null, task: string): Promise<void> {
   if (agent) {
     await rpc("agent_spawn", { kind: agent, worktree_id: id, cwd: null, tab_id: null, split_from: null, resume: null, new_tab: true, extra_args: task.trim() ? [task.trim()] : [] });
@@ -71,7 +82,7 @@ function LooseSpace({ close }: { close: () => void }) {
     try {
       const w: Worktree = await rpcParsed("space_create", worktreeSchema, { name: name.trim() || null, folder: folder.trim() || null });
       close();
-      await startSpace(w.id, agent, task);
+      await startSpace(w.id, agent, task).catch(failToast("Could not start the space"));
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
@@ -94,13 +105,7 @@ function LooseSpace({ close }: { close: () => void }) {
       </div>
       <p className="field-note">Each tab starts here and can go anywhere. With no name, the space is named after the folder.</p>
       <label>Start with</label>
-      <div className="choice-row" role="radiogroup" aria-label="Start with">
-        {STARTS.map((s) => (
-          <button key={s.label} type="button" role="radio" aria-checked={agent === s.kind} className="choice" onClick={() => setAgent(s.kind)}>
-            {s.label}
-          </button>
-        ))}
-      </div>
+      <Segmented label="Start with" role="radiogroup" options={STARTS.map((s) => ({ value: s.kind, label: s.label }))} value={agent} onPick={setAgent} />
       {agent && (
         <textarea aria-label="First message" rows={3} value={task} placeholder="What should it do first? (optional)" onChange={(e) => setTask(e.target.value)} onKeyDown={onEnter} />
       )}

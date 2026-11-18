@@ -59,7 +59,8 @@ export function setPinned(worktreeId: Id, pinned: boolean): void {
 export function closeSpace(w: Worktree | null): void {
   if (!w) return;
   const agents = Object.values(getState().agents).filter((a) => a.worktree_id === w.id && a.state !== "exited").length;
-  const body = `Its ${w.tab_count === 1 ? "tab" : `${w.tab_count} tabs`} end${agents ? `, with ${agents === 1 ? "an agent" : `${agents} agents`}` : ""}. The space stays: reopen it with ⌘N.`;
+  const tabs = w.tab_count === 1 ? "Its tab ends" : `Its ${w.tab_count} tabs end`;
+  const body = `${tabs}${agents ? `, with ${agents === 1 ? "an agent" : `${agents} agents`}` : ""}. The space stays: reopen it from New space.`;
   setState({
     dialog: {
       kind: "confirm",
@@ -195,7 +196,6 @@ export function cycleTab(delta: number): void {
   activateTab(tabs[(idx + delta + tabs.length) % tabs.length].id);
 }
 
-/** The open spaces in the order the sidebar shows them. */
 export function sidebarSpaces(s: State): Worktree[] {
   const active = s.ui.view === "worktree" ? s.ui.activeWorktreeId : null;
   const repos = visibleRepos(s);

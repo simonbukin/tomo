@@ -438,6 +438,12 @@ async fn resolve_worktree_id(c: &client::Client, arg: Option<String>) -> Result<
     Ok(w.id)
 }
 
+/// The words after `--` as one first message, which is how an agent takes a task.
+fn first_message(words: &[String]) -> Vec<String> {
+    let task = words.join(" ");
+    if task.trim().is_empty() { vec![] } else { vec![task] }
+}
+
 /// A space by its id, then by its name (any case), then by a path inside it.
 async fn resolve_space_id(c: &client::Client, arg: String) -> Result<String> {
     let spaces: Vec<Worktree> = c.call(Call::WorktreeList).await?;
@@ -603,7 +609,7 @@ async fn run() -> Result<()> {
             match agent {
                 Some(agent) => {
                     let kind: AgentKind = agent.parse().map_err(|e: String| anyhow!(e))?;
-                    let spawn = AgentSpawn { kind, worktree_id: Some(space.id.clone()), cwd: None, tab_id: None, split_from: None, resume: None, new_tab: true, extra_args: task };
+                    let spawn = AgentSpawn { kind, worktree_id: Some(space.id.clone()), cwd: None, tab_id: None, split_from: None, resume: None, new_tab: true, extra_args: first_message(&task) };
                     let _: SpawnResult = c.call(Call::AgentSpawn(spawn)).await?;
                 }
                 None => {

@@ -69,6 +69,9 @@ pub async fn pr_status(daemon: &Arc<Daemon>, worktree_id: Id) -> Result<Value, R
     let (path, own, cached) = {
         let inner = daemon.lock();
         let w = inner.worktrees.get(&worktree_id).ok_or_else(|| err(ErrorCode::NotFound, "worktree not found"))?;
+        if crate::spaces::is_loose(&w.repo_id) {
+            return Ok(Value::Null);
+        }
         let own = inner.repos.iter().find(|r| r.id == w.repo_id).and_then(|r| r.remote_url.as_deref()).and_then(model::remote_owner);
         (w.path.clone(), own, addons::state(&inner).github.prs.get(&worktree_id).cloned())
     };
