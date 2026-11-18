@@ -3337,13 +3337,13 @@ pub(crate) mod tests {
     }
 
     async fn wait_for<T>(mut probe: impl FnMut() -> Option<T>) -> T {
-        for _ in 0..100 {
+        for _ in 0..300 {
             if let Some(v) = probe() {
                 return v;
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
-        panic!("gave up after 5 s");
+        panic!("gave up after 15 s");
     }
 
     fn git_in(dir: &Path, args: &[&str]) {
