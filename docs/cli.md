@@ -219,6 +219,9 @@ tomo pane wake [pane]
 tomo pane keep-awake [pane] [--off]
 ```
 
+`send` types the text, then the Enter key (CR), so a raw-mode agent submits it as a
+shell does. `--no-newline` leaves out the Enter key.
+
 `create` splits the active pane of the active tab; without a tab it creates
 one. A trailing `-- cmd args` runs that program instead of a login shell.
 `split --right` (default) puts the new pane beside the target; `--down`

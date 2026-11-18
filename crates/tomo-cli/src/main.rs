@@ -632,7 +632,7 @@ async fn run() -> Result<()> {
             let _: Value = c.call(Call::PaneFocus { pane_id: pane_ref(pane)? }).await?;
         }
         Cmd::Pane(PaneCmd::Send { text, pane, no_newline }) => {
-            let data = if no_newline { text } else { format!("{text}\n") };
+            let data = typed(text, no_newline);
             let _: Value = c.call(Call::PaneSend { pane_id: pane_ref(pane)?, data_base64: base64::engine::general_purpose::STANDARD.encode(data) }).await?;
         }
         Cmd::Pane(PaneCmd::Close { pane, force }) => {
@@ -864,5 +864,25 @@ fn spool_hook(kind: AgentKind, pane_id: &str, payload: &Value, at_ms: u64) {
     let line = format!("{}\n", hook_spool_line(kind, pane_id, payload, at_ms));
     if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
         let _ = file.write_all(line.as_bytes());
+    }
+}
+
+/// The bytes that `pane send` types. Enter is CR: a raw-mode agent reads LF as a new line, not as submit.
+fn typed(text: String, no_newline: bool) -> String {
+    if no_newline {
+        text
+    } else {
+        format!("{text}\r")
+    }
+}
+
+#[cfg(test)]
+mod send_tests {
+    use super::typed;
+
+    #[test]
+    fn send_ends_with_the_enter_key() {
+        assert_eq!(typed("ls".into(), false), "ls\r");
+        assert_eq!(typed("ls".into(), true), "ls");
     }
 }
