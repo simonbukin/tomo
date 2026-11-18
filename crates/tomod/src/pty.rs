@@ -551,6 +551,28 @@ mod tests {
     }
 
     #[test]
+    fn the_last_output_arrives_before_the_exit() {
+        for round in 0..20 {
+            let (sink, exit, rx, erx) = sinks();
+            let args = vec!["-c".to_string(), "head -c 200000 /dev/zero | tr '\\0' x; printf THE-END; exit 3".to_string()];
+            let spawn = Spawn { program: "/bin/sh", args: &args, cwd: Path::new("/"), env: &[], env_remove: &[], cols: 80, rows: 24 };
+            let (_session, replay) = PtySession::spawn(spawn, &socket(&format!("last-output-{round}")), sink, exit).unwrap();
+            assert_eq!(erx.recv_timeout(std::time::Duration::from_secs(10)).unwrap(), Some(3));
+            let seen: Vec<u8> = replay.into_iter().chain(rx.try_iter().flatten()).collect();
+            assert!(String::from_utf8_lossy(&seen).contains("THE-END"), "round {round}: the output before the exit was lost");
+        }
+    }
+
+    #[test]
+    fn a_signal_death_reports_128_plus_the_signal() {
+        let (sink, exit, _rx, erx) = sinks();
+        let args = vec!["-c".to_string(), "kill -9 $$".to_string()];
+        let spawn = Spawn { program: "/bin/sh", args: &args, cwd: Path::new("/"), env: &[], env_remove: &[], cols: 80, rows: 24 };
+        let (_session, _) = PtySession::spawn(spawn, &socket("signal-death"), sink, exit).unwrap();
+        assert_eq!(erx.recv_timeout(std::time::Duration::from_secs(5)).unwrap(), Some(137), "as a shell reports a SIGKILL");
+    }
+
+    #[test]
     fn hangup_ends_the_child() {
         let (sink, exit, _rx, erx) = sinks();
         let args = vec!["-c".to_string(), "sleep 30".to_string()];

@@ -264,6 +264,29 @@ fn serve_client(shared: &Shared, mut stream: UnixStream) -> Result<()> {
     Ok(())
 }
 
+/// The exit code of `pid` as a shell reports it: a death by signal N is 128 + N. portable_pty keeps only the
+/// signal's name and reports such a death as 1.
+fn wait_for(pid: u32) -> Option<i32> {
+    let mut status = 0;
+    loop {
+        let reaped = unsafe { libc::waitpid(pid as i32, &mut status, 0) };
+        if reaped == pid as i32 {
+            return Some(exit_code_of(status));
+        }
+        if reaped < 0 && std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
+            return None;
+        }
+    }
+}
+
+fn exit_code_of(status: i32) -> i32 {
+    if libc::WIFSIGNALED(status) {
+        128 + libc::WTERMSIG(status)
+    } else {
+        libc::WEXITSTATUS(status)
+    }
+}
+
 /// Serves one pane until its child has exited and tomod has collected the exit code, or nobody came for it.
 /// `ready` gets the child pid once the socket listens.
 pub fn run(spec: &HolderSpec, ready: impl FnOnce(u32)) -> Result<()> {
@@ -272,7 +295,7 @@ pub fn run(spec: &HolderSpec, ready: impl FnOnce(u32)) -> Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     let listener = UnixListener::bind(&spec.socket).with_context(|| format!("bind {}", spec.socket.display()))?;
-    let (master, mut child) = spawn_child(spec)?;
+    let (master, child) = spawn_child(spec)?;
     let pid = child.process_id().context("child pid")?;
     let mut reader = master.try_clone_reader()?;
     let mut writer = master.take_writer()?;
@@ -308,7 +331,8 @@ pub fn run(spec: &HolderSpec, ready: impl FnOnce(u32)) -> Result<()> {
     });
     let waiter = shared.clone();
     std::thread::spawn(move || {
-        let code = child.wait().ok().map(|s| s.exit_code() as i32);
+        let _child = child;
+        let code = wait_for(pid);
         let mut state = waiter.lock();
         state.exit = Some(code);
         state.exited_at = Some(Instant::now());
