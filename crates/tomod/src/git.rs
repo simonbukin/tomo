@@ -60,7 +60,7 @@ async fn git(cwd: &Path, args: &[&str]) -> Result<String> {
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true)
         .spawn()
-        .with_context(|| format!("run git {}", args.join(" ")))?;
+        .map_err(|e| anyhow!("run git {}: {e}", args.join(" ")))?;
     let out = match tokio::time::timeout(GIT_TIMEOUT, child.wait_with_output()).await {
         Ok(result) => result.with_context(|| format!("run git {}", args.join(" ")))?,
         Err(_) => return Err(anyhow!("git {} did not answer in {}s", args.join(" "), GIT_TIMEOUT.as_secs())),
