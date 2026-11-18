@@ -88,6 +88,7 @@ export * from "./SearchSource";
 export * from "./SearchTarget";
 export * from "./Sleep";
 export * from "./Snapshot";
+export * from "./SpaceKind";
 export * from "./SpawnResult";
 export * from "./SplitDirection";
 export * from "./Status";

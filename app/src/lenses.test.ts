@@ -5,6 +5,7 @@ import type { AgentPresence, AgentState, Repo, Worktree } from "./types";
 
 const wt = (over: Partial<Worktree> & { id: string }): Worktree => ({
   repo_id: "r1",
+  kind: "worktree",
   path: `/w/${over.id}`,
   name: over.id,
   branch: null,

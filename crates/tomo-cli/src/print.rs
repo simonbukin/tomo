@@ -59,7 +59,7 @@ pub fn worktrees(ws: &[Worktree], repos: &[Repo], agents: &[AgentPresence], json
         return emit_json(&ws);
     }
     for w in ws {
-        let repo = repos.iter().find(|r| r.id == w.repo_id).map(|r| r.name.as_str()).unwrap_or("?");
+        let repo = if w.kind == SpaceKind::Loose { "loose" } else { repos.iter().find(|r| r.id == w.repo_id).map(|r| r.name.as_str()).unwrap_or("?") };
         let tags = if w.metadata.tags.is_empty() { String::new() } else { format!(" #{}", w.metadata.tags.join(" #")) };
         let branch = if w.detached { "detached".to_string() } else { w.branch.clone().unwrap_or_default() };
         let dirty = w.git.as_ref().map_or("", |g| if g.dirty { " *" } else { "" });

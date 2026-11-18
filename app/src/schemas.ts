@@ -576,9 +576,18 @@ export const statusSchema = z.object({
     integrations: integrationsSchema
 });
 
+export const spaceKindSchema = z.union([z.literal("worktree"), z.literal("loose")]);
+
+export const spawnResultSchema = z.object({
+    pane: paneSchema,
+    tab: tabSchema,
+    agent: agentPresenceSchema.nullable()
+});
+
 export const worktreeSchema = z.object({
     id: z.string(),
     repo_id: z.string(),
+    kind: spaceKindSchema,
     path: z.string(),
     name: z.string(),
     branch: z.string().nullable(),
@@ -594,12 +603,6 @@ export const worktreeSchema = z.object({
     archiving: z.boolean(),
     tab_count: z.number(),
     pane_count: z.number()
-});
-
-export const spawnResultSchema = z.object({
-    pane: paneSchema,
-    tab: tabSchema,
-    agent: agentPresenceSchema.nullable()
 });
 
 export const worktreeCreateSchema = z.object({

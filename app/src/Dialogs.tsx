@@ -8,6 +8,7 @@ import { openWorktree, parseTags } from "./actions";
 import { Button, Combobox, ConfirmDialog, Dialog, DialogActions, DialogContent, DialogTitle, SkeletonRows } from "./components/ui";
 import { IntegrationStatusList } from "./Settings";
 import { DiagnosticsDialog } from "./shell/Diagnostics";
+import { NewSpace } from "./NewSpace";
 import { InlineError } from "./states";
 import { setState, useStore, type Dialog as DialogSpec } from "./store";
 import type { Branch, MetadataPatch, Repo, Worktree, WorktreePrefill } from "./types";
@@ -29,6 +30,7 @@ export function Dialogs() {
       <DialogContent>
         {shown.kind === "add-repo" && <AddRepo close={close} />}
         {shown.kind === "create-worktree" && <CreateWorktree close={close} prefill={shown} />}
+        {shown.kind === "new-space" && <NewSpace close={close} mode={shown.mode} />}
         {shown.kind === "prompt" && <Prompt close={close} title={shown.title} initial={shown.initial} placeholder={shown.placeholder} onSubmit={shown.onSubmit} />}
         {shown.kind === "integrations" && <IntegrationsDialog close={close} />}
         {shown.kind === "config-check" && <ConfigCheckDialog close={close} />}
@@ -115,7 +117,7 @@ export function defaultRepoId(repos: readonly Repo[], worktrees: readonly Worktr
   return [...repos].sort((a, b) => live(b.id) - live(a.id))[0]?.id ?? "";
 }
 
-function CreateWorktree({ close, prefill }: { close: () => void; prefill: WorktreePrefill }) {
+export function CreateWorktree({ close, prefill, titled = true }: { close: () => void; prefill: WorktreePrefill; titled?: boolean }) {
   const repos = useStore((s) => s.repos);
   const fallbackRepo = useStore((s) => defaultRepoId(s.repos, s.worktrees, s.ui.activeWorktreeId));
   const [repo, setRepo] = useState(prefill.repoId ?? fallbackRepo);
@@ -184,7 +186,7 @@ function CreateWorktree({ close, prefill }: { close: () => void; prefill: Worktr
   };
   return (
     <>
-      <DialogTitle>New worktree</DialogTitle>
+      {titled && <DialogTitle>New worktree</DialogTitle>}
       <label htmlFor="new-worktree-repo">Repository</label>
       <select id="new-worktree-repo" value={repo} onChange={(e) => setRepo(e.target.value)}>
         {repos.map((x) => (

@@ -215,6 +215,7 @@ pub fn default_keybindings() -> BTreeMap<String, String> {
         ("new_terminal", "mod+d"),
         ("split_vertical", "mod+shift+d"),
         ("new_tab", "mod+t"),
+        ("new_space", "mod+n"),
         ("close_pane", "mod+w"),
         ("focus_left", "mod+alt+left"),
         ("focus_right", "mod+alt+right"),

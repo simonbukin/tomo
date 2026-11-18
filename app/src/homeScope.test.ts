@@ -6,6 +6,7 @@ import type { AgentPresence, AgentState, HomeScope, Repo, Worktree } from "./typ
 
 const wt = (over: Omit<Partial<Worktree>, "metadata"> & { id: string; metadata?: Partial<Worktree["metadata"]> }): Worktree => ({
   repo_id: "r1",
+  kind: "worktree",
   path: `/w/${over.id}`,
   name: over.id,
   branch: null,

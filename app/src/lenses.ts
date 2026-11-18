@@ -1,3 +1,4 @@
+import { LOOSE_GROUP } from "./spaces";
 import { byManualOrder, mainFirst } from "./order";
 import { agentsOf, needsAttention, sortWorktrees, type QueryContext } from "./homeQuery";
 import type { Id, Repo, SidebarLens, SidebarSort, Worktree, WorktreePrefill } from "./types";
@@ -5,7 +6,7 @@ import type { Id, Repo, SidebarLens, SidebarSort, Worktree, WorktreePrefill } fr
 export const LENSES: readonly SidebarLens[] = ["repo", "tag", "focus"];
 
 export const LENS_LABEL: Record<SidebarLens, string> = {
-  repo: "repositories",
+  repo: "spaces",
   tag: "tags",
   focus: "focus",
 };
@@ -56,8 +57,13 @@ function byRepo(list: Worktree[], ctx: QueryContext, o: LensOptions): LensGroup[
       items: sortWorktrees(list.filter((w) => w.repo_id === repo.id), o.sort, ctx, o.manualOrder[repo.id] ?? [], o.pinned),
     }))
     .filter((g) => g.items.length > 0 || !g.repo.exists);
-  const orphans = sortWorktrees(list.filter((w) => !o.repos.some((r) => r.id === w.repo_id)), o.sort, ctx, [], o.pinned);
-  return orphans.length > 0 ? [...groups, { key: "", label: OTHER_REPO.name, repo: OTHER_REPO, prefill: {}, items: orphans }] : groups;
+  const orphans = sortWorktrees(list.filter((w) => w.kind !== "loose" && !o.repos.some((r) => r.id === w.repo_id)), o.sort, ctx, [], o.pinned);
+  const loose = sortWorktrees(list.filter((w) => w.kind === "loose"), o.sort, ctx, [], o.pinned);
+  return [
+    ...groups,
+    ...(orphans.length > 0 ? [{ key: "", label: OTHER_REPO.name, repo: OTHER_REPO, prefill: {}, items: orphans }] : []),
+    ...(loose.length > 0 ? [{ key: LOOSE_GROUP, label: "loose", repo: null, prefill: {}, items: loose }] : []),
+  ];
 }
 
 function bucket(list: Worktree[], keyOf: (w: Worktree) => string[]): Map<string, Worktree[]> {

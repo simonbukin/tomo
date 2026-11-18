@@ -267,11 +267,6 @@ function TerminalSection({ config }: { config: Config }) {
       <Row label="shell" note="new terminals use this shell">
         <TextField label="Shell" value={config.shell} onCommit={(v) => setConfig("shell", v.trim() || null)} />
       </Row>
-      <Row label="panes" note="off: one terminal per tab, and no splits or pane drags">
-        <label className="check">
-          <input type="checkbox" checked={config.max_panes_per_tab > 1} onChange={(e) => setConfig("max_panes_per_tab", e.target.checked ? null : 1)} /> split tabs into panes
-        </label>
-      </Row>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import type { AgentPresence, AttentionItem, GitSummary, Subagent, Worktree } fro
 const worktree = (over: Partial<Worktree> = {}): Worktree => ({
   id: "w1",
   repo_id: "r1",
+  kind: "worktree",
   path: "/Users/you/tomo/worktrees/tomo/kobe",
   name: "kobe",
   branch: "fix/login-redirect",

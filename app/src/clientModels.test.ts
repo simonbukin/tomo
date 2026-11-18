@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 const PURE_CLIENT_MODELS = [
   "./types.ts",
+  "./spaces.ts",
   "./appearance.ts",
   "./order.ts",
   "./activityModel.ts",

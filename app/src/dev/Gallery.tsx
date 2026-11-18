@@ -1,3 +1,4 @@
+import { Dialogs } from "../Dialogs";
 import { DndContext } from "@dnd-kit/core";
 import { SortableContext } from "@dnd-kit/sortable";
 import { useEffect, useState } from "react";
@@ -35,6 +36,7 @@ const git = (patch: Partial<GitSummary> = {}): GitSummary => ({
 const wt = (id: string, patch: Partial<Worktree> = {}): Worktree => ({
   id,
   repo_id: REPO.id,
+  kind: "worktree",
   path: `/Users/you/tomo/worktrees/tomo/${id}`,
   name: id,
   branch: "feat/thing",
@@ -271,6 +273,15 @@ export function Gallery() {
       <div className="app gallery-home">
         <Home />
       </div>
+      <h2 className="gallery-head">new space</h2>
+      <div className="gallery-picker">
+        {(["loose", "worktree", "reopen"] as const).map((mode) => (
+          <button key={mode} type="button" className="seg" data-new-space={mode} onClick={() => setState({ dialog: { kind: "new-space", mode } })}>
+            {mode}
+          </button>
+        ))}
+      </div>
+      <Dialogs />
       <h2 className="gallery-head">right inspector</h2>
       <div className="gallery-picker">
         {SCENES.map((s) => (

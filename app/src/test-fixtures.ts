@@ -3,6 +3,7 @@ import type { Branch, Pane, PaneResult, Tab, Worktree, WorktreeOpened } from "./
 export const aWorktree = (patch: Partial<Worktree> = {}): Worktree => ({
   id: "w1",
   repo_id: "r1",
+  kind: "worktree",
   path: "/src/kobe",
   name: "kobe",
   branch: "feat/kobe",

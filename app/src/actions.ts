@@ -13,7 +13,7 @@ import type { AgentKind, CheckpointMode, Id, SidebarSort, SplitDirection, Tab, W
 
 const byId = (id: Id) => getState().worktrees.find((w) => w.id === id) ?? null;
 
-export type CommandGroup = "Navigation" | "Worktrees" | "Tabs" | "Panes" | "Agents" | "Editor" | "General";
+export type CommandGroup = "Navigation" | "Spaces" | "Worktrees" | "Tabs" | "Panes" | "Agents" | "Editor" | "General";
 
 export interface Action {
   id: string;
@@ -51,6 +51,26 @@ export async function openWorktree(worktreeId: Id, paneId?: Id): Promise<void> {
 export function setPinned(worktreeId: Id, pinned: boolean): void {
   const rest = getState().ui.pinned.filter((id) => id !== worktreeId);
   setUi({ pinned: pinned ? [...rest, worktreeId] : rest });
+}
+
+/** Ends the tabs of a space after the person agrees. The space stays, and Reopen brings it back. */
+export function closeSpace(w: Worktree | null): void {
+  if (!w) return;
+  const agents = Object.values(getState().agents).filter((a) => a.worktree_id === w.id && a.state !== "exited").length;
+  const body = `Its ${w.tab_count === 1 ? "tab" : `${w.tab_count} tabs`} end${agents ? `, with ${agents === 1 ? "an agent" : `${agents} agents`}` : ""}. The space stays: reopen it with ⌘N.`;
+  setState({
+    dialog: {
+      kind: "confirm",
+      title: `Close ${w.name}?`,
+      body,
+      confirmLabel: "Close space",
+      destructive: agents > 0,
+      onConfirm: () => {
+        if (getState().ui.activeWorktreeId === w.id) setUi({ view: "home" });
+        rpc("space_close", { worktree_id: w.id }).catch(failToast("Could not close the space"));
+      },
+    },
+  });
 }
 
 export function currentWorktree(): Worktree | null {
@@ -563,6 +583,9 @@ export const actions: Action[] = [
   { id: "spawn_pi", label: "Start Pi here", run: () => spawnAgent("pi"), whenWorktree: true },
   { id: "spawn_opencode", label: "Start OpenCode here", run: () => spawnAgent("opencode"), whenWorktree: true },
   { id: "add_repo", label: "Add repository...", run: () => setState({ dialog: { kind: "add-repo" } }) },
+  { id: "new_space", label: "New space...", run: () => setState({ dialog: { kind: "new-space", mode: "loose" } }) },
+  { id: "reopen_space", label: "Reopen a space...", run: () => setState({ dialog: { kind: "new-space", mode: "reopen" } }) },
+  { id: "close_space", label: "Close this space", whenWorktree: true, run: () => closeSpace(currentWorktree()) },
   { id: "create_worktree", label: "Create worktree...", run: () => setState({ dialog: { kind: "create-worktree", repoId: currentWorktree()?.repo_id } }) },
   { id: "refresh", label: "Refresh repositories and worktrees", run: () => rpc("worktree_refresh").then(() => undefined) },
   { id: "integrations", label: "Integration status...", run: () => setState({ dialog: { kind: "integrations" } }) },
@@ -638,6 +661,9 @@ const COMMAND_GROUPS: Record<string, CommandGroup> = {
   spawn_opencode: "Agents",
   integrations: "Agents",
   clear_attention: "Agents",
+  new_space: "Spaces",
+  reopen_space: "Spaces",
+  close_space: "Spaces",
   add_repo: "Worktrees",
   create_worktree: "Worktrees",
   refresh: "Worktrees",
