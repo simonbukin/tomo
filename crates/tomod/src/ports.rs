@@ -21,6 +21,8 @@ const CONTROL_DEADLINE: Duration = Duration::from_secs(10);
 const OWN_SSH_DEADLINE: Duration = Duration::from_secs(20);
 const OWN_SSH_RETRY: Duration = Duration::from_secs(3);
 const PORTS_TO_TRY: u16 = 100;
+/// A forward whose port has had no endpoint on its machine this long, while the line was up, ends.
+const GONE_AFTER: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Default)]
 pub struct Ports {
@@ -35,6 +37,10 @@ struct Forward {
     /// A start or a stop takes a new epoch. A start that ends after a newer one undoes its own forward.
     epoch: u64,
     own: Option<OwnSsh>,
+    /// The `-L` value of the open forward. A cancel must name the same value.
+    spec: Option<String>,
+    /// When the line first showed no endpoint on the remote port. An endpoint and a drop of the line clear it.
+    missing_since: Option<Instant>,
 }
 
 struct OwnSsh {
@@ -49,16 +55,89 @@ struct Kept {
     worktree_id: Id,
     remote_port: u16,
     local_port: Option<u16>,
+    /// The own ssh of the forward. After a crash of the daemon, the next daemon ends it, so the port is free again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    own_ssh: Option<KeptSsh>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct KeptSsh {
+    pid: u32,
+    spec: String,
 }
 
 pub fn local_url(port: u16) -> String {
     format!("http://localhost:{port}")
 }
 
-/// The `-L` value. ssh binds the loopback of IPv4 and IPv6 here. `localhost` there reaches a server on `127.0.0.1`
-/// and one on `::1`, because sshd tries each address of the name.
-fn spec(local: u16, remote: u16) -> String {
-    format!("{local}:localhost:{remote}")
+/// The `-L` value. The bind address `localhost` keeps the forward on the loopback of IPv4 and IPv6 here, also with
+/// `GatewayPorts yes` in the ssh config: ssh opens all addresses only for no bind address, an empty one, or `*`.
+/// `localhost` as the host there reaches a server on `127.0.0.1` and one on `::1`, because sshd tries each address.
+fn spec(local: u16, host: &str, remote: u16) -> String {
+    format!("localhost:{local}:{host}:{remote}")
+}
+
+fn is_loopback(host: &str) -> bool {
+    let bare = host.strip_prefix('[').and_then(|h| h.strip_suffix(']')).unwrap_or(host);
+    bare == "localhost" || bare.parse::<std::net::IpAddr>().is_ok_and(|a| a.is_loopback())
+}
+
+/// A host that fits in the `-L` value: a name, an IPv4 address, or an IPv6 address in brackets.
+fn fits_spec(host: &str) -> bool {
+    let bracketed = host.starts_with('[') && host.ends_with(']');
+    !host.is_empty() && (bracketed || !host.contains(':')) && host.chars().all(|c| c.is_ascii_alphanumeric() || ".-_:[]".contains(c))
+}
+
+/// The host that the forward reaches on the remote machine: `localhost`, unless each socket on the port listens on
+/// the same address of another interface.
+fn forward_host(hosts: &[String]) -> String {
+    match hosts {
+        [first, rest @ ..] if !is_loopback(first) && fits_spec(first) && rest.iter().all(|h| h == first) => first.clone(),
+        _ => "localhost".into(),
+    }
+}
+
+/// The host and the port of each endpoint that the line shows for the machine.
+fn mirror_endpoints(inner: &Inner, machine: &str) -> Vec<(String, u16)> {
+    let Some(list) = inner.remotes.get(machine).and_then(|r| r.mirror.addons.get("endpoints")).and_then(Value::as_array) else { return vec![] };
+    list.iter().filter_map(|e| Some((e.get("host")?.as_str()?.to_string(), u16::try_from(e.get("port")?.as_u64()?).ok()?))).collect()
+}
+
+fn hosts_on(endpoints: &[(String, u16)], port: u16) -> Vec<String> {
+    endpoints.iter().filter(|(_, p)| *p == port).map(|(h, _)| h.clone()).collect()
+}
+
+/// The start of the absence of an endpoint on the remote port, or None while there is one.
+fn missing(since: Option<Instant>, present: bool, now: Instant) -> Option<Instant> {
+    (!present).then(|| since.unwrap_or(now))
+}
+
+fn is_gone(since: Option<Instant>, now: Instant) -> bool {
+    since.is_some_and(|s| now.duration_since(s) >= GONE_AFTER)
+}
+
+/// True for the command line of an own ssh of a forward: the ssh binary with `-N` and this `-L` value.
+fn is_own_ssh(cmd: &[String], spec: &str, binary: &str) -> bool {
+    let named_ssh = cmd.first().is_some_and(|p| p == binary || Path::new(p).file_name().is_some_and(|n| n == "ssh"));
+    named_ssh && cmd.iter().any(|a| a == "-N") && cmd.windows(2).any(|w| w[0] == "-L" && w[1] == spec)
+}
+
+fn command_line(pid: u32) -> Vec<String> {
+    let pid = sysinfo::Pid::from_u32(pid);
+    let mut sys = sysinfo::System::new();
+    sys.refresh_processes_specifics(sysinfo::ProcessesToUpdate::Some(&[pid]), false, sysinfo::ProcessRefreshKind::nothing().with_cmd(sysinfo::UpdateKind::Always));
+    sys.process(pid).map(|p| p.cmd().iter().map(|c| c.to_string_lossy().into_owned()).collect()).unwrap_or_default()
+}
+
+/// Ends the own ssh that a crashed daemon left. The pid can belong to another process now, so the command line must
+/// show the same ssh first.
+fn end_left_ssh(kept: &KeptSsh) -> bool {
+    let ours = is_own_ssh(&command_line(kept.pid), &kept.spec, &ssh_binary());
+    if ours {
+        tracing::info!("end the ssh {} of a forward that the last daemon left", kept.pid);
+        unsafe { libc::kill(kept.pid as i32, libc::SIGTERM) };
+    }
+    ours
 }
 
 /// The wanted port when it is free here, else the next free port above it.
@@ -113,6 +192,7 @@ fn save(inner: &Inner) {
             worktree_id: f.view.worktree_id.clone(),
             remote_port: f.view.remote_port,
             local_port: f.view.local_port,
+            own_ssh: f.own.as_ref().and_then(|o| o.pid).zip(f.spec.clone()).map(|(pid, spec)| KeptSsh { pid, spec }),
         })
         .collect();
     let saved = serde_json::to_string(&kept).map_err(anyhow::Error::from).and_then(|text| inner.store.kv_set(STORE_KEY, &text));
@@ -132,19 +212,26 @@ fn waiting(k: Kept) -> Forward {
         problem: Some("waits for the line".into()),
         url: None,
     };
-    Forward { view, epoch: 0, own: None }
+    Forward { view, epoch: 0, own: None, spec: None, missing_since: None }
 }
 
 /// The forwards that the store kept, for the machines that this daemon has. Each waits for the line of its machine.
+/// An own ssh that the last daemon left still holds its port, so it ends first.
 pub fn load(inner: &mut Inner, machines: &[String]) {
     let text = inner.store.kv_get(STORE_KEY).ok().flatten().unwrap_or_default();
     let kept: Vec<Kept> = serde_json::from_str(&text).unwrap_or_default();
+    let left = kept.iter().filter_map(|k| k.own_ssh.as_ref()).filter(|own| end_left_ssh(own)).count();
     inner.ports.forwards = kept.into_iter().filter(|k| machines.contains(&k.machine)).map(waiting).collect();
+    if left > 0 {
+        save(inner);
+    }
 }
 
 struct Plan {
     target: String,
     control: Option<PathBuf>,
+    /// The host that the forward reaches on the remote machine.
+    host: String,
     remote_port: u16,
     /// The local port of the last start, which a start after a redial keeps when it can.
     kept_port: Option<u16>,
@@ -160,6 +247,7 @@ fn plan(daemon: &Daemon, inner: &mut Inner, machine: &str, remote_port: u16) -> 
     }
     let target = r.row.target.clone();
     let control = ssh_control_path(&daemon.paths.data_dir, &target).filter(|p| p.exists());
+    let host = forward_host(&hosts_on(&mirror_endpoints(inner, machine), remote_port));
     let taken: Vec<u16> =
         inner.ports.forwards.iter().filter(|f| !(f.view.machine == machine && f.view.remote_port == remote_port)).filter_map(|f| f.view.local_port).collect();
     inner.ports.next_epoch += 1;
@@ -171,7 +259,7 @@ fn plan(daemon: &Daemon, inner: &mut Inner, machine: &str, remote_port: u16) -> 
     f.view.url = None;
     let kept_port = f.view.local_port;
     emit(inner);
-    Ok(Plan { target, control, remote_port, kept_port, taken, epoch })
+    Ok(Plan { target, control, host, remote_port, kept_port, taken, epoch })
 }
 
 enum Opened {
@@ -207,9 +295,9 @@ fn answers_here(port: u16) -> bool {
 }
 
 /// Starts `ssh -N -L` and waits until it listens here, or ends.
-async fn open_own(target: &str, local: u16, remote_port: u16) -> Result<Opened, String> {
+async fn open_own(target: &str, local: u16, spec: &str) -> Result<Opened, String> {
     let mut command = tokio::process::Command::new(ssh_binary());
-    command.args(own_args(&spec(local, remote_port), target)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).kill_on_drop(true);
+    command.args(own_args(spec, target)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).kill_on_drop(true);
     let mut child = command.spawn().map_err(|e| format!("start ssh: {e}"))?;
     let started = Instant::now();
     while started.elapsed() < OWN_SSH_DEADLINE {
@@ -231,7 +319,7 @@ async fn open_own(target: &str, local: u16, remote_port: u16) -> Result<Opened, 
 
 /// The SSH work of a start, with no lock held.
 async fn open(plan: &Plan) -> Result<Opened, String> {
-    let Plan { target, control, remote_port, kept_port, taken, .. } = plan;
+    let Plan { target, control, host, remote_port, kept_port, taken, .. } = plan;
     let remote_port = *remote_port;
     let wanted = kept_port.unwrap_or(remote_port);
     let taken = taken.clone();
@@ -240,25 +328,26 @@ async fn open(plan: &Plan) -> Result<Opened, String> {
         .ok()
         .flatten()
         .ok_or_else(|| format!("no free port here from {wanted} to {}", wanted.saturating_add(PORTS_TO_TRY - 1)))?;
+    let spec = spec(local, host, remote_port);
     let shared = match control {
-        Some(control) => run_control(control, "forward", &spec(local, remote_port), target).await,
+        Some(control) => run_control(control, "forward", &spec, target).await,
         None => Err("the line shares no SSH connection".into()),
     };
     match shared {
         Ok(()) => Ok(Opened::Line(local)),
         Err(why) => {
             tracing::info!("port {remote_port}: no forward on the line ({why}); an ssh of its own");
-            open_own(target, local, remote_port).await
+            open_own(target, local, &spec).await
         }
     }
 }
 
 /// Ends a forward that its start no longer owns.
-async fn close(target: &str, control: Option<&Path>, remote_port: u16, opened: Opened) {
+async fn close(plan: &Plan, opened: Opened) {
     match opened {
         Opened::Line(port) => {
-            if let Some(control) = control {
-                let _ = run_control(control, "cancel", &spec(port, remote_port), target).await;
+            if let Some(control) = &plan.control {
+                let _ = run_control(control, "cancel", &spec(port, &plan.host, plan.remote_port), &plan.target).await;
             }
         }
         Opened::Ssh { mut child, .. } => {
@@ -279,9 +368,11 @@ fn watch_own(daemon: Arc<Daemon>, machine: String, remote_port: u16, epoch: u64,
                     let mut inner = daemon.lock();
                     let Some(f) = find(&mut inner.ports, &machine, remote_port).filter(|f| f.epoch == epoch) else { return };
                     f.own = None;
+                    f.spec = None;
                     f.view.state = ForwardState::Waiting;
                     f.view.problem = Some(why);
                     f.view.url = None;
+                    save(&inner);
                     emit(&mut inner);
                 }
                 tokio::time::sleep(OWN_SSH_RETRY).await;
@@ -321,6 +412,7 @@ fn record(daemon: &Arc<Daemon>, inner: &mut Inner, machine: &str, plan: &Plan, o
     f.view.state = ForwardState::On;
     f.view.problem = (local_port != remote_port).then(|| format!("port {remote_port} is in use here, so the forward is on port {local_port}"));
     f.view.url = Some(url.clone());
+    f.spec = Some(spec(local_port, &plan.host, remote_port));
     f.view.via = Some(match opened {
         Opened::Line(_) => ForwardVia::Line,
         Opened::Ssh { .. } => ForwardVia::Ssh,
@@ -352,15 +444,23 @@ fn start(daemon: Arc<Daemon>, machine: &str, remote_port: u16) -> Pin<Box<dyn Fu
         match recorded {
             Ok(outcome) => outcome,
             Err(Stale(opened)) => {
-                close(&plan.target, plan.control.as_deref(), remote_port, opened).await;
+                close(&plan, opened).await;
                 Err("the forward was stopped".into())
             }
         }
     })
 }
 
+fn refuse_port_0(port: u16) -> Result<(), RpcError> {
+    match port {
+        0 => Err(err(ErrorCode::BadRequest, "port 0 is not a port that a server listens on")),
+        _ => Ok(()),
+    }
+}
+
 /// `port_forward`. A space of this Mac needs no forward.
 pub async fn forward(daemon: &Arc<Daemon>, worktree_id: Id, port: u16) -> Result<Value, RpcError> {
+    refuse_port_0(port)?;
     let Some(machine) = machine_of(&worktree_id).map(str::to_string) else {
         return ok(PortForwarded { url: local_url(port), local_port: port });
     };
@@ -376,7 +476,7 @@ pub async fn forward(daemon: &Arc<Daemon>, worktree_id: Id, port: u16) -> Result
         if let Some(f) = find(&mut inner.ports, &machine, port) {
             f.view.worktree_id = worktree_id.clone();
         } else {
-            let kept = Kept { machine: machine.clone(), worktree_id, remote_port: port, local_port: None };
+            let kept = Kept { machine: machine.clone(), worktree_id, remote_port: port, local_port: None, own_ssh: None };
             inner.ports.forwards.push(waiting(kept));
             save(&inner);
         }
@@ -411,17 +511,14 @@ fn take(daemon: &Daemon, inner: &mut Inner, machine: &str, pick: impl Fn(&Forwar
     let (gone, kept): (Vec<Forward>, Vec<Forward>) = std::mem::take(&mut inner.ports.forwards).into_iter().partition(|f| f.view.machine == machine && pick(f));
     inner.ports.forwards = kept;
     let control = ssh_control_path(&daemon.paths.data_dir, &target).filter(|p| p.exists());
-    let shared = gone
-        .iter()
-        .filter(|f| f.view.via == Some(ForwardVia::Line) && f.view.state == ForwardState::On)
-        .filter_map(|f| f.view.local_port.map(|p| spec(p, f.view.remote_port)))
-        .collect();
+    let shared = gone.iter().filter(|f| f.view.via == Some(ForwardVia::Line) && f.view.state == ForwardState::On).filter_map(|f| f.spec.clone()).collect();
     let own = gone.into_iter().filter_map(|f| f.own).collect();
     Some(Undo { target, control, shared, own })
 }
 
 /// `port_unforward`.
 pub async fn unforward(daemon: &Arc<Daemon>, worktree_id: Id, port: u16) -> Result<Value, RpcError> {
+    refuse_port_0(port)?;
     let Some(machine) = machine_of(&worktree_id).map(str::to_string) else { return Ok(Value::Null) };
     let gate = daemon.lock().ports.gate.clone();
     let _one = gate.lock().await;
@@ -459,9 +556,12 @@ pub fn line_down(daemon: &Daemon, inner: &mut Inner, machine: &str) {
     let on_line = |f: &&mut Forward| f.view.state == ForwardState::On && f.view.via == Some(ForwardVia::Line);
     let mut changed = false;
     let mut shared = Vec::new();
+    for f in inner.ports.forwards.iter_mut().filter(|f| f.view.machine == machine) {
+        f.missing_since = None;
+    }
     for f in inner.ports.forwards.iter_mut().filter(|f| f.view.machine == machine && f.view.state != ForwardState::Waiting) {
-        if let (true, Some(port)) = (on_line(&f), f.view.local_port) {
-            shared.push(spec(port, f.view.remote_port));
+        if let (true, Some(spec)) = (on_line(&f), f.spec.take()) {
+            shared.push(spec);
         }
         inner.ports.next_epoch += 1;
         f.epoch = inner.ports.next_epoch;
@@ -503,6 +603,29 @@ pub fn line_up(daemon: &Arc<Daemon>, inner: &Inner, machine: &str) {
     });
 }
 
+/// A heartbeat of a live line: a forward whose port has had no endpoint on the machine for `GONE_AFTER` ends, and
+/// the store forgets it. Else it would bind its port again at each redial and at each start of the daemon.
+pub fn check_endpoints(daemon: &Daemon, machine: &str) {
+    let mut inner = daemon.lock();
+    let ports: Vec<u16> = mirror_endpoints(&inner, machine).into_iter().map(|(_, p)| p).collect();
+    let now = Instant::now();
+    for f in inner.ports.forwards.iter_mut().filter(|f| f.view.machine == machine) {
+        f.missing_since = missing(f.missing_since, ports.contains(&f.view.remote_port), now);
+    }
+    if !inner.ports.forwards.iter().any(|f| f.view.machine == machine && is_gone(f.missing_since, now)) {
+        return;
+    }
+    let Some(undo) = take(daemon, &mut inner, machine, |f| is_gone(f.missing_since, now)) else { return };
+    tracing::info!("{machine}: a forward with no endpoint for {} min ends", GONE_AFTER.as_secs() / 60);
+    save(&inner);
+    emit(&mut inner);
+    let gate = inner.ports.gate.clone();
+    daemon.rt.spawn(async move {
+        let _one = gate.lock().await;
+        undo.run().await;
+    });
+}
+
 /// At the stop of the daemon: no forward outlives it. The store keeps them for the next start.
 pub async fn stop_all(daemon: &Daemon) {
     let undos: Vec<Undo> = {
@@ -534,23 +657,80 @@ mod tests {
     }
 
     #[test]
+    fn a_forward_binds_only_the_loopback_here() {
+        assert_eq!(spec(5174, "localhost", 5173), "localhost:5174:localhost:5173");
+        assert!(spec(5174, "localhost", 5173).starts_with("localhost:"), "with no bind address, GatewayPorts yes opens all addresses");
+    }
+
+    #[test]
     fn the_shared_line_gets_a_forward_and_a_cancel_without_a_new_login() {
         let control = Path::new("/d/ssh/abc");
         assert_eq!(
-            control_args(control, "forward", &spec(5174, 5173), "me@studio"),
-            ["-S", "/d/ssh/abc", "-o", "BatchMode=yes", "-O", "forward", "-L", "5174:localhost:5173", "me@studio"]
+            control_args(control, "forward", &spec(5174, "localhost", 5173), "me@studio"),
+            ["-S", "/d/ssh/abc", "-o", "BatchMode=yes", "-O", "forward", "-L", "localhost:5174:localhost:5173", "me@studio"]
         );
-        assert_eq!(control_args(control, "cancel", &spec(5173, 5173), "me@studio")[5], "cancel");
+        assert_eq!(control_args(control, "cancel", &spec(5173, "localhost", 5173), "me@studio")[5], "cancel");
     }
 
     #[test]
     fn an_own_ssh_has_the_options_of_the_line_and_ends_when_the_port_is_taken() {
-        let args = own_args(&spec(8000, 8000), "me@studio");
+        let args = own_args(&spec(8000, "localhost", 8000), "me@studio");
         assert!(args.windows(2).any(|w| w == ["-o", "BatchMode=yes"]));
         assert!(args.windows(2).any(|w| w == ["-o", "ServerAliveInterval=15"]));
         assert!(args.windows(2).any(|w| w == ["-o", "ExitOnForwardFailure=yes"]));
         assert!(args.contains(&"-N".to_string()));
-        assert_eq!(args[args.len() - 3..], ["-L", "8000:localhost:8000", "me@studio"]);
+        assert_eq!(args[args.len() - 3..], ["-L", "localhost:8000:localhost:8000", "me@studio"]);
+    }
+
+    #[test]
+    fn a_forward_reaches_the_address_that_the_server_listens_on() {
+        let hosts = |list: &[&str]| forward_host(&list.iter().map(|h| h.to_string()).collect::<Vec<_>>());
+        assert_eq!(hosts(&[]), "localhost", "no endpoint yet");
+        assert_eq!(hosts(&["localhost"]), "localhost", "a server on all addresses");
+        assert_eq!(hosts(&["127.0.0.1"]), "localhost");
+        assert_eq!(hosts(&["[::1]"]), "localhost");
+        assert_eq!(hosts(&["192.168.1.20"]), "192.168.1.20");
+        assert_eq!(hosts(&["[fd00::5]"]), "[fd00::5]");
+        assert_eq!(hosts(&["192.168.1.20", "127.0.0.1"]), "localhost", "the loopback reaches one of the sockets");
+        assert_eq!(hosts(&["192.168.1.20", "10.0.0.2"]), "localhost", "two addresses: no single one");
+        assert_eq!(hosts(&["fd00::5"]), "localhost", "an IPv6 address without brackets breaks the -L value");
+        assert_eq!(hosts(&["a b"]), "localhost");
+    }
+
+    #[test]
+    fn a_forward_with_no_endpoint_for_ten_minutes_is_gone() {
+        let start = Instant::now();
+        let since = missing(None, false, start);
+        assert_eq!(since, Some(start));
+        assert_eq!(missing(since, false, start + Duration::from_secs(60)), Some(start), "the absence keeps its start");
+        assert_eq!(missing(since, true, start + Duration::from_secs(60)), None, "an endpoint clears it");
+        assert!(!is_gone(since, start + GONE_AFTER - Duration::from_secs(1)));
+        assert!(is_gone(since, start + GONE_AFTER));
+        assert!(!is_gone(None, start + GONE_AFTER));
+    }
+
+    #[test]
+    fn only_the_own_ssh_of_the_forward_is_ended() {
+        let cmd = |args: &[&str]| args.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        let spec = spec(5174, "localhost", 5173);
+        let own = cmd(&["ssh", "-o", "BatchMode=yes", "-N", "-L", &spec, "me@studio"]);
+        assert!(is_own_ssh(&own, &spec, "ssh"));
+        assert!(is_own_ssh(&cmd(&["/usr/bin/ssh", "-N", "-L", &spec, "me@studio"]), &spec, "ssh"));
+        assert!(is_own_ssh(&cmd(&["/tmp/fake-ssh", "-N", "-L", &spec, "me@studio"]), &spec, "/tmp/fake-ssh"));
+        assert!(!is_own_ssh(&own, "localhost:5175:localhost:5173", "ssh"), "another forward");
+        assert!(!is_own_ssh(&cmd(&["ssh", "-L", &spec, "me@studio"]), &spec, "ssh"), "a login with a forward, not an own ssh");
+        assert!(!is_own_ssh(&cmd(&["vim", "-N", "-L", &spec]), &spec, "ssh"), "another program");
+        assert!(!is_own_ssh(&[], &spec, "ssh"), "no process");
+    }
+
+    #[test]
+    fn a_kept_pid_of_another_program_is_not_ended() {
+        let mut child = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+        let kept = KeptSsh { pid: child.id(), spec: spec(5174, "localhost", 5173) };
+        assert!(!end_left_ssh(&kept));
+        assert!(child.try_wait().unwrap().is_none(), "the sleep still runs");
+        child.kill().unwrap();
+        child.wait().unwrap();
     }
 
     #[test]
@@ -564,10 +744,13 @@ mod tests {
     }
 
     #[test]
-    fn the_store_keeps_a_forward_without_its_state() {
-        let kept = Kept { machine: "studio".into(), worktree_id: "studio/w1".into(), remote_port: 5173, local_port: Some(5174) };
+    fn the_store_keeps_a_forward_and_its_own_ssh_without_its_state() {
+        let own_ssh = Some(KeptSsh { pid: 4242, spec: spec(5174, "localhost", 5173) });
+        let kept = Kept { machine: "studio".into(), worktree_id: "studio/w1".into(), remote_port: 5173, local_port: Some(5174), own_ssh };
         let back: Vec<Kept> = serde_json::from_str(&serde_json::to_string(&[kept.clone()]).unwrap()).unwrap();
         assert_eq!(back, [kept.clone()]);
+        let old: Vec<Kept> = serde_json::from_str(r#"[{"machine":"studio","worktree_id":"studio/w1","remote_port":5173,"local_port":null}]"#).unwrap();
+        assert_eq!(old[0].own_ssh, None, "a store from before the pid");
         let f = waiting(kept);
         assert_eq!((f.view.state, f.view.local_port, f.view.url), (ForwardState::Waiting, Some(5174), None));
     }
@@ -579,19 +762,24 @@ mod tests {
         std::fs::create_dir_all(dir.join("data")).unwrap();
         let daemon = Daemon::new(crate::config::Paths::new(dir.join("data")), crate::daemon::tests::no_seams(), Box::new(())).unwrap();
         assert_eq!(forward(&daemon, "w1".into(), 3000).await.unwrap(), serde_json::json!({ "url": "http://localhost:3000", "local_port": 3000 }));
+        assert_eq!(forward(&daemon, "w1".into(), 0).await.unwrap_err().code, ErrorCode::BadRequest, "port 0");
+        assert_eq!(unforward(&daemon, "studio/w1".into(), 0).await.unwrap_err().code, ErrorCode::BadRequest, "port 0");
         assert_eq!(forward(&daemon, "studio/w1".into(), 3000).await.unwrap_err().code, ErrorCode::NotFound, "no machine named studio");
         {
             let mut inner = daemon.lock();
-            let mut f = waiting(Kept { machine: "studio".into(), worktree_id: "studio/w1".into(), remote_port: 5173, local_port: Some(5174) });
+            let mut f = waiting(Kept { machine: "studio".into(), worktree_id: "studio/w1".into(), remote_port: 5173, local_port: Some(5174), own_ssh: None });
             f.view.state = ForwardState::On;
             f.view.via = Some(ForwardVia::Ssh);
             f.view.url = Some(local_url(5174));
+            f.spec = Some(spec(5174, "localhost", 5173));
+            f.missing_since = Some(Instant::now());
             let (stop, mut stopped) = oneshot::channel();
             f.own = Some(OwnSsh { stop, pid: None });
             inner.ports.forwards.push(f);
             line_down(&daemon, &mut inner, "studio");
-            let view = &inner.ports.forwards[0].view;
-            assert_eq!((view.state, view.url.clone(), view.local_port), (ForwardState::Waiting, None, Some(5174)), "the forward keeps its port for the redial");
+            let f = &inner.ports.forwards[0];
+            assert_eq!((f.view.state, f.view.url.clone(), f.view.local_port), (ForwardState::Waiting, None, Some(5174)), "the forward keeps its port for the redial");
+            assert_eq!((f.spec.clone(), f.missing_since), (None, None), "the line is down: no open forward and no clock");
             assert!(stopped.try_recv().is_ok(), "the own ssh ends with the line");
         }
         daemon.shutdown();

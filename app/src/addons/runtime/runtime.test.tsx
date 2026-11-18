@@ -151,7 +151,7 @@ describe("port ranking", () => {
   });
 });
 
-const { RuntimePopover } = await import("./Views");
+const { PortsSection, RuntimePopover } = await import("./Views");
 const { endpointMenu } = await import("./commands");
 const { appUrl, directUrl, forwardText, targetHost } = await import("./model");
 const { appLines } = await import("./apps");
@@ -208,6 +208,21 @@ describe("a port of another machine", () => {
     await screen.findByText("ports");
     const line = document.querySelector(".runtime-forward")!;
     expect([...line.children].map((c) => c.textContent)).toEqual(["on this Mac :5174, :5173 is in use here", "open on this Mac", "stop forward"]);
+  });
+
+  it("lists a forward whose port has no endpoint in the Ports section, with a stop", () => {
+    farChanged([]);
+    ports([forward("waiting", 5173), { ...forward("on", 8080), remote_port: 8080, worktree_id: "studio/other" }]);
+    vi.mocked(rpc).mockClear();
+    render(<PortsSection worktree={there} />);
+    const rows = [...document.querySelectorAll(".runtime-entry")];
+    expect(rows.map((r) => r.textContent)).toEqual(["nothing listens:5173studioforward waits for the linestop forward"]);
+    fireEvent.click(screen.getByRole("button", { name: "stop forward" }));
+    expect(vi.mocked(rpc)).toHaveBeenCalledWith("port_unforward", { worktree_id: "studio/w2", port: 5173 });
+    cleanup();
+    farChanged([vite]);
+    render(<PortsSection worktree={there} />);
+    expect(document.querySelectorAll(".runtime-entry")).toHaveLength(1);
   });
 
   it("says each state of a forward in words", () => {

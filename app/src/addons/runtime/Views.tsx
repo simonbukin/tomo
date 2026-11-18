@@ -1,6 +1,6 @@
 import { ArrowUpRight, Radio } from "lucide-react";
 import { Button, HoverCard, IconButton, Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../../components/ui";
-import type { RuntimeEndpoint } from "../../generated";
+import type { PortForward, RuntimeEndpoint } from "../../generated";
 import { openMenu } from "../../contextMenu";
 import { durationLabel } from "../../previewModel";
 import { InspectorSection } from "../../sections";
@@ -9,8 +9,8 @@ import { useStore } from "../../store";
 import type { Id, Worktree } from "../../types";
 import type { SourceMarkProps, TopbarProps } from "../types";
 import { endpointMenu, openEndpoint, openLabel, stopForward } from "./commands";
-import { byRank, endpointLabel, endpointSummary, forwardOf, forwardText, httpEndpoints, isRemote, ofSource, servesPage } from "./model";
-import { endpointsOf } from "./state";
+import { byRank, endpointLabel, endpointSummary, forwardOf, forwardText, httpEndpoints, isRemote, ofSource, servesPage, strayForwards } from "./model";
+import { endpointsOf, forwardsOf } from "./state";
 
 export function RuntimePreview({ endpoint: e, label }: { endpoint: RuntimeEndpoint; label: string }) {
   const forward = useStore((s) => forwardOf(s, e));
@@ -83,12 +83,36 @@ export function RuntimePopover({ worktree: w }: TopbarProps) {
   );
 }
 
-/** The ports of a worktree in the inspector, with the same rows and menu as the top bar. */
+/** A forward whose port has no endpoint now: its state, and the action that stops it and frees the port here. */
+function StrayForwardRows({ forwards }: { forwards: PortForward[] }) {
+  return forwards.map((f) => (
+    <div key={`${f.machine}:${f.remote_port}`} className="runtime-entry">
+      <div className="runtime-row">
+        <span className="runtime-label muted">nothing listens</span>
+        <span className="mono">:{f.remote_port}</span>
+        <span className="mono muted">{f.machine}</span>
+        <span />
+      </div>
+      <div className="runtime-forward">
+        <span className={f.state === "failed" ? "runtime-failed" : "muted"}>{forwardText(f)}</span>
+        <Button size="sm" onClick={stopForward({ worktree_id: f.worktree_id, port: f.remote_port })}>
+          stop forward
+        </Button>
+      </div>
+    </div>
+  ));
+}
+
+/** The ports of a worktree in the inspector, with the same rows and menu as the top bar, then each forward of the space that has no port now. */
 export function PortsSection({ worktree: w }: { worktree: Worktree }) {
   const endpoints = useStore((s) => endpointsOf(s, w.id));
+  const stray = useStore((s) => strayForwards(forwardsOf(s), endpointsOf(s, w.id), w.id));
+  const count = endpoints.length + stray.length;
   return (
-    <InspectorSection id="ports" control={endpoints.length > 0 ? <span className="right">{endpoints.length}</span> : undefined}>
-      {endpoints.length > 0 ? <EndpointRows worktreeId={w.id} endpoints={endpoints} /> : <div className="muted">no ports</div>}
+    <InspectorSection id="ports" control={count > 0 ? <span className="right">{count}</span> : undefined}>
+      {endpoints.length > 0 && <EndpointRows worktreeId={w.id} endpoints={endpoints} />}
+      <StrayForwardRows forwards={stray} />
+      {count === 0 && <div className="muted">no ports</div>}
     </InspectorSection>
   );
 }

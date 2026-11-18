@@ -92,9 +92,14 @@ A dev server in a space on another machine listens on that machine. The address 
 Mac reaches this Mac, where nothing listens. A forward brings the port to this Mac over SSH (`ports.rs`).
 
 - `port_forward {worktree_id, port}` starts a forward and gives `{url, local_port}`. The call stays on this daemon:
-  the forward listens here. A space of this Mac needs no forward, and the answer is its own address.
-- The forward goes on the shared SSH connection of the line: `ssh -S <socket> -O forward -L <here>:localhost:<port>
-  <target>`. That needs no new login. `localhost` there reaches a server on `127.0.0.1` and one on `::1`.
+  the forward listens here. A space of this Mac needs no forward, and the answer is its own address. Port 0 gives
+  `bad_request`, from the daemon and from `tomo port forward 0`.
+- The forward goes on the shared SSH connection of the line: `ssh -S <socket> -O forward -L
+  localhost:<here>:<host>:<port> <target>`. That needs no new login. The bind address `localhost` keeps the forward
+  on the loopback of this Mac (IPv4 and IPv6). Without a bind address, `GatewayPorts yes` in the ssh config of the
+  person opens the forward on all addresses. `<host>` is `localhost`, which reaches a server on `127.0.0.1` and one
+  on `::1`. When each socket on the port listens on the same address of another interface, such as
+  `192.168.1.20`, `<host>` is that address.
 - When the line shares no connection (the data folder has a long path), the forward starts its own
   `ssh -N -L`, with the options of the line and `ExitOnForwardFailure=yes`. When that ssh ends, the forward waits
   3 s and starts again.
@@ -108,12 +113,19 @@ Mac reaches this Mac, where nothing listens. A forward brings the port to this M
 - When the line drops, each forward of the machine waits, its own ssh ends, and a shared forward gets a cancel. A
   shared master can stay for `ControlPersist`, and its forward would hold the port. After the redial, each forward
   starts again on its last port when that port is free.
-- The store keeps the forwards (`port_forwards`). After a restart of the daemon, they wait for the line of their
-  machine and then start again. A stop of the daemon ends all of them first. `tomo machine remove` ends the forwards
-  of the machine and forgets them.
+- The store keeps the forwards (`port_forwards`), with the pid and the `-L` value of an own ssh. After a restart of
+  the daemon, they wait for the line of their machine and then start again. A stop of the daemon ends all of them
+  first. After a crash, an own ssh can stay and hold its port. At the next start, the daemon ends that pid, but only
+  when its command line is still `ssh ... -N ... -L <the same value>`. A pid that another process has now stays.
+  `tomo machine remove` ends the forwards of the machine and forgets them.
+- A forward ends when its machine shows no endpoint on its port for 10 minutes while the line is up. The daemon
+  checks at each heartbeat of the line (15 s), and a drop of the line starts the 10 minutes again. The store forgets
+  the forward, so it does not bind its port again at each redial or at each start of the daemon. A machine without
+  `lsof` shows no endpoints, so a forward there (from `tomo port forward`) ends after 10 minutes.
 - States: `starting`, `on`, `waiting` (the line is down), `failed` (with `problem`).
 - In the app, a port of another machine has "open on this Mac" (forward, then open) as its main action, the state
-  of its forward, and "stop forward". The app never links to `localhost` of this Mac before the forward is on. A
+  of its forward, and "stop forward". The Ports section of the inspector also lists each forward of the space whose
+  port has no endpoint now, with "stop forward". The app never links to `localhost` of this Mac before the forward is on. A
   server that listens on all addresses (`all_interfaces`) also has "copy > direct address", such as
   `http://studio:5173`. That address is not a secure context (no service worker, no `crypto.subtle`), OAuth refuses
   a raw IP, and Vite refuses a host name that is not in `server.allowedHosts`. So it is never the main link.

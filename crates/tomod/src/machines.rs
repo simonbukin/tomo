@@ -952,6 +952,7 @@ async fn talk_until_end(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &
                 if beat.elapsed() >= PEER_HEARTBEAT {
                     beat = Instant::now();
                     ping(daemon, name, generation)?;
+                    crate::ports::check_endpoints(daemon, name);
                 }
             },
         }

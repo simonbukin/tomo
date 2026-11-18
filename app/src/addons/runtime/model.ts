@@ -38,6 +38,10 @@ export const forwardOf = (s: State, e: RuntimeEndpoint): PortForward | null => {
   return forwardsOf(s).find((f) => f.machine === machine && f.remote_port === e.port) ?? null;
 };
 
+/** The forwards that a space asked for whose port has no endpoint now. Each still holds a port here until it stops. */
+export const strayForwards = (forwards: readonly PortForward[], endpoints: readonly RuntimeEndpoint[], worktreeId: Id): PortForward[] =>
+  forwards.filter((f) => f.worktree_id === worktreeId && !endpoints.some((e) => e.port === f.remote_port));
+
 /** The address that opens on this Mac. A port of another machine has one only while its forward is on. */
 export const endpointLink = (s: State, e: RuntimeEndpoint): string | null => (isRemote(e) ? (forwardOf(s, e)?.url ?? null) : endpointUrl(e));
 

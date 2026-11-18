@@ -16,7 +16,7 @@ const withActions = (run: (a: typeof import("../../actions")) => unknown) => () 
 
 export const openIn = (url: string) => withActions((a) => a.openExternalUrl(url));
 
-const portOf = (e: RuntimeEndpoint) => ({ worktree_id: e.worktree_id, port: e.port });
+const portOf = (p: { worktree_id: Id; port: number }) => ({ worktree_id: p.worktree_id, port: p.port });
 
 /** Forwards the port of another machine to this Mac, then opens it here. */
 const openOnThisMac = (e: RuntimeEndpoint) => () =>
@@ -27,7 +27,7 @@ const openOnThisMac = (e: RuntimeEndpoint) => () =>
 /** Opens the endpoint on this Mac: its own address, or a forward for a port of another machine. */
 export const openEndpoint = (e: RuntimeEndpoint): (() => void) => (isRemote(e) ? openOnThisMac(e) : openIn(endpointUrl(e)));
 
-export const stopForward = (e: RuntimeEndpoint) => () => void rpc("port_unforward", portOf(e)).catch(failToast(`Could not stop the forward of port ${e.port}`));
+export const stopForward = (p: { worktree_id: Id; port: number }) => () => void rpc("port_unforward", portOf(p)).catch(failToast(`Could not stop the forward of port ${p.port}`));
 
 export const openLabel = (e: RuntimeEndpoint): string => (isRemote(e) ? "open on this Mac" : "open");
 

@@ -215,6 +215,7 @@ enum MachineCmd {
 enum PortCmd {
     #[command(about = "Forward a port of a space on another machine to this Mac, and print the address here")]
     Forward {
+        #[arg(value_parser = clap::value_parser!(u16).range(1..))]
         port: u16,
         #[arg(long, help = "The space: an id, a name, or a path (default: this space)")]
         space: Option<String>,
@@ -223,6 +224,7 @@ enum PortCmd {
     List,
     #[command(about = "Stop the forward of a port")]
     Stop {
+        #[arg(value_parser = clap::value_parser!(u16).range(1..))]
         port: u16,
         #[arg(long, help = "The space: an id, a name, or a path (default: this space)")]
         space: Option<String>,
@@ -1228,6 +1230,14 @@ mod send_tests {
             .filter(|name| name != "help" && !SKILL.contains(&format!("`tomo {name}")))
             .collect();
         assert!(missing.is_empty(), "SKILL.md does not name: {missing:?}");
+    }
+
+    #[test]
+    fn a_forward_refuses_port_0() {
+        use clap::Parser;
+        assert!(Cli::try_parse_from(["tomo", "port", "forward", "0"]).is_err());
+        assert!(Cli::try_parse_from(["tomo", "port", "stop", "0"]).is_err());
+        assert!(Cli::try_parse_from(["tomo", "port", "forward", "5173"]).is_ok());
     }
 
     #[test]
