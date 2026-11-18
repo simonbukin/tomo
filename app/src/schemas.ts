@@ -587,7 +587,8 @@ export const machineSchema = z.object({
     state: machineStateSchema,
     problem: z.string().nullable(),
     host_name: z.string().nullable(),
-    version: z.string().nullable()
+    version: z.string().nullable(),
+    rtt_ms: z.number().optional()
 });
 
 export const spaceKindSchema = z.union([z.literal("worktree"), z.literal("loose")]);

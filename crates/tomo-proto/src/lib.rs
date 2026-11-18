@@ -805,6 +805,11 @@ pub struct Machine {
     /// The host name and the Tomo version that the machine gave in its hello.
     pub host_name: Option<String>,
     pub version: Option<String>,
+    /// The smoothed round trip of the line in milliseconds. Absent while the machine is not connected, and from a
+    /// daemon older than this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub rtt_ms: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

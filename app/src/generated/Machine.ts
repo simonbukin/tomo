@@ -12,4 +12,9 @@ problem: string | null,
 /**
  * The host name and the Tomo version that the machine gave in its hello.
  */
-host_name: string | null, version: string | null, };
+host_name: string | null, version: string | null, 
+/**
+ * The smoothed round trip of the line in milliseconds. Absent while the machine is not connected, and from a
+ * daemon older than this field.
+ */
+rtt_ms?: number, };

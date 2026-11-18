@@ -39,6 +39,10 @@ A machine name has 1 to 32 lowercase letters, digits or dashes.
   session ids, subagent ids and action ids keep their values.
 - This side sends a heartbeat every 15 s. A daemon drops a peer that sends nothing for 60 s: its line died without a
   close.
+- The heartbeat is a `status` call with an id. Its answer gives the round trip of the line. The first one goes right
+  after the hello. The machine has the smoothed value in `rtt_ms` (a new sample has a weight of 1/4). The clients
+  get `machines_changed` only when the value changes by more than 20 % and more than 1 ms. The machine head in the
+  sidebar shows the round trip above 30 ms, in the waiting color above 150 ms.
 
 ## States
 

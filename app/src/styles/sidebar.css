@@ -39,6 +39,7 @@
 .machine-name { font-family: var(--mono); font-size: var(--fs-1); font-weight: 700; color: var(--fg); }
 .machine-head .faint { font-family: var(--mono); font-size: var(--fs-1); }
 .machine-head[data-down] .machine-name { color: var(--fg-3); }
+.machine-head .machine-rtt[data-slow] { color: var(--waiting); }
 
 /* The layout of a worktree row lives in app/src/WorktreeRow.css. What stays
    here is what another component also uses, or what the row shares with the rails. */

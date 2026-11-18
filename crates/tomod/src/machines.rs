@@ -44,7 +44,7 @@ pub fn host_name() -> String {
 const MACHINES_KEY: &str = "machines";
 
 const HELLO_TIMEOUT: Duration = Duration::from_secs(40);
-/// The call that this side sends on a quiet line, so the daemon there sees a live peer. See `server.rs`.
+/// The heartbeat: the daemon there sees a live peer (see `server.rs`), and its answer gives the round trip.
 const PEER_HEARTBEAT: Duration = Duration::from_secs(15);
 /// SSH keepalives find a dead line. This limit finds a daemon that does not answer on a live line. A subscribed
 /// line gets system stats every few seconds, so a quiet line is a stuck one.
@@ -55,6 +55,12 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(600);
 /// The paint of a reconnect starts on a clean terminal, so the old screen and history do not show twice.
 const CLEAR_BEFORE_REPAINT: &[u8] = b"\x1bc";
 const REDIAL_AFTER_DROP: Duration = Duration::from_millis(250);
+/// The weight of a new round trip in the smoothed value. TCP uses 1/8 (RFC 6298), but it measures far more often
+/// than once in 15 s.
+const RTT_GAIN: f64 = 0.25;
+/// A smaller change of the smoothed round trip does not go to the clients, so a noisy line does not send an event
+/// for each heartbeat.
+const RTT_TELL_SHARE: f64 = 0.2;
 /// A line that stayed up this long starts the backoff again from the start.
 const STABLE_AFTER: Duration = Duration::from_secs(30);
 
@@ -86,6 +92,10 @@ pub struct Remote {
     generation: u64,
     /// The searches that went down this line, by the query id there.
     searches: HashMap<u64, PeerSearch>,
+    /// The heartbeat that waits for its answer: its call id on the line and when it went.
+    ping: Option<(u64, Instant)>,
+    /// The smoothed round trip of this line, in milliseconds.
+    srtt: Option<f64>,
 }
 
 /// A search of a client here that went down a line: the client, its own query id, and the sources that did not
@@ -142,8 +152,20 @@ fn emit_machines(inner: &mut Inner) {
 }
 
 fn new_remote(row: MachineRow, generation: u64) -> Remote {
-    let machine = Machine { name: row.name.clone(), target: row.target.clone(), state: MachineState::Connecting, problem: None, host_name: None, version: None };
-    Remote { row, machine, mirror: Mirror::default(), line: None, next_id: 100, pending: HashMap::new(), wake: Arc::new(Notify::new()), generation, searches: HashMap::new() }
+    let machine = Machine { name: row.name.clone(), target: row.target.clone(), state: MachineState::Connecting, problem: None, host_name: None, version: None, rtt_ms: None };
+    Remote {
+        row,
+        machine,
+        mirror: Mirror::default(),
+        line: None,
+        next_id: 100,
+        pending: HashMap::new(),
+        wake: Arc::new(Notify::new()),
+        generation,
+        searches: HashMap::new(),
+        ping: None,
+        srtt: None,
+    }
 }
 
 pub fn start(daemon: &Arc<Daemon>) {
@@ -533,6 +555,37 @@ fn backoff(state: MachineState, failures: u32, fixed: Option<Duration>) -> Durat
     }
 }
 
+fn smoothed(srtt: Option<f64>, sample_ms: f64) -> f64 {
+    srtt.map_or(sample_ms, |s| s + RTT_GAIN * (sample_ms - s))
+}
+
+/// Whether the clients must get a new round trip. A change of 1 ms is noise at any size.
+fn worth_telling(told: Option<u32>, now: u32) -> bool {
+    told.is_none_or(|t| now.abs_diff(t) > 1 && f64::from(now.abs_diff(t)) > RTT_TELL_SHARE * f64::from(t))
+}
+
+fn take_rtt(inner: &mut Inner, name: &str, sample: Duration) {
+    let Some(r) = inner.remotes.get_mut(name) else { return };
+    let srtt = smoothed(r.srtt, sample.as_secs_f64() * 1000.0);
+    r.srtt = Some(srtt);
+    let now = srtt.round() as u32;
+    if worth_telling(r.machine.rtt_ms, now) {
+        r.machine.rtt_ms = Some(now);
+        emit_machines(inner);
+    }
+}
+
+/// The heartbeat: a call with an id, so its answer gives the round trip of the line.
+fn ping(daemon: &Daemon, name: &str, generation: u64) -> Result<(), Removed> {
+    let mut inner = daemon.lock();
+    let r = inner.remotes.get_mut(name).filter(|r| r.generation == generation).ok_or(Removed)?;
+    let Some(line) = r.line.clone() else { return Ok(()) };
+    r.next_id += 1;
+    r.ping = Some((r.next_id, Instant::now()));
+    let _ = line.send(json!({ "id": r.next_id, "method": "status" }).to_string());
+    Ok(())
+}
+
 fn set_state(daemon: &Daemon, name: &str, generation: u64, state: MachineState, problem: Option<String>) -> Result<(), Removed> {
     let mut inner = daemon.lock();
     let r = inner.remotes.get_mut(name).filter(|r| r.generation == generation).ok_or(Removed)?;
@@ -543,6 +596,9 @@ fn set_state(daemon: &Daemon, name: &str, generation: u64, state: MachineState, 
         MachineState::Connected => HashMap::new(),
         _ => {
             r.line = None;
+            r.ping = None;
+            r.srtt = None;
+            r.machine.rtt_ms = None;
             fail_pending(std::mem::take(&mut r.pending), name);
             std::mem::take(&mut r.searches)
         }
@@ -703,6 +759,13 @@ async fn talk_until_end(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &
         Ok(Some(Ok(v))) => serde_json::from_value::<Hello>(v).map_err(|e| Because(MachineState::NeedsUpdate, format!("a hello this Tomo cannot read: {e}")))?,
     };
     check_identity(daemon, name, generation, &hello).map_err(|problem| Because(MachineState::Unreachable, problem))?;
+    let pinged = Instant::now();
+    let _ = tx.send(json!({ "id": 3, "method": "status" }).to_string());
+    let first_rtt = match tokio::time::timeout(HELLO_TIMEOUT, answer_of(lines, 3, &mut early)).await {
+        Err(_) => return Err(Because(MachineState::Unreachable, format!("no status in {} s", HELLO_TIMEOUT.as_secs()))),
+        Ok(None) => return Err(Early),
+        Ok(Some(_)) => pinged.elapsed(),
+    };
     let _ = tx.send(json!({ "id": 2, "method": "subscribe" }).to_string());
     early.clear();
     let snapshot = match tokio::time::timeout(HELLO_TIMEOUT, answer_of(lines, 2, &mut early)).await {
@@ -715,7 +778,7 @@ async fn talk_until_end(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &
         Ok(None) => return Err(Early),
         Err(_) => return Err(Because(MachineState::Unreachable, "no snapshot".into())),
     };
-    install(daemon, name, generation, tx, hello, snapshot)?;
+    install(daemon, name, generation, tx, hello, snapshot, first_rtt)?;
     tracing::info!("machine {name}: connected");
     for line in &early {
         take_frame(daemon, name, generation, line)?;
@@ -738,7 +801,7 @@ async fn talk_until_end(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &
                 }
                 if beat.elapsed() >= PEER_HEARTBEAT {
                     beat = Instant::now();
-                    let _ = tx.send(json!({ "id": 0, "method": "status" }).to_string());
+                    ping(daemon, name, generation)?;
                 }
             },
         }
@@ -770,7 +833,15 @@ fn short(id: &str) -> &str {
     &id[..id.len().min(8)]
 }
 
-fn install(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &mpsc::UnboundedSender<String>, hello: Hello, (snapshot, addons): (Snapshot, Value)) -> Result<(), Removed> {
+fn install(
+    daemon: &Arc<Daemon>,
+    name: &str,
+    generation: u64,
+    tx: &mpsc::UnboundedSender<String>,
+    hello: Hello,
+    (snapshot, addons): (Snapshot, Value),
+    first_rtt: Duration,
+) -> Result<(), Removed> {
     let mut inner = daemon.lock();
     let attached: Vec<Id> = inner.clients.values().flat_map(|c| c.attached.iter()).filter(|p| machine_of(p) == Some(name)).cloned().collect();
     for pane in &attached {
@@ -785,6 +856,9 @@ fn install(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &mpsc::Unbound
     r.machine.problem = None;
     r.machine.host_name = hello.machine_name.filter(|h| !h.is_empty());
     r.machine.version = Some(hello.version);
+    let rtt = first_rtt.as_secs_f64() * 1000.0;
+    r.srtt = Some(rtt);
+    r.machine.rtt_ms = Some(rtt.round() as u32);
     let lead = format!("{name}{MACHINE_SEP}");
     let mut seen = std::collections::HashSet::new();
     for pane in attached.iter().filter(|p| seen.insert(p.as_str())) {
@@ -806,6 +880,14 @@ fn take_frame(daemon: &Arc<Daemon>, name: &str, generation: u64, line: &str) -> 
     let Ok(frame) = serde_json::from_value::<Frame>(v) else { return Ok(()) };
     let mut inner = daemon.lock();
     let r = inner.remotes.get_mut(name).filter(|r| r.generation == generation).ok_or(Removed)?;
+    if let (Frame::Response { id, .. } | Frame::Error { id, .. }, Some((ping, sent))) = (&frame, r.ping) {
+        if *id == ping {
+            r.ping = None;
+            take_rtt(&mut inner, name, sent.elapsed());
+            return Ok(());
+        }
+    }
+    let r = inner.remotes.get_mut(name).ok_or(Removed)?;
     match frame {
         Frame::Response { id, result } => {
             if let Some(tx) = r.pending.remove(&id) {
@@ -868,6 +950,40 @@ mod tests {
         assert_eq!(waits, [1, 2, 5, 10, 30, 60, 60, 60]);
         assert_eq!(backoff(MachineState::NeedsLogin, 1, None), Duration::from_secs(300));
         assert_eq!(backoff(MachineState::NeedsLogin, 1, Some(Duration::from_millis(5))), Duration::from_millis(5));
+    }
+
+    #[test]
+    fn the_round_trip_is_smoothed_and_only_a_real_change_is_told() {
+        assert_eq!(smoothed(None, 80.0), 80.0);
+        assert_eq!(smoothed(Some(80.0), 40.0), 70.0);
+        assert!(worth_telling(None, 0));
+        assert!(!worth_telling(Some(100), 119), "less than 20 % is no news");
+        assert!(worth_telling(Some(100), 121));
+        assert!(worth_telling(Some(100), 79));
+        assert!(!worth_telling(Some(2), 3), "1 ms is noise");
+        assert!(worth_telling(Some(2), 5));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_heartbeat_answer_gives_the_round_trip_and_goes_no_further() {
+        let (daemon, dir) = test_daemon("rtt");
+        let mut line = connect(&daemon, "studio", None);
+        let mut app = client(&daemon, 1);
+        daemon.lock().clients.get_mut(&1).unwrap().subscribed = true;
+        ping(&daemon, "studio", 1).unwrap();
+        let sent: Value = serde_json::from_str(&line.try_recv().unwrap()).unwrap();
+        assert_eq!(sent["method"], "status");
+        let id = sent["id"].as_u64().unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        take_frame(&daemon, "studio", 1, &json!({ "id": id, "result": {} }).to_string()).unwrap();
+        let rtt = daemon.lock().remotes["studio"].machine.rtt_ms.unwrap();
+        assert!((20..1000).contains(&rtt), "{rtt}");
+        let told: Vec<Frame> = std::iter::from_fn(|| app.try_recv().ok()).map(|t| serde_json::from_str(&t).unwrap()).collect();
+        assert!(matches!(told.as_slice(), [Frame::Event { event: Event::MachinesChanged { machines }, .. }] if machines[0].rtt_ms == Some(rtt)), "{told:?}");
+        set_state(&daemon, "studio", 1, MachineState::Unreachable, None).unwrap();
+        assert_eq!(daemon.lock().remotes["studio"].machine.rtt_ms, None, "a line that is down has no round trip");
+        daemon.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn test_daemon(name: &str) -> (Arc<Daemon>, std::path::PathBuf) {

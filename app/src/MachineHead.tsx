@@ -26,7 +26,18 @@ export const STATE_TEXT: Record<MachineState, string> = {
 
 export function machineTitle(m: Machine): string {
   const about = m.state === "connected" && m.version ? `Tomo ${m.version} on ${m.host_name ?? m.target}` : STATE_TEXT[m.state];
-  return [`${m.name} · ${m.target}`, about, m.problem].filter(Boolean).join("\n");
+  const rtt = m.state === "connected" && m.rtt_ms != null ? `round trip ${m.rtt_ms} ms` : null;
+  return [`${m.name} · ${m.target}`, about, rtt, m.problem].filter(Boolean).join("\n");
+}
+
+const RTT_SHOWN_ABOVE_MS = 30;
+const RTT_SLOW_ABOVE_MS = 150;
+
+/** The round trip of the line, only when a person can feel it. */
+export function latencyMark(m: Machine): { text: string; slow: boolean } | null {
+  const rtt = m.state === "connected" ? m.rtt_ms : undefined;
+  if (rtt == null || rtt <= RTT_SHOWN_ABOVE_MS) return null;
+  return { text: `${rtt} ms`, slow: rtt > RTT_SLOW_ABOVE_MS };
 }
 
 const newSpaceOn = (name: string | null) => setState({ dialog: { kind: "new-space", mode: "loose", machine: name } });
@@ -52,6 +63,7 @@ export function MachineHead({ machine: m, open }: { machine: Machine | null; ope
       "machine",
     );
   const connected = !m || m.state === "connected";
+  const latency = m && latencyMark(m);
   return (
     <div
       className="section-label machine-head"
@@ -74,6 +86,11 @@ export function MachineHead({ machine: m, open }: { machine: Machine | null; ope
       {m && <span className={dotClass(DOT[m.state])} aria-label={STATE_TEXT[m.state]} />}
       <span className="machine-name">{m?.name ?? "this Mac"}</span>
       {m && !connected && <span className="faint">{STATE_TEXT[m.state]}</span>}
+      {latency && (
+        <span className="faint machine-rtt" data-slow={latency.slow ? "" : undefined}>
+          {latency.text}
+        </span>
+      )}
       {collapsed && open > 0 && <span className="faint">{open}</span>}
       {m && <RowError worktreeId={machineErrorKey(m.name)} />}
       <RevealButton
