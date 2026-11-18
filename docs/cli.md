@@ -391,8 +391,8 @@ older than 90 days.
 
 - The daemon records each call that changes something as `call.<method>`,
   such as `call.pane_swap` or `call.worktree_open`. A call from the CLI in a
-  pane whose agent is live has the source `agent`. Reads, polls, hooks, and
-  resizes are not recorded.
+  pane whose agent is live has the source `agent`. Reads, polls, hooks,
+  typing, focus, search, and resizes are not recorded.
 - The app records what never reaches the daemon: `view.opened {view}`,
   `ui.changed {key, value}`, `command.ran {command, via}` where `via` is
   `key`, `palette`, `menu`, `button`, or `mod`, `menu.opened {menu}`,

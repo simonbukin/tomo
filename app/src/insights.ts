@@ -1,6 +1,7 @@
 import { rpc } from "./api";
 import type { MenuItem } from "./components/ui";
 import type { InsightEvent } from "./generated";
+import type { State } from "./store";
 import type { UiState } from "./types";
 
 /** Every event the app records, with the props each one may carry. The daemon adds `call.<method>` for its calls. */
@@ -49,14 +50,30 @@ export function uiEvents(prev: UiState, next: UiState, at_ms: number): InsightEv
   return [...view, ...top, ...home];
 }
 
+/** Names of the person's work: repos, worktrees, branches, paths, and tabs, in lower case. */
+export function privateNames(s: Pick<State, "repos" | "worktrees" | "tabs">): string[] {
+  const names = [
+    ...s.repos.flatMap((r) => [r.name, r.path]),
+    ...s.worktrees.flatMap((w) => [w.name, w.path, w.branch ?? ""]),
+    ...Object.values(s.tabs).flatMap((tabs) => tabs.map((t) => t.title)),
+  ];
+  return [...new Set(names.map((n) => n.toLowerCase()).filter((n) => n.length >= 3))];
+}
+
+/** A menu item's label, or `other` when it can name the person's work: a number, a key such as `#412`, or a name. */
+export function menuItemName(label: string, secrets: readonly string[]): string {
+  const lower = label.toLowerCase();
+  return /[#@\d]/.test(label) || secrets.some((s) => lower.includes(s)) ? "other" : label;
+}
+
 /**
  * The items of a menu that also record which one was chosen. An item in a submenu is recorded by its parent's label,
  * because a submenu often lists names of the person's work, such as tabs or worktrees.
  */
-export function trackedMenu(menu: string, items: MenuItem[], parent?: string): MenuItem[] {
+export function trackedMenu(menu: string, items: MenuItem[], secrets: readonly string[], parent?: string): MenuItem[] {
   return items.map((item) => {
     if ("separator" in item) return item;
-    const label = parent ? `${parent} ▸` : item.label;
+    const label = parent ? `${parent} ▸` : menuItemName(item.label, secrets);
     const run = item.run;
     return {
       ...item,
@@ -64,7 +81,7 @@ export function trackedMenu(menu: string, items: MenuItem[], parent?: string): M
         record([insightEvent("menu.chose", { menu, item: label }, Date.now())]);
         run();
       }),
-      submenu: item.submenu && trackedMenu(menu, item.submenu, label),
+      submenu: item.submenu && trackedMenu(menu, item.submenu, secrets, label),
     };
   });
 }

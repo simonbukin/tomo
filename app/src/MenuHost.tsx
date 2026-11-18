@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { AnchoredMenu, type MenuAnchor, type MenuItem } from "./components/ui";
-import { trackedMenu, track } from "./insights";
-import { setState, useStore } from "./store";
+import { privateNames, trackedMenu, track } from "./insights";
+import { getState, setState, useStore } from "./store";
 
 let nonce = 0;
 
@@ -19,7 +19,7 @@ export function openMenuAt(el: Element, items: MenuItem[], name: string): void {
 
 function show(anchor: MenuAnchor, items: MenuItem[], name: string): void {
   track("menu.opened", { menu: name });
-  setState({ menu: { anchor, items: trackedMenu(name, items), nonce: ++nonce } });
+  setState({ menu: { anchor, items: trackedMenu(name, items, privateNames(getState())), nonce: ++nonce } });
 }
 
 export function closeMenu(): void {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { insightEvent, trackedMenu, uiEvents } from "./insights";
+import { insightEvent, menuItemName, trackedMenu, uiEvents } from "./insights";
 import { defaultUi } from "./uiState";
 import type { MenuItem } from "./components/ui";
 
@@ -25,12 +25,21 @@ describe("a tracked menu", () => {
     const copy = vi.fn();
     const zed = vi.fn();
     const items: MenuItem[] = [{ label: "Copy", run: copy }, { separator: true }, { label: "Open in", submenu: [{ label: "Zed", run: zed }] }];
-    const tracked = trackedMenu("terminal", items);
+    const tracked = trackedMenu("terminal", items, []);
     const [first, sep, open] = tracked as [Extract<MenuItem, { label: string }>, MenuItem, Extract<MenuItem, { label: string }>];
     first.run?.();
     open.submenu?.[0] && (open.submenu[0] as { run?: () => void }).run?.();
     expect(copy).toHaveBeenCalledOnce();
     expect(zed).toHaveBeenCalledOnce();
     expect(sep).toEqual({ separator: true });
+  });
+});
+
+describe("a menu item's recorded name", () => {
+  it("is its label, unless the label can name the person's work", () => {
+    expect(menuItemName("Open in Zed", ["acme"])).toBe("Open in Zed");
+    expect(menuItemName("Copy #412", [])).toBe("other");
+    expect(menuItemName("Move to tab 3", [])).toBe("other");
+    expect(menuItemName("Open acme", ["acme"])).toBe("other");
   });
 });

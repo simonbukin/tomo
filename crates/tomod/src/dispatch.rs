@@ -12,6 +12,15 @@ pub fn is_slow(call: &Call) -> bool {
 }
 
 pub async fn handle(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<Value, RpcError> {
+    let tracked = crate::daemon::tracked_call(&call);
+    let result = route(daemon, client_id, call).await;
+    if let Some(name) = tracked.filter(|_| result.is_ok()) {
+        daemon.record_call(client_id, name);
+    }
+    result
+}
+
+async fn route(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<Value, RpcError> {
     match call {
         Call::Subscribe => {
             let core = daemon.subscribe(client_id)?;

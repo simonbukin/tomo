@@ -2508,17 +2508,13 @@ impl Daemon {
     }
 
     pub async fn handle(self: &Arc<Self>, client_id: u64, call: Call) -> Result<Value, RpcError> {
-        let tracked = tracked_call(&call);
         let result = self.handle_inner(client_id, call).await;
-        if let Some(name) = tracked.filter(|_| result.is_ok()) {
-            self.record_call(client_id, name);
-        }
         self.flush_hooks();
         result
     }
 
     /// A call that changed something, as an insights event. A CLI call from an agent's pane counts as the agent's.
-    fn record_call(&self, client_id: u64, name: String) {
+    pub(crate) fn record_call(&self, client_id: u64, name: String) {
         let inner = self.lock();
         let Some(client) = inner.clients.get(&client_id) else { return };
         let agent = client.pane.as_ref().is_some_and(|p| inner.agents.get(p).is_some_and(|a| a.state != AgentState::Exited));
@@ -2922,9 +2918,10 @@ impl Daemon {
 const INSIGHTS_CATALOG: &str = "insights.catalog";
 
 /// The event name of a call worth counting: `call.<method>`. Reads (a method that ends in `_list`, `_status`, or
-/// `_get`, which also covers the addons' reads), polls, hooks, and calls that a client sends many times a second
-/// (resize, attach, UI state) are left out, so the events say what a person or an agent did.
-fn tracked_call(call: &Call) -> Option<String> {
+/// `_get`, which also covers the addons' reads), polls, hooks, and calls that a client sends for each key or many
+/// times a second (input, focus, search, resize, attach, UI state) are left out, so the events say what a person or
+/// an agent did.
+pub(crate) fn tracked_call(call: &Call) -> Option<String> {
     let noise = matches!(
         call,
         Call::Hello { .. }
@@ -2945,6 +2942,9 @@ fn tracked_call(call: &Call) -> Option<String> {
             | Call::PaneSnapshot { .. }
             | Call::PaneScreen { .. }
             | Call::PaneTail { .. }
+            | Call::PaneSend { .. }
+            | Call::PaneFocus { .. }
+            | Call::Search { .. }
             | Call::AgentSeen { .. }
             | Call::AgentList { .. }
             | Call::AgentHook { .. }
@@ -3556,9 +3556,9 @@ pub(crate) mod tests {
             daemon.lock().clients.insert(*id, Client::new(tx.clone()));
         });
         let hello = |client: &str| Call::Hello { protocol: PROTOCOL_VERSION, client: client.into() };
-        daemon.handle(1, hello("tomo-app/1.0")).await.unwrap();
-        daemon.handle(2, hello("tomo-cli/1.0 pane=")).await.unwrap();
-        daemon.handle(3, hello("tomo-cli/1.0 pane=p-agent")).await.unwrap();
+        crate::dispatch::handle(&daemon, 1, hello("tomo-app/1.0")).await.unwrap();
+        crate::dispatch::handle(&daemon, 2, hello("tomo-cli/1.0 pane=")).await.unwrap();
+        crate::dispatch::handle(&daemon, 3, hello("tomo-cli/1.0 pane=p-agent")).await.unwrap();
         daemon.lock().agents.insert(
             "p-agent".into(),
             AgentPresence {
@@ -3578,10 +3578,11 @@ pub(crate) mod tests {
             },
         );
         let tab = |title: &str| Call::TabCreate { worktree_id: worktree_id.clone(), title: Some(title.into()) };
-        daemon.handle(1, tab("a")).await.unwrap();
-        daemon.handle(2, tab("b")).await.unwrap();
-        daemon.handle(3, tab("c")).await.unwrap();
-        daemon.handle(1, Call::Status).await.unwrap();
+        crate::dispatch::handle(&daemon, 1, tab("a")).await.unwrap();
+        crate::dispatch::handle(&daemon, 2, tab("b")).await.unwrap();
+        crate::dispatch::handle(&daemon, 3, tab("c")).await.unwrap();
+        crate::dispatch::handle(&daemon, 1, Call::Status).await.unwrap();
+        crate::dispatch::handle(&daemon, 1, serde_json::from_value(serde_json::json!({ "method": "search", "params": { "query_id": 1, "query": "x" } })).unwrap()).await.ok();
         let events = daemon.lock().store.insights_events(0, None, 50).unwrap();
         let seen: Vec<(String, String)> = events.iter().rev().map(|e| (e.name.clone(), e.source.clone())).collect();
         let expect = |source: &str| ("call.tab_create".to_string(), source.to_string());
