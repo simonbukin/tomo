@@ -510,7 +510,7 @@ export const reviewOpenedSchema = z.object({
     created: z.boolean()
 });
 
-export const reviewWhySchema = z.union([z.literal("requested"), z.literal("new_commits"), z.literal("team_requested"), z.literal("approved"), z.literal("reviewed"), z.literal("other")]);
+export const reviewWhySchema = z.union([z.literal("requested"), z.literal("new_commits"), z.literal("team_requested"), z.literal("approved"), z.literal("reviewed"), z.literal("other"), z.literal("mine"), z.literal("merged")]);
 
 export const rpcErrorSchema = z.object({
     code: errorCodeSchema,
@@ -722,7 +722,12 @@ export const reviewPrSchema = z.object({
     additions: z.number(),
     deletions: z.number(),
     activity_ms: z.number(),
-    tickets: z.array(z.string())
+    tickets: z.array(z.string()),
+    approvals: z.number(),
+    comments: z.number(),
+    conflicts: z.boolean(),
+    created_ms: z.number(),
+    merged_ms: z.number().nullable()
 });
 
 export const snapshotSchema = z.object({

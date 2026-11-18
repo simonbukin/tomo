@@ -1,4 +1,4 @@
-//! Reviews: the open pull requests of other people in the GitHub repositories of Tomo, and a worktree for one on request.
+//! Reviews: the open pull requests in the GitHub repositories of Tomo, yours that merged a short time ago, and a worktree for one on request.
 
 use super::{gh, model, review_model};
 use crate::addons;
@@ -30,7 +30,7 @@ async fn ask(repo_id: Id, path: PathBuf, repo: String) -> Result<Vec<ReviewPr>, 
         format!("query={}", review_model::QUERY),
     ];
     let args: Vec<&str> = ["api", "graphql"].into_iter().chain(fields.iter().flat_map(|f| ["-f", f.as_str()])).collect();
-    review_model::data_of(gh(&path, &args).await).map(|data| review_model::parse(&repo_id, &data))
+    review_model::data_of(gh(&path, &args).await).map(|data| review_model::parse(&repo_id, now_ms(), &data))
 }
 
 async fn update(daemon: &Arc<Daemon>) -> ReviewList {
@@ -65,6 +65,7 @@ async fn sync(daemon: &Arc<Daemon>, list: &ReviewList) {
         let inner = daemon.lock();
         list.prs
             .iter()
+            .filter(|pr| review_model::follows_upstream(pr))
             .filter_map(|pr| {
                 let w = review_worktree(&inner, pr).filter(|w| w.head != pr.head_oid)?;
                 let repo = inner.repos.iter().find(|r| r.id == pr.repo_id)?;
@@ -90,12 +91,15 @@ pub async fn open(daemon: &Arc<Daemon>, repo_id: Id, number: u64) -> Result<Valu
             .find(|p| p.repo_id == repo_id && p.number == number)
             .cloned()
             .ok_or_else(|| err(ErrorCode::NotFound, "the pull request is not in the review list"))?;
+        if pr.why == ReviewWhy::Merged {
+            return Err(err(ErrorCode::BadRequest, "the pull request is merged"));
+        }
         let repo_path = inner.repos.iter().find(|r| r.id == repo_id).map(|r| r.path.clone()).ok_or_else(|| err(ErrorCode::NotFound, "repo not found"))?;
         let existing = review_worktree(&inner, &pr).map(|w| (w.id.clone(), w.path.clone()));
         (pr, repo_path, existing)
     };
     if let Some((worktree_id, path)) = existing {
-        if catch_up(&repo_path, &path, &pr).await {
+        if review_model::follows_upstream(&pr) && catch_up(&repo_path, &path, &pr).await {
             daemon.refresh_git(&worktree_id).await;
         }
         return ok(ReviewOpened { worktree_id, created: false });

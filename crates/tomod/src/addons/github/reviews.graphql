@@ -1,16 +1,17 @@
 query($owner: String!, $name: String!, $direct: String!, $any: String!) {
   viewer { login }
   repository(owner: $owner, name: $name) {
-    pullRequests(states: OPEN, first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) {
-      nodes {
-        number title url isDraft headRefName headRefOid isCrossRepository additions deletions reviewDecision
-        author { login __typename }
-        commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } } } }
-        latestReviews(first: 30) { nodes { author { login __typename } state submittedAt } }
-        comments(last: 20) { nodes { author { login __typename } createdAt } }
-      }
-    }
+    pullRequests(states: OPEN, first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { ...pr } }
+    merged: pullRequests(states: MERGED, first: 30, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { ...pr mergedAt } }
   }
   direct: search(query: $direct, type: ISSUE, first: 100) { nodes { ... on PullRequest { number } } }
   any: search(query: $any, type: ISSUE, first: 100) { nodes { ... on PullRequest { number } } }
+}
+
+fragment pr on PullRequest {
+  number title url isDraft headRefName headRefOid isCrossRepository additions deletions reviewDecision mergeable createdAt
+  author { login __typename }
+  commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } } } }
+  latestReviews(first: 30) { nodes { author { login __typename } state submittedAt } }
+  comments(last: 20) { totalCount nodes { author { login __typename } createdAt } }
 }

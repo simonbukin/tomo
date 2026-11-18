@@ -250,9 +250,9 @@
 /* ---- global views: a view is a lit card on the canvas, like a pane. Its bar holds pill controls on the card, a list
    is pill rows in an 8px inset with no rules, and meta text is in the text face with even digits. */
 [data-look="herdr"] .center { background: var(--canvas); }
-[data-look="herdr"] :is(.home, .reviews) { margin: var(--pane-pad); border-radius: var(--pane-radius); background: var(--bg); box-shadow: var(--pane-frame); }
-[data-look="herdr"] :is(.home-bar, .reviews-bar, .home-lenses) { align-items: center; gap: 6px; height: 44px; padding: 0 8px; box-shadow: none; color: var(--fg-2); }
-[data-look="herdr"] :is(.home-bar, .home-lenses) > *, [data-look="herdr"] .reviews-bar > .segmented { align-self: center; box-shadow: none; }
+[data-look="herdr"] .home { margin: var(--pane-pad); border-radius: var(--pane-radius); background: var(--bg); box-shadow: var(--pane-frame); }
+[data-look="herdr"] :is(.home-bar, .home-lenses) { align-items: center; gap: 6px; height: 44px; padding: 0 8px; box-shadow: none; color: var(--fg-2); }
+[data-look="herdr"] :is(.home-bar, .home-lenses) > * { align-self: center; box-shadow: none; }
 [data-look="herdr"] .skeleton-row { margin: 0 8px; padding: 0 10px; border-bottom: none; }
 [data-look="herdr"] .home-bar > :is(.ghost, button) { height: 28px; padding: 0 10px; border-radius: var(--control-radius); color: var(--fg-2); }
 [data-look="herdr"] .home-bar > :is(.ghost, button):hover { background: var(--tint-hover); color: var(--fg); }
@@ -268,11 +268,23 @@
 [data-look="herdr"] :is(.scope-kind, .scope-path) { font-family: var(--font-ui); }
 [data-look="herdr"] .scope-actions { gap: 6px; height: auto; margin: 12px 0 0; box-shadow: none; }
 [data-look="herdr"] .scope-actions > :is(*, button.link) { height: 28px; padding: 0 10px; border-radius: var(--control-radius); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
-[data-look="herdr"] .reviews-group { padding: 0 8px; }
-[data-look="herdr"] .reviews-row { height: 32px; padding: 0 10px; border-radius: var(--row-radius); box-shadow: none; transition: none; }
-[data-look="herdr"] .reviews-row:hover { background: var(--tint-hover); }
-[data-look="herdr"] :is(.home, .reviews) .section-label { height: 34px; padding: 0 10px; box-shadow: none; font-size: 11.5px; font-weight: 500; color: var(--fg-3); }
-[data-look="herdr"] .reviews-group-head:hover { background: none; color: var(--fg); }
+[data-look="herdr"] .home .section-label { height: 34px; padding: 0 10px; box-shadow: none; font-size: 11.5px; font-weight: 500; color: var(--fg-3); }
+/* Pull requests on Home: group heads like the section heads, rows as pills, the facts as soft round tags. */
+[data-look="herdr"] .review-group-head { height: 30px; padding: 0 10px; border-radius: var(--row-radius); box-shadow: none; font-size: 11.5px; font-weight: 500; color: var(--fg-3); }
+[data-look="herdr"] .review-group-head:hover { background: var(--tint-hover); color: var(--fg); }
+[data-look="herdr"] .review-group + .review-group { margin-top: 6px; }
+[data-look="herdr"] .review-row { min-height: 50px; padding: 0 10px; border-radius: var(--row-radius); box-shadow: none; }
+[data-look="herdr"] .review-row:hover { background: var(--tint-hover); }
+[data-look="herdr"] .review-title { font-size: 13px; }
+[data-look="herdr"] :is(.review-number, .review-size, .review-age) { font-family: var(--font-ui); }
+[data-look="herdr"] .review-fact { height: 20px; padding: 0 8px; border-radius: 10px; box-shadow: none; background: var(--tint-hover); font-size: 11px; font-weight: 500; line-height: 20px; }
+[data-look="herdr"] .review-fact[data-tone="good"] { background: color-mix(in srgb, var(--success) 13%, transparent); }
+[data-look="herdr"] .review-fact[data-tone="bad"] { background: color-mix(in srgb, var(--danger) 14%, transparent); box-shadow: none; }
+[data-look="herdr"] .review-fact[data-tone="wait"] { background: color-mix(in srgb, var(--working) 13%, transparent); }
+[data-look="herdr"] .review-actions .btn-icon { width: 28px; height: 28px; border-radius: var(--control-radius); }
+[data-look="herdr"] .review-actions .review-start { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+[data-look="herdr"] :is(.review-keys, .review-updated) { font-size: 11.5px; }
+[data-look="herdr"] .home-sec-aside .btn-icon { width: 26px; height: 26px; border-radius: var(--control-radius); }
 /* The Home overview: each section a run of pill rows in the 8px inset, with no rules; the meta in the text face. */
 [data-look="herdr"] .home-sec { padding: 0 8px; }
 [data-look="herdr"] .home-sec + .home-sec { margin-top: 14px; }

@@ -25,6 +25,7 @@ import { LayoutDnd } from "../LayoutDnd";
 import { getTerminal } from "../terminals";
 import { applyTheme, resolveTheme } from "../theme";
 import type { Config, Pane, Tab, ThemeFile } from "../types";
+import type { ReviewList, ReviewPr } from "../generated";
 import type { ActivityEvent, AgentPresence, AgentState, Frame, GitSummary, HomeOptions, Repo, Subagent, Worktree } from "../types";
 
 const REPO: Repo = { id: "r1", path: "/Users/you/Projects/tomo", name: "tomo", exists: true, remote_url: "git@github.com:you/tomo.git" };
@@ -158,6 +159,28 @@ const ACTIVITY: ActivityEvent[] = [
   event("e-old", "pr_merged", 300, { worktree_id: "pr-open", title: "PR #9 merged", payload: { number: 9, url: "https://github.com/you/tomo/pull/9" } }),
 ];
 
+/** Pull requests of every group and state, for the section on Home. */
+const pr = (number: number, title: string, patch: Partial<ReviewPr>): ReviewPr => ({
+  repo_id: "r1", number, title, url: `https://github.com/you/tomo/pull/${number}`, author: "ana", draft: false, why: "other", cross_repo: false, branch: `pr-${number}`, head_oid: "abc",
+  review_decision: null, checks: "success", additions: 40, deletions: 8, activity_ms: Date.now() - 30 * MIN, tickets: [], approvals: 0, comments: 0, conflicts: false, created_ms: Date.now() - 2 * 24 * 60 * MIN, merged_ms: null, ...patch,
+});
+const REVIEWS: ReviewList = {
+  available: true,
+  reason: null,
+  fetched_at_ms: Date.now() - 2 * MIN,
+  prs: [
+    pr(431, "Sessions: resume a Codex thread from its rollout file", { why: "requested", author: "mei", activity_ms: Date.now() - 18 * MIN, comments: 3, checks: "pending", additions: 212, deletions: 31 }),
+    pr(428, "Daemon: keep the review cache across a restart", { why: "new_commits", author: "jonas", activity_ms: Date.now() - 70 * MIN, approvals: 1, comments: 6, conflicts: true }),
+    pr(425, "Docs: the herdr grid in DESIGN.md", { why: "team_requested", author: "ana", draft: true, activity_ms: Date.now() - 5 * 60 * MIN, checks: null, additions: 18, deletions: 2 }),
+    pr(433, "Home: since you left and the spaces of each machine", { why: "mine", author: "you", review_decision: "approved", approvals: 2, comments: 4, activity_ms: Date.now() - 9 * MIN, created_ms: Date.now() - 40 * MIN, additions: 640, deletions: 410 }),
+    pr(429, "Machines: forward a port of a remote dev server", { why: "mine", author: "you", review_decision: "changes_requested", checks: "failure", comments: 9, activity_ms: Date.now() - 3 * 60 * MIN }),
+    pr(420, "Tabs: a closed active tab gives its place to the last tab", { why: "merged", author: "you", merged_ms: Date.now() - 50 * MIN, activity_ms: Date.now() - 50 * MIN }),
+    pr(417, "Sidebar: pin a worktree", { why: "merged", author: "you", merged_ms: Date.now() - 26 * 60 * MIN }),
+    pr(399, "Bump the xterm addons", { why: "other", author: "renovate", activity_ms: Date.now() - 4 * 24 * 60 * MIN }),
+    pr(402, "Editor: soft wrap in Markdown", { why: "approved", author: "kai", review_decision: "approved", approvals: 2 }),
+  ],
+};
+
 const STUDIO_REPO: Repo = { id: "studio/r1", path: "/Users/you/code/api", name: "api", exists: true, remote_url: null };
 const REMOTE_SPACES = [
   wt("studio/api-auth", { repo_id: STUDIO_REPO.id, name: "auth-rework", branch: "you/auth-rework", tab_count: 2 }),
@@ -275,6 +298,7 @@ function seed(): void {
     repos: [REPO, BOARD_REPO, STUDIO_REPO],
     worktrees: [...worktrees, ...board.worktrees, ...REMOTE_SPACES, ...CLOSED_SPACES],
     activity: ACTIVITY,
+    reviews: REVIEWS,
     machines: MACHINES.map((m) => ({ ...m })),
     agents: Object.fromEntries(agents.map((a) => [a.pane_id, a])),
     attention: [CRASH, ...board.attention],
@@ -386,7 +410,7 @@ export function Gallery() {
       </div>
       <h2 className="gallery-head">workspace</h2>
       <div className="gallery-picker">
-        {["worktree", "home", "reviews", "settings"].map((view) => (
+        {["worktree", "home", "settings"].map((view) => (
           <button key={view} type="button" className="seg" data-view={view} onClick={() => setUi({ view })}>
             {view}
           </button>

@@ -1,5 +1,5 @@
 import { Download, Plus, RotateCcw } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { homeSections, homeSince } from "./addons";
 import { activityView } from "./activityKinds";
@@ -261,7 +261,9 @@ export function HomeOverview() {
       <ReopenSection />
       {homeSections().map((section) => (
         <div key={section.id} id={homeSectionId(section.id)} className="home-sec">
-          <section.component />
+          <Suspense fallback={null}>
+            <section.component />
+          </Suspense>
         </div>
       ))}
     </>
