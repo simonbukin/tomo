@@ -122,11 +122,25 @@ The daemon keeps the newest 200 viewed items.
 The daemon keeps the newest 10 000 rows. It is a log for people, not a
 source of truth; delete it freely. See [activity.md](activity.md).
 
+## insights
+
+| Column   | Category | Meaning                                                        |
+|----------|----------|----------------------------------------------------------------|
+| `at_ms`  | R        | Time of the use; indexed                                       |
+| `kind`   | R        | `command`, `click`, or `ui` (a change to a view or a setting)  |
+| `name`   | R        | The command id, the setting, or the label of the control       |
+| `detail` | R        | Optional: the surface of a click, such as `right-sidebar`, or the new value of a `ui` change |
+
+The record of what a person uses, on this Mac only, for `tomo insights`. It
+holds no path, branch, or typed text. The daemon deletes rows that are older
+than 90 days. Safe to delete.
+
 ## kv
 
 | Key        | Category | Meaning                                      |
 |------------|----------|----------------------------------------------|
 | `ui_state` | R        | JSON: view, active worktree, sidebar widths and open state, collapsed and hidden repos, sidebar order, Home options, appearance. The GUI checks every field on load; see [state-and-recovery.md](state-and-recovery.md) |
+| `insights.catalog` | R | JSON: every command and view that the app has, so that `tomo insights` can list what was not used |
 
 ## Worktree identity
 
@@ -172,6 +186,11 @@ output, written on daemon stop and on pane close. The file starts with the
 terminal modes of the pane, so the modes survive a restart after the cut
 removed their setup. Category R. Safe to
 delete.
+
+`<data dir>/scrollback/<pane id>.screen` and `<pane id>.tail` hold the
+terminal screen and the last 4 KB of output of a live pane. The daemon
+writes them when it stops and reads and deletes them when it starts again,
+so the screen comes back exact. Category R. Safe to delete.
 
 ## Integration files
 

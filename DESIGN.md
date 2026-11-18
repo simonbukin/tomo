@@ -45,7 +45,8 @@ Slab is neutral ink on a neutral ground. Color carries status only.
 
 - **Selection is inversion.** The selected tab, row, view, lens, menu item,
   and palette result take `--fg` as their background and `--bg` as their
-  text. `--accent` is the same value as `--fg`; there is no brand hue.
+  text. `--accent` is the same value as `--fg`; there is no brand hue. A
+  theme can change this; see [Themes](#themes).
 - **Semantic state** is one vocabulary for the whole app: `--working`,
   `--waiting`, `--danger`, `--success`, plus the soft tints `--waiting-soft`
   and `--danger-soft`. The live mark of an agent or a worktree is one 9px
@@ -63,7 +64,9 @@ Light and dark are one design with two palettes, `slab-light` and
 
 ## Shape
 
-- Every corner is square. The radius tokens are 0 and stay 0.
+- Every corner is square. In slab the radius tokens are 0. Write
+  `var(--radius-sm)` and the other radius tokens, never a number, so that a
+  theme can round the corners; see [Themes](#themes).
 - Rules are 1 px and drawn as inset box shadows, so they take no space and
   never push a row off the grid. Use `--line` for a quiet rule and
   `--line-strong` for a frame.
@@ -187,6 +190,15 @@ starting point that works, not a law.
 token value, rewrite a feature CSS file, or propose a new direction in this
 document. Keep accessibility, focus behavior, and the semantic state meanings.
 Change the rest when you have a reason.
+
+## Themes
+
+A theme is a CSS file in `crates/tomod/themes/` or in the person's themes
+folder. It sets the color tokens and the 16 ANSI colors. A theme can also
+add a shape layer: rounded radius tokens, panes as cards on a darker
+ground, and a tinted selection instead of an inversion. `graphite`, `moss`,
+and `porcelain` do this. Slab stays the default. Write all CSS against the
+tokens, and a surface follows every theme without a change.
 
 ## Three degrees of freedom
 
