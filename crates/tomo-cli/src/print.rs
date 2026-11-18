@@ -530,6 +530,35 @@ pub fn sessions(list: &[AgentSession], json: bool) {
     }
 }
 
+const SHORT_SESSION: usize = 10;
+
+pub fn scanned_sessions(list: &[&ScannedSession], json: bool) {
+    if json {
+        return emit_json(&list);
+    }
+    if list.is_empty() {
+        println!("no agent sessions that Tomo can import");
+    }
+    list.iter().for_each(|s| {
+        let place = match (&s.worktree_id, s.folder_exists) {
+            (_, false) => "gone",
+            (Some(_), true) => "space",
+            (None, true) => "new",
+        };
+        let id: String = s.session_id.chars().take(SHORT_SESSION).collect();
+        println!("{:<8} {:<8} {:<10} {:<5}  {}  {}", age(s.updated_at_ms), s.kind.label().to_lowercase(), id, place, s.folder.display(), s.title.as_deref().unwrap_or("-"));
+    });
+}
+
+pub fn imported(done: &SpaceImported, json: bool) {
+    if json {
+        return emit_json(done);
+    }
+    let agent = done.spawn.agent.as_ref().map_or("The agent", |a| a.kind.label());
+    let space = if done.created { "a new space" } else { "the space" };
+    println!("{agent} resumes in {space} {} ({}), tab {}", done.worktree.name, done.worktree.path.display(), done.spawn.tab.id);
+}
+
 fn age(at_ms: u64) -> String {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
     let secs = now.saturating_sub(at_ms) / 1000;

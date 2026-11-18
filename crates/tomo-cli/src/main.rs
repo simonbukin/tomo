@@ -169,6 +169,19 @@ enum SpaceCmd {
     Open { space: String },
     #[command(about = "End the tabs of a space. The space stays, to open again")]
     Close { space: String },
+    #[command(about = "Resume an agent session that no tab runs, in a space at its folder. With no session, list them")]
+    Import {
+        #[arg(help = "The session id, or its start")]
+        session: Option<String>,
+        #[arg(long, help = "The sessions of this machine")]
+        machine: Option<String>,
+        #[arg(long, help = "List the sessions, newest first. A session filters the list by the start of its id")]
+        list: bool,
+        #[arg(long, help = "The most sessions to list (default 50)")]
+        limit: Option<usize>,
+        #[arg(long, help = "Only sessions with activity in the last DAYS days")]
+        days: Option<u64>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -476,6 +489,22 @@ fn first_message(words: &[String]) -> Vec<String> {
     if task.trim().is_empty() { vec![] } else { vec![task] }
 }
 
+const IMPORT_LIST_LIMIT: usize = 50;
+const IMPORT_PICK_LIMIT: usize = 1000;
+
+/// The sessions whose id starts with `start`, or all of them.
+fn sessions_starting<'a>(found: &'a [ScannedSession], start: Option<&str>) -> Vec<&'a ScannedSession> {
+    found.iter().filter(|s| start.is_none_or(|start| s.session_id.starts_with(start))).collect()
+}
+
+fn only_session<'a>(matching: &[&'a ScannedSession], start: &str) -> Result<&'a ScannedSession> {
+    match matching {
+        [one] => Ok(one),
+        [] => Err(anyhow!("no session that Tomo can import starts with {start}; see tomo space import --list")),
+        many => many.iter().find(|s| s.session_id == start).copied().ok_or_else(|| anyhow!("{} sessions start with {start}; give more of the id", many.len())),
+    }
+}
+
 /// A space by its id, then by its name (any case), then by a path inside it.
 async fn resolve_space_id(c: &client::Client, arg: String) -> Result<String> {
     let spaces: Vec<Worktree> = c.call(Call::WorktreeList).await?;
@@ -739,6 +768,26 @@ async fn run() -> Result<()> {
             let id = resolve_space_id(&c, space).await?;
             let v: Value = c.call(Call::WorktreeOpen { worktree_id: id }).await?;
             print::value(&v, json);
+        }
+        Cmd::Space(SpaceCmd::Import { session, machine, list, limit, days }) => {
+            let on = |call: Call| match &machine {
+                Some(m) => Call::OnMachine { machine: m.clone(), call: Box::new(call) },
+                None => call,
+            };
+            let picking = session.is_some() && !list;
+            let limit = limit.unwrap_or(if picking { IMPORT_PICK_LIMIT } else { IMPORT_LIST_LIMIT });
+            let since_ms = days.map(|d| now_ms().saturating_sub(d.saturating_mul(86_400_000)));
+            let found: Vec<ScannedSession> = c.call(on(Call::SessionScan { limit: Some(limit), since_ms })).await?;
+            let matching = sessions_starting(&found, session.as_deref());
+            match (picking, session) {
+                (true, Some(start)) => {
+                    let one = only_session(&matching, &start)?;
+                    let call = Call::SpaceImport { kind: one.kind, session_id: one.session_id.clone(), folder: one.folder.clone() };
+                    let done: SpaceImported = c.call(on(call)).await?;
+                    print::imported(&done, json);
+                }
+                _ => print::scanned_sessions(&matching, json),
+            }
         }
         Cmd::Space(SpaceCmd::Close { space }) => {
             let id = resolve_space_id(&c, space).await?;
@@ -1145,5 +1194,36 @@ mod send_tests {
     fn send_ends_with_the_enter_key() {
         assert_eq!(typed("ls".into(), false), "ls\r");
         assert_eq!(typed("ls".into(), true), "ls");
+    }
+}
+
+#[cfg(test)]
+mod import_tests {
+    use super::{only_session, sessions_starting};
+    use tomo_proto::{AgentKind, ScannedSession};
+
+    fn session(id: &str) -> ScannedSession {
+        ScannedSession {
+            kind: AgentKind::Claude,
+            session_id: id.into(),
+            folder: "/w".into(),
+            folder_exists: true,
+            title: None,
+            branch: None,
+            updated_at_ms: 0,
+            turns: 1,
+            worktree_id: None,
+        }
+    }
+
+    #[test]
+    fn the_start_of_an_id_picks_one_session() {
+        let found = [session("ab12"), session("ab34"), session("ab"), session("cd")];
+        let pick = |start: &str| only_session(&sessions_starting(&found, Some(start)), start).map(|s| s.session_id.clone()).map_err(|e| e.to_string());
+        assert_eq!(pick("ab1"), Ok("ab12".into()));
+        assert_eq!(pick("ab"), Ok("ab".into()), "an exact id wins over the ids that it starts");
+        assert!(pick("a").unwrap_err().contains("3 sessions"));
+        assert!(pick("zz").unwrap_err().contains("--list"));
+        assert_eq!(sessions_starting(&found, None).len(), 4);
     }
 }
