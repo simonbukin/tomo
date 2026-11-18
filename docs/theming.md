@@ -100,6 +100,11 @@ header comment of a theme picks the look:
 `slab`. `applyTheme` in `app/src/theme.ts` sets it as
 `data-look="slab|herdr"` on the root element.
 
+Any theme can use the herdr look: add `look: herdr` to its header. This
+also applies to a light theme, because the herdr look makes its grounds
+from the colors of the theme and its scheme. In dark, the chrome goes
+toward black. In light, it goes toward a warm grey.
+
 The look tokens are in the look group of `app/src/styles/tokens.css`, with
 the slab values. `app/src/styles/looks.css` sets the herdr values under
 `:root:where([data-look="herdr"])`, and adds the few rules that a token
@@ -108,8 +113,8 @@ can still set any look token in its own `:root` block.
 
 | Token | Slab | Herdr | Use |
 |---|---|---|---|
-| `--chrome` | `--bg` | `--bg` 66% to black | sidebar, heads, tab bar, status bar |
-| `--canvas` | `--bg` | `--bg` 80% to black | the ground under the pane cards |
+| `--chrome` | `--bg` | dark: `--bg` 66% to black; light: `--bg` 40% to `#e8e8e2` | sidebar, heads, tab bar, status bar |
+| `--canvas` | `--bg` | dark: `--bg` 80% to black; light: `--bg` 80% to `#e8e8e2` | the ground under the pane cards |
 | `--select-bg`, `--select-fg` | `--fg`, `--bg` | `--fg` at 9%, `--fg` | a selected row, menu item, or view |
 | `--head-h`, `--tabbar-h`, `--tab-h` | 28, 28, 28 px | 38, 36, 28 px | heights of a column head, the tab bar, a tab |
 | `--status-h`, `--legend-h` | 28, 28 px | 28, 30 px | the status bar, a pane legend |
@@ -118,7 +123,7 @@ can still set any look token in its own `:root` block.
 | `--tab-active-bg`, `--tab-active-frame` | the selection, none | raised, 1 px frame | the active tab |
 | `--pane-pad`, `--pane-gap`, `--pane-radius` | 0, 1 px rule, 0 | 8, 8, 10 px | pane cards |
 | `--pane-frame`, `--pane-frame-active` | none, none | 1 px `--line`, 1 px accent | the frame of a card |
-| `--term-pad` | 8 4 4 14 px | 10 10 6 14 px | the inset of a terminal |
+| `--term-pad` | 8 4 4 14 px | 10 10 6 10 px | the inset of a terminal |
 | `--control-radius`, `--float-radius` | 0, 0 | 6, 10 px | buttons and fields; menus and dialogs |
 | `--font-ui`, `--font-meta`, `--legend-font`, `--fw-body` | Sofia Sans, Red Hat Mono, Red Hat Mono, 500 | Geist, Geist, Geist, 400 | faces and weight |
 

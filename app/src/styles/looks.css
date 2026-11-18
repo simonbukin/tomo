@@ -12,6 +12,7 @@
   --raised: color-mix(in srgb, var(--fg) 10%, var(--chrome));
   --tint: color-mix(in srgb, var(--fg) 9%, transparent);
   --tint-hover: color-mix(in srgb, var(--fg) 5.5%, transparent);
+  --popover: color-mix(in srgb, var(--bg) 92%, white);
 
   --select-bg: var(--tint);
   --select-fg: var(--fg);
@@ -56,6 +57,15 @@
   --dur-hover: 0ms;
   --dur-fast: 80ms;
   --ease-out: cubic-bezier(0.33, 1, 0.68, 1);
+}
+
+/* In light, the chrome and the canvas go toward a warm grey instead of black, and a raised thing is a step darker
+   than the ground, as in Herdr's paper theme. */
+:root:where([data-look="herdr"][data-theme="light"]) {
+  --chrome: color-mix(in srgb, var(--bg) 40%, #e8e8e2);
+  --canvas: color-mix(in srgb, var(--bg) 80%, #e8e8e2);
+  --raised: color-mix(in srgb, var(--bg) 96.5%, black);
+  --popover: var(--bg);
 }
 
 /* ---- text: regular body, medium names, and the selection a soft accent */
@@ -175,7 +185,7 @@
 [data-look="herdr"] :is(.menu-item, .select-item, .combobox-item) { height: 30px; padding: 0 10px; border-radius: 6px; }
 [data-look="herdr"] :is(.menu-item, .select-item, .combobox-item)[data-highlighted] { background: var(--tint); color: var(--fg); }
 [data-look="herdr"] .menu-item.menu-danger[data-highlighted] { background: var(--danger-soft); color: var(--danger); }
-[data-look="herdr"] .dialog { background: color-mix(in srgb, var(--bg) 92%, white); }
+[data-look="herdr"] .dialog { background: var(--popover); }
 [data-look="herdr"] .dialog-title { height: 48px; padding: 0 20px; font-size: var(--fs-3); font-weight: 500; }
 [data-look="herdr"] .dialog > * { margin-left: 20px; margin-right: 20px; }
 [data-look="herdr"] .dialog > .dialog-title, [data-look="herdr"] .dialog > .dialog-actions { margin-left: 0; margin-right: 0; }
