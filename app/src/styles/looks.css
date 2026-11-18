@@ -100,6 +100,11 @@
 [data-look="herdr"] :is(.machine-head, .repo-head) > .repo-add { order: 2; margin-left: auto; }
 [data-look="herdr"] :is(.machine-head, .repo-head) > .repo-toggle { order: 3; flex: none; justify-content: center; width: var(--lead); }
 [data-look="herdr"] :is(.machine-head, .repo-head) > .repo-toggle .chevron { width: 11px; height: 11px; }
+[data-look="herdr"] .needs-head { height: 30px; gap: var(--lead-gap); margin: 1px var(--row-inset); padding: 0 var(--lead-pad); border-radius: var(--row-radius); background: none; box-shadow: none; }
+[data-look="herdr"] .needs-icon { width: var(--lead); height: 13px; }
+[data-look="herdr"] .needs-name { font-family: var(--font-ui); font-weight: 500; }
+[data-look="herdr"] .needs-count { width: var(--lead); font-family: var(--font-ui); text-align: center; }
+[data-look="herdr"] .needs-group { padding-bottom: 6px; margin-bottom: 4px; box-shadow: inset 0 -1px 0 var(--line); }
 [data-look="herdr"] .machine-name { font-weight: 500; font-size: var(--fs-1); color: var(--fg-2); }
 [data-look="herdr"] .machine-empty { width: auto; height: 30px; margin: 1px var(--row-inset); padding: 0 var(--lead-pad) 0 calc(var(--lead-pad) + var(--lead) + var(--lead-gap)); border-radius: var(--row-radius); font-family: var(--font-ui); box-shadow: none; }
 [data-look="herdr"] .wt-row { grid-template-columns: var(--lead) minmax(0, 1fr) auto var(--lead); column-gap: var(--lead-gap); margin: 1px var(--row-inset); padding: 7px var(--lead-pad); }

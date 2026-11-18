@@ -209,6 +209,26 @@ describe("pinned worktrees in the sidebar", () => {
   });
 });
 
+describe("the needs-you group", () => {
+  const repo = { id: "r1", path: "/src", name: "src", exists: true, remote_url: null };
+  const names = (c: HTMLElement) => [...c.querySelectorAll(".repo-group")].map((g) => [g.querySelector(".repo-name, .needs-name")!.textContent, ...[...g.querySelectorAll(".wt-name-text")].map((n) => n.textContent)]);
+
+  it("shows a space that needs you at the top and not again below, and goes away when nothing needs you", () => {
+    setState({ repos: [repo], worktrees: [worktree({ id: "w1", name: "akita" }), worktree({ id: "w2", name: "zama" })], agents: { p1: { ...agent("p1", "waiting"), worktree_id: "w2" } } });
+    const { container } = render(<Sidebar />);
+    expect(names(container)).toEqual([["needs you", "zama"], ["src", "akita"]]);
+    act(() => setState({ agents: { p1: { ...agent("p1", "working"), worktree_id: "w2" } } }));
+    expect(names(container)).toEqual([["src", "akita", "zama"]]);
+    expect(container.querySelector(".needs-group")).toBeNull();
+  });
+
+  it("names the machine of a space from another machine", () => {
+    setState({ repos: [repo], worktrees: [worktree({ id: "studio/w9", name: "remote", repo_id: "", kind: "loose" })], agents: { p1: { ...agent("p1", "waiting"), worktree_id: "studio/w9" } } });
+    const { container } = render(<Sidebar />);
+    expect(container.querySelector(".needs-group .wt-where")).toHaveTextContent("on studio");
+  });
+});
+
 describe("worktree hover card", () => {
   it("shows every agent with its state in words, the git state, and the last activity", () => {
     const w = worktree({ git: { dirty: true, files_changed: 2, untracked: 0, conflicts: 0, insertions: 5, deletions: 1, ahead: 1, behind: 0, upstream: "origin/feat/kobe" } as Worktree["git"], last_active_ms: Date.now() });

@@ -255,7 +255,7 @@ function Workspace() {
 function seed(): void {
   const board = rowBoard(Date.now());
   const worktrees = SCENES.map((s) => s.worktree);
-  const agents = [...SCENES.flatMap((s) => s.agents ?? []), ...board.agents];
+  const agents = [...SCENES.flatMap((s) => s.agents ?? []), ...board.agents, agent("studio/api-auth", "codex", "waiting")];
   const panes = [aPane({ id: CRASH.pane_id, worktree_id: "storybook", live: false, exit_code: 1, source: { kind: "action", id: "storybook", label: "storybook" } }), ...board.panes];
   setState({
     ...getState(),

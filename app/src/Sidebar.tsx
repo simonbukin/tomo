@@ -2,7 +2,7 @@ import { SpaceAvatar } from "./SpaceAvatar";
 import { isLooseGroup, isOpenSpace, looseGroup, machineOf } from "./spaces";
 import { MachineEmpty, MachineHead } from "./MachineHead";
 import { machineSectionKey } from "./machineText";
-import { AppWindow, ArrowDownUp, Bot, ChevronDown, ChevronRight, Ellipsis, History, House, Layers, Pin, Plus, Star, type LucideIcon } from "lucide-react";
+import { AppWindow, ArrowDownUp, BellDot, Bot, ChevronDown, ChevronRight, Ellipsis, History, House, Layers, Pin, Plus, Star, type LucideIcon } from "lucide-react";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { restrictToFirstScrollableAncestor, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -28,6 +28,7 @@ import { WorktreePreview } from "./WorktreePreview";
 import { RowLines, WorktreeLinks } from "./WorktreeLines";
 import { WorktreeMark } from "./StateMark";
 import { useRowInput } from "./rowInput";
+import { needsYouOf, withoutSpaces } from "./needsYou";
 import { branchFlags, branchText, rowGroups } from "./rowModel";
 
 const SORTS: SidebarSort[] = ["name", "recent", "created", "attention", "manual"];
@@ -53,6 +54,8 @@ export function Sidebar() {
   const machineNames = useMemo(() => machines.map((m) => m.name), [machines]);
   const groups = lensGroups(shown, ui.lens, ctx, { repos, sort: ui.sidebarSort, manualOrder: ui.manualOrder, repoOrder: ui.repoOrder, pinned: ui.pinned, machines: machineNames });
   const lensed = groups.filter((g) => g.key !== PINNED_GROUP);
+  const needs = useStore(needsYouOf);
+  const listed = withoutSpaces(groups, needs);
   const listRef = useRef<HTMLDivElement>(null);
   const [dropped, setDropped] = useState(false);
   useFlip(listRef, undefined, !dropped);
@@ -131,19 +134,20 @@ export function Sidebar() {
         )}
         <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis, restrictToFirstScrollableAncestor]} onDragEnd={onDragEnd}>
           <SortableContext items={lensed.map((g) => repoKey(g.key))} strategy={verticalListSortingStrategy}>
-            {groups.filter((g) => g.key === PINNED_GROUP).map((g) => (
+            {needs.length > 0 && <NeedsGroup spaces={needs} active={active} />}
+            {listed.filter((g) => g.key === PINNED_GROUP).map((g) => (
               <Group key={g.key} group={g} active={active} />
             ))}
-            {ui.lens === "repo" && machines.length > 0 && <MachineHead machine={null} open={openIn(groups, undefined)} />}
+            {ui.lens === "repo" && machines.length > 0 && <MachineHead machine={null} open={openIn(listed, undefined)} />}
             {!(ui.lens === "repo" && machines.length > 0 && ui.collapsedRepos.includes(machineSectionKey(null))) &&
-              groups.filter((g) => !g.machine && g.key !== PINNED_GROUP).map((g) => <Group key={g.key} group={g} active={active} sortable={draggable} />)}
+              listed.filter((g) => !g.machine && g.key !== PINNED_GROUP).map((g) => <Group key={g.key} group={g} active={active} sortable={draggable} />)}
             {ui.lens === "repo" &&
               machines.map((m) => {
-                const own = groups.filter((g) => g.machine === m.name);
+                const own = listed.filter((g) => g.machine === m.name);
                 const collapsed = ui.collapsedRepos.includes(machineSectionKey(m.name));
                 return (
                   <Fragment key={machineSectionKey(m.name)}>
-                    <MachineHead machine={m} open={openIn(groups, m.name)} />
+                    <MachineHead machine={m} open={openIn(listed, m.name)} />
                     {!collapsed && own.map((g) => <Group key={g.key} group={g} active={active} sortable={draggable} />)}
                     {!collapsed && own.length === 0 && <MachineEmpty machine={m} />}
                   </Fragment>
@@ -151,7 +155,7 @@ export function Sidebar() {
               })}
           </SortableContext>
         </DndContext>
-        {groups.every((g) => g.items.length === 0) && (
+        {needs.length === 0 && groups.every((g) => g.items.length === 0) && (
           <div className="sidebar-empty">
             No open spaces. Make one with <kbd>{shortcut("new_space") || "the plus button"}</kbd>, or open one from Home.
           </div>
@@ -163,6 +167,25 @@ export function Sidebar() {
 
 const openIn = (groups: LensGroup[], machine: string | undefined): number =>
   groups.filter((g) => g.machine === machine && g.key !== PINNED_GROUP).reduce((n, g) => n + g.items.length, 0);
+
+/**
+ * The spaces that need you, on any machine, above every other group. A space here is not repeated below: it moves
+ * here while it needs you and moves back after, so each space and its lines show once.
+ */
+function NeedsGroup({ spaces, active }: { spaces: Worktree[]; active: string | null }) {
+  return (
+    <div className="repo-group needs-group" role="group" aria-label="needs you">
+      <div className="section-label needs-head">
+        <BellDot className="icon needs-icon" aria-hidden />
+        <span className="needs-name">needs you</span>
+        <span className="needs-count">{spaces.length}</span>
+      </div>
+      {spaces.map((w) => (
+        <WorktreeRow key={w.id} sortId={`needs:${w.id}`} w={w} active={w.id === active} siblings={spaces} where={machineOf(w.id) ?? undefined} />
+      ))}
+    </div>
+  );
+}
 
 /** One place to go. The id is the view id, so the row and its command agree. */
 function Destination({ id, label, icon: Icon, count = 0, current, shortcut }: { id: string; label: string; icon: LucideIcon; count?: number; current: boolean; shortcut?: string }) {
@@ -297,7 +320,7 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId
           <span className="wt-name-text">{w.name}</span>
           {w.is_main && <Star className="wt-main-star" aria-label="main worktree" />}
           {pinned && <Pin className="wt-pin" aria-label="pinned" />}
-          {where && <span className="wt-where">{where}</span>}
+          {where && <span className="wt-where">on {where}</span>}
         </span>
         <span className="wt-links">
           <WorktreeLinks w={w} />

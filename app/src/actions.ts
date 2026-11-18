@@ -1,4 +1,5 @@
 import { lensGroups } from "./lenses";
+import { needsFirst, needsYouOf } from "./needsYou";
 import { isOpenSpace, machineOf } from "./spaces";
 import { track, type Via } from "./insights";
 import { openPalette } from "./paletteSources";
@@ -200,7 +201,7 @@ export function sidebarSpaces(s: State): Worktree[] {
   const active = s.ui.view === "worktree" ? s.ui.activeWorktreeId : null;
   const repos = visibleRepos(s);
   const groups = lensGroups(s.worktrees.filter((w) => isOpenSpace(w, active)), s.ui.lens, { repos, agents: Object.values(s.agents), attention: s.attention }, { repos, sort: s.ui.sidebarSort, manualOrder: s.ui.manualOrder, repoOrder: s.ui.repoOrder, pinned: s.ui.pinned, machines: s.machines.map((m) => m.name) });
-  return [...new Map(groups.flatMap((g) => g.items).map((w) => [w.id, w])).values()];
+  return needsFirst(needsYouOf(s), [...new Map(groups.flatMap((g) => g.items).map((w) => [w.id, w])).values()]);
 }
 
 export function cycleWorktree(delta: number): void {
