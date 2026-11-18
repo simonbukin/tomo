@@ -85,21 +85,57 @@ and app lines are the same line groups as the sidebar row
 board card shows the name, the repo, the lines, then `+12 −4` when the diff
 is not empty.
 
-## Activity view
+## Home
 
-`app/src/Activity.tsx` is one of the views (`home`, `worktree`, `activity`,
-`agents`, `apps`). The sidebar `History` button and the palette command
-`Activity` open it. The header holds `activity`, the filter
-(`All | Needs me | This worktree`). The list groups events by day (`today`, `yesterday`, `Mon 14 Sep`) with
-`.section-label` headings and 30 px rows: time, who (agent with process
-icon, action label, `You`, or the worktree), title, detail, and text-button
-actions derived from the event kind (`Open App`, `Go to Claude`, `Logs`,
-`Restart`, `Resolve`, `Restore`).
+Home answers "where was I". The global views are `home`, `worktree`, and
+`settings`, and the views of addons. Activity, Agents, and Apps are not
+views: their data shows on Home, on the rows, and in the palette. A saved
+`view` that is not a view now opens Home.
 
-The store loads 200 events with `activity_list` when the view opens,
-prepends `activity_added` events, and keeps at most 500 in memory. `load
-more` pages with `before_ms`. Every daemon call fails soft: an empty list,
-no toast.
+With no search, no filter, and no scope, Home shows these sections, in this
+order (`app/src/HomeOverview.tsx`):
+
+1. **Since you left.** `now` lists what needs you and what ended without
+   you: waiting agents, open checkpoints, crashes, finished turns, and agents
+   that died unseen. The worst comes first: needs you, failed, finished. Then
+   come the news after the mark, the newest first: the events whose kind view
+   has `since: true` (`hook_failed`, `action_crashed`, `pr_merged`), and the
+   lines of the `homeSince` addon slot. The head shows the counts. Six lines
+   show, then `show N more`. With nothing to show, one line says
+   `Nothing new since 14:02.` A click goes to the pane, the space, the
+   address, or a section of Home.
+2. **Spaces.** The open spaces of this Mac, then of each machine, with the
+   state of each machine. A machine with no open space still has its head.
+   In a machine, a space that needs you comes first, then failed, working,
+   finished, then the most recently used. A row is one line: the avatar with
+   the lead mark, the name, the repo and the branch, what the lead agent
+   does (`Claude needs you`), the links, and the age.
+3. **Reopen.** The six most recently used closed spaces, and `all N closed`,
+   which opens the Reopen mode of ⌘N. `import a session` opens the Import
+   mode, with the number of sessions that `session_scan` finds on this Mac.
+4. **The sections of addons** (`homeSections`), such as the pull requests of
+   the GitHub addon. See [features/github.md](features/github.md#reviews).
+
+The mark of the summary is `homeSeenMs` in UI state. Tomo sets it when the
+person leaves Home and when the window loses focus. While Home shows, the
+mark stays the same, so a line does not leave while a person reads it. When
+the window gets focus back after 60 s or more, the summary starts from the
+moment that it lost focus. With no mark yet, the summary looks back 12 h. The
+pure rules are in `app/src/sinceYouLeft.ts` with unit tests.
+
+A search, a filter, or a scope (a repo or a tag) shows the list or the board
+of worktrees as before. Up and Down move the focus between the rows of Home,
+Home and End go to the first and the last row, and Down in the search field
+goes to the first row (`app/src/listKeys.ts`). Enter opens the row.
+
+The palette keeps `Since you left` (the command `activity`) and
+`Pull requests to review` (`reviews`). Each opens Home at its section.
+`tomo activity` prints the events, and the palette search finds an activity
+detail.
+
+The store loads 200 events with `activity_list` when Home opens, prepends
+`activity_added` events, and keeps at most 500 in memory. Every daemon call
+fails soft: an empty list, no toast.
 
 ## New worktree dialog
 
@@ -285,8 +321,8 @@ with no count of the rest.
 `agentStatus` maps agent states onto it. `activityStatus` in
 `app/src/activityKinds.ts` maps activity kinds onto it through the kind
 registry (see [activity.md](activity.md)). Dense rows (sidebar, Home, tabs, checkpoint banner) draw the
-square `.state` mark from `StateMark` or `dotClass(status)`. Text surfaces (Activity rows,
-palette hints) print `GLYPH[status]`. Do not add a glyph
+square `.state` mark from `StateMark` or `dotClass(status)`. Text surfaces (palette hints) print
+`GLYPH[status]`. Do not add a glyph
 or a status color for one feature.
 
 ## Hover previews
@@ -314,7 +350,7 @@ to a toast and not to Activity. A dismissed toast never resolves attention.
 
 A new attention item goes through `attentionDelivery` in
 `app/src/notifyRoute.ts`. The in-app indicators (sidebar dot or rail `◉`,
-tab dot, Activity count) always render from state:
+tab dot, the Home count in the rail) always render from state:
 
 | Tomo window | Crash | Waiting agent | Human checkpoint |
 |-------------|-------|---------------|------------------|
@@ -547,8 +583,9 @@ reduce` no cover is drawn and text changes at once.
   while it refreshes.
 - **Empty.** Use `EmptyState` from `app/src/states.tsx`: one short sentence,
   an optional detail, at most one action. Home shows `No repositories yet.`,
-  `No active worktrees.`, or `No worktrees match.`; Activity shows
-  `No activity yet.` or `Nothing needs you.` The copy lives in `emptyStates.ts`.
+  `No active worktrees.`, or `No worktrees match.` A Home section with
+  nothing in it shows one quiet line, such as `No closed spaces.` The copy of
+  the empty states lives in `emptyStates.ts`.
 - **Error.** Show the error on the object that failed. A dialog shows
   `InlineError` above its buttons. A failed archive, restore, or Action run
   puts an `archive failed` problem line with the message on the worktree row
@@ -593,8 +630,7 @@ bottom strip (three sections on the same columns)
   left; `topbar` Actions, the editor button (`Zed` from `editor_command`),
   the Finder button (`reveal_finder`), runtime, and the overflow menu on
   the right). The `+` menu sits after the
-  last tab. For Home, Activity, and the other global views, a short view
-  title. Nothing else: metrics, daemon health, and Settings live in the bottom
+  last tab. For Home and the other global views, a short view title. Nothing else: metrics, daemon health, and Settings live in the bottom
   strip. The checkpoint banner stays at the top of the middle column.
 - Top-right: only the inspector control.
 - Zoom (Cmd `+`, `-`, `0`) shows `Zoom 110%` in the bottom status slot.
@@ -657,7 +693,7 @@ Each sidebar has three modes (`leftMode`, `rightMode` in UI state):
 | Mode | Left | Right |
 |------|------|-------|
 | open | full tree, 180 to 480 px | inspector sections |
-| minimal | 48 px rail: Home, Activity with the attention count, one mark per worktree | one icon per inspector section |
+| minimal | 48 px rail: Home with the attention count in its name, one mark per worktree | one icon per inspector section |
 | closed | column width 0 | column width 0 |
 
 - The sidebar control, the shortcut, the View menu, and the palette run
@@ -732,12 +768,11 @@ styles/
   ui.css        primitives, form controls, key caps
   layout.css    shell grid and geometry, top strip, worktree header, tabs, inspector, resize handles
   sidebar.css   left navigation and the minimal rails
-  home.css      list rows and board
+  home.css      the Home sections, list rows, and board
   terminal.css  splits and panes
   ../WorktreeRow.css      the worktree row and its lines, beside Sidebar.tsx and WorktreeLines.tsx
   ../editor/editor.css    editor pane notice bar, compare view, error body
   palette.css   command palette
-  activity.css  activity feed
   bottom.css    bottom strip, its previews and popovers, diagnostics
   interaction.css  motion, focus, hit targets, scroll, skeleton, empty and error states
 ```
@@ -750,7 +785,7 @@ styles/
   uses.
 - **Feature** (a plain `.css` file beside the component): the layout and the
   local states that one surface owns. Class names carry a feature namespace:
-  `.wt-*`, `.editor-*`, `.activity-*`, `.rail-*`.
+  `.wt-*`, `.editor-*`, `.since-*`, `.rail-*`.
 - **The rule:** if a change must reach the whole app, it is a token or a
   shared class. If a change reaches one surface, it is local CSS.
 

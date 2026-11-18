@@ -57,8 +57,9 @@ feature CSS against these tokens, and a surface follows both looks.
 - In herdr, the centre column has one text edge 18 px in: the title in the
   head, the mark of the first tab, the mark of a pane header, and the
   terminal text.
-- In herdr, a global view (Home, Activity, Agents, Apps, Reviews,
-  Settings) is a card on `--canvas`, like a pane.
+- In herdr, a global view (Home, Settings) is a card on `--canvas`, like a
+  pane. A Home section is a run of pill rows in the 8 px inset, with no
+  rules.
 - Each column starts with its own head row. The sidebar head, the center
   head, and the inspector head line up. The traffic lights sit in the first
   head row; `--traffic-inset` keeps text clear of them.
@@ -230,7 +231,7 @@ app/src/styles/ui.css        the shared primitives
 app/src/<feature>.css        one feature, beside its component
 ```
 
-Plain CSS with a feature namespace: `.wt-*`, `.editor-*`, `.activity-*`,
+Plain CSS with a feature namespace: `.wt-*`, `.editor-*`, `.since-*`,
 `.rail-*`. No CSS Modules, no Tailwind, no CSS-in-JS, no token
 compiler. A class name greps, and the inspector names the file.
 
@@ -267,8 +268,7 @@ follows every theme and every look without a change.
 ## Three degrees of freedom
 
 **Core UI** — the sidebar (`Sidebar.tsx`, `styles/sidebar.css`,
-`WorktreeRow.css`), Home (`Home.tsx`, `styles/home.css`), Activity
-(`Activity.tsx`, `styles/activity.css`), the bottom strip
+`WorktreeRow.css`), Home (`Home.tsx`, `HomeOverview.tsx`, `styles/home.css`), the bottom strip
 (`shell/BottomStrip.tsx`, `styles/bottom.css`), and Settings (`Settings.tsx`,
 `styles/ui.css`). Neutral, dense, restrained. Shared tokens and standard
 primitives only.
@@ -292,7 +292,7 @@ Read one of these before you design something similar.
 dense navigation   app/src/Sidebar.tsx + app/src/WorktreeRow.css
 floating UI        app/src/components/ui/menu.tsx, popover.tsx + styles/ui.css
 shell chrome       app/src/shell/BottomStrip.tsx + styles/bottom.css, styles/layout.css
-dense feed         app/src/Activity.tsx + styles/activity.css
+dense feed         app/src/HomeOverview.tsx + styles/home.css
 ```
 
 ## Agent workflow

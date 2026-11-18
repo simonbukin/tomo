@@ -7,8 +7,8 @@ question. Do not use one concept for the job of another.
 |---------|----------|----------------|----------|
 | Status message | "Is it done?" | the bottom strip | about 2.5 s |
 | Toast | "Must I look at this now?" | the toast dock, bottom right | 4 to 12 s, or until dismissed |
-| Attention | "What still needs me?" | Home, the sidebar, the rail, Activity `Needs me` | until resolved |
-| Activity | "What happened?" | the Activity view | persistent |
+| Attention | "What still needs me?" | Home, the sidebar, the rail | until resolved |
+| Activity | "What happened?" | Home "since you left", `tomo activity`, the palette search | persistent |
 | Diagnostics | "What did Tomo itself do?" | the daemon health area | the last 200 entries |
 
 A toast and a desktop notification are delivery channels. They are not
@@ -56,7 +56,7 @@ focused on its pane, or on its worktree when the event has no pane.
 | daemon disconnected for longer than the grace period | toast | toast | toast |
 
 "Nothing" means that only state changes. The sidebar, the rail, the tab
-dots, Home, and Activity always render attention from state. Desktop
+dots, and Home always render attention from state. Desktop
 notifications need `[notifications] desktop` (on by default). The chime
 plays only when `[notifications] sounds` is on.
 

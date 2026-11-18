@@ -38,7 +38,7 @@ An addon joins Tomo in these files only.
 | Daemon | `crates/tomod/src/addons/mod.rs` | `pub mod <name>;`, a field in `State`, your seams in `seams()`, a table in `migrate`, a task in `start` |
 | Daemon | `crates/tomod/src/dispatch.rs` | one arm per `Call`, and your fields in the `Snapshot` |
 | GUI | `app/src/addons/index.ts` | your `Addon` in `builtins` |
-| GUI | `app/src/addons/activity.ts` | Activity row views for your activity kinds |
+| GUI | `app/src/addons/activity.ts` | the views of your activity kinds: the status, and `since: true` for news on Home |
 | GUI host | `app/src-tauri/src/lib.rs` | Tauri commands, only if you need the host |
 | CLI | `crates/tomo-cli/src/main.rs` | a subcommand, if you want one |
 
@@ -74,7 +74,8 @@ Addon state lives in `addons::State`, under the same lock as Core state. Use
 - `topbar`, `worktreeMenu`, `paletteEntries`, `commands`, `shortcuts`: actions.
 - `searchSources`: groups in the palette search. See [search.md](search.md).
 - `bottomItem`, `diagnosticsSection`: the bottom strip and the diagnostics report.
-- `apps`, `appUrl`, `paneSource`, `sourceMark`, `sourceMenu`: running apps and panes that an addon starts. The Apps view shows only when an addon has `apps`.
+- `apps`, `appUrl`, `paneSource`, `sourceMark`, `sourceMenu`: running apps and panes that an addon starts. Home counts the apps of a space from `apps`.
+- `homeSections`, `homeSince`: sections of Home after the spaces, and lines for its "since you left" summary.
 - `onSnapshot`, `onFrame`, `mount`: read daemon state and events.
 
 On `main`, no built-in addon fills `views`, `commands`, `inspectorSections`,
