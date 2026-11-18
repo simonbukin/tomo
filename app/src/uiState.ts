@@ -60,10 +60,13 @@ function sanitizeHome(v: unknown): HomeOptions {
  * UI state read back from the daemon with every known field checked. Unknown keys pass through untouched.
  * A missing active worktree keeps its id: a snapshot taken before discovery finishes must not erase it.
  */
+/** A mod's page or section. Mods load after the snapshot, so `dropGoneMods` checks these later. */
+const isModId = (v: unknown): v is string => typeof v === "string" && v.startsWith("mod-");
+
 export function sanitizeUi(saved: unknown, worktreeIds: readonly Id[], addonViewIds: readonly string[] = [], addonSectionIds: readonly string[] = []): UiState {
   const { leftOpen, rightOpen, ...s } = record(saved);
   const activeWorktreeId = typeof s.activeWorktreeId === "string" ? s.activeWorktreeId : null;
-  const view = oneOf([...CORE_VIEWS, ...addonViewIds], s.view, defaultUi.view);
+  const view = isModId(s.view) ? s.view : oneOf([...CORE_VIEWS, ...addonViewIds], s.view, defaultUi.view);
   return {
     ...defaultUi,
     ...(s as Partial<UiState>),
@@ -73,7 +76,7 @@ export function sanitizeUi(saved: unknown, worktreeIds: readonly Id[], addonView
     rightMode: sidebarMode(s.rightMode, rightOpen),
     leftWidth: width(s.leftWidth, defaultUi.leftWidth),
     rightWidth: width(s.rightWidth, defaultUi.rightWidth),
-    rightSection: typeof s.rightSection === "string" && [...CORE_SECTIONS, ...addonSectionIds].includes(s.rightSection) ? s.rightSection : null,
+    rightSection: typeof s.rightSection === "string" && (isModId(s.rightSection) || [...CORE_SECTIONS, ...addonSectionIds].includes(s.rightSection)) ? s.rightSection : null,
     sidebarSort: oneOf(SORTS, s.sidebarSort, defaultUi.sidebarSort),
     lens: s.lens === "project" ? "tag" : oneOf(LENSES, s.lens, defaultUi.lens),
     showMain: bool(s.showMain, defaultUi.showMain),
@@ -89,5 +92,13 @@ export function sanitizeUi(saved: unknown, worktreeIds: readonly Id[], addonView
     appearance: sanitizeAppearance(s.appearance),
     paletteRecent: strings(s.paletteRecent).slice(0, 12),
     modsOn: Object.fromEntries(Object.entries(record(s.modsOn)).filter((e): e is [string, boolean] => typeof e[1] === "boolean")),
+  };
+}
+
+/** The view and section with a mod that is gone or off replaced, once the mods have loaded. */
+export function dropGoneMods(ui: UiState, viewIds: readonly string[], sectionIds: readonly string[]): Partial<UiState> {
+  return {
+    ...(isModId(ui.view) && !viewIds.includes(ui.view) ? { view: "home" } : {}),
+    ...(isModId(ui.rightSection) && !sectionIds.includes(ui.rightSection) ? { rightSection: null } : {}),
   };
 }

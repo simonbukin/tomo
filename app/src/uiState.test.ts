@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultUi, sanitizeUi } from "./uiState";
+import { defaultUi, dropGoneMods, sanitizeUi } from "./uiState";
 import type { UiState } from "./types";
 
 describe("sanitizeUi", () => {
@@ -91,5 +91,19 @@ describe("sanitizeUi", () => {
 
   it("passes unknown keys through for fields added later", () => {
     expect((sanitizeUi({ futureField: { a: 1 } }, []) as unknown as Record<string, unknown>).futureField).toEqual({ a: 1 });
+  });
+});
+
+describe("a mod page across a restart", () => {
+  it("keeps a mod view and section at load, before the mods are known", () => {
+    const ui = sanitizeUi({ view: "mod-agent-board", rightSection: "mod-git-pulse" }, []);
+    expect([ui.view, ui.rightSection]).toEqual(["mod-agent-board", "mod-git-pulse"]);
+  });
+
+  it("drops them once the mods load without them, and keeps the ones still there", () => {
+    const ui = { ...defaultUi, view: "mod-gone", rightSection: "mod-git-pulse" } as UiState;
+    expect(dropGoneMods(ui, ["mod-agent-board"], ["mod-git-pulse"])).toEqual({ view: "home" });
+    expect(dropGoneMods({ ...ui, view: "mod-agent-board" }, ["mod-agent-board"], ["mod-git-pulse"])).toEqual({});
+    expect(dropGoneMods({ ...ui, view: "home", rightSection: "mod-x" }, [], [])).toEqual({ rightSection: null });
   });
 });

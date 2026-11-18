@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { builtins } from "../addons";
 import { rpc } from "../api";
-import { failQuietly, getState, setState, useStore, type State } from "../store";
+import { failQuietly, getState, setState, setUi, useStore, type State } from "../store";
+import { dropGoneMods } from "../uiState";
+import { modInspectorSections, modViews } from "./entries";
 import type { ModFile } from "../types";
 import { keepOnly, loadMeta, render, type ModMeta, type Reply } from "./runtime";
 import { modInput, type ModNode } from "./tree";
@@ -32,6 +34,8 @@ export async function syncMods(): Promise<void> {
   keepOnly(on.map((m) => m.name));
   const metas = await Promise.all(on.map(async (m) => [m.name, await loadMeta(m.name, m.source)] as const));
   setState({ modMeta: Object.fromEntries(metas) });
+  const gone = dropGoneMods(getState().ui, modViews(getState()).map((v) => v.id), modInspectorSections(getState()).map((s) => s.id));
+  if (Object.keys(gone).length > 0) setUi(gone);
 }
 
 export const metaOf = (s: State, name: string): ModMeta | null => {
