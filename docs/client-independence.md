@@ -103,10 +103,10 @@ live without them.
 
 | Part | Where | What a second client does |
 |---|---|---|
-| Event fold | `applySnapshot` and `applyFrame` in `store.ts` | Start from `subscribe`, then apply each event. `tabs_changed` replaces the tabs of one worktree and drops the panes and agents that left its layouts. `headless_client.py` `fold` is a copy in about 40 lines. |
+| Event fold | `applySnapshot` and `applyFrame` in `daemonSync.ts` | Start from `subscribe`, then apply each event. `tabs_changed` replaces the tabs of one worktree and drops the panes and agents that left its layouts. `headless_client.py` `fold` is a copy in about 40 lines. |
 | "Needs me" | `needsMeItem` in `activityModel.ts` | Copy the rule. An unresolved checkpoint needs a person. An unresolved crash needs a person while it is not viewed. A `waiting` item needs a person while it is not viewed and its agent still waits. `Store::activity_list` in the daemon has the same rule for `needs_me`. |
 | Sort, filter, group | `homeQuery.ts`, `order.ts` | Copy them, or use the pure modules. The manual order lives in the UI state blob. |
-| Row lines | `rowGroups` and `leadLine` in `rowModel.ts` (pure), `useRowInput` in `WorktreeLines.tsx` (store and addon slots) | Copy the groups and their order: problems, agents, apps. Links and app lines come from GUI addon slots. |
+| Row lines | `rowGroups` and `leadLine` in `rowModel.ts` (pure), `useRowInput` in `rowInput.ts` (store and addon slots) | Copy the groups and their order: problems, agents, apps. Links and app lines come from GUI addon slots. |
 | Zoom | `State.zoomed` in `store.ts` | `pane_zoom` only sends a `zoom_request` event. The daemon does not keep zoom. |
 | Focus | `focus_request` event, `State.focusRequest` | Each client decides what focus means. |
 | UI state | `ui_state_get`, `ui_state_set`: one JSON value in the `kv` table | The daemon does not check it. `sanitizeUi` checks it on load. There is one blob for all clients. A second client must not write it, or it replaces the GUI view state. |
@@ -138,7 +138,7 @@ live without them.
 
 1. Connect to `<data dir>/tomod.sock` (or `$TOMO_SOCKET`). Send `hello`
    with `protocol: 3`, then `subscribe`.
-2. Keep the snapshot. Apply each event as `applyFrame` in `store.ts` does.
+2. Keep the snapshot. Apply each event as `applyFrame` in `daemonSync.ts` does.
    Ignore an event that you do not know.
 3. Send `pane_attach` for each pane that you show, and decode
    `pane_output`. Send `pane_detach` when you stop.

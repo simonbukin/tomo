@@ -93,3 +93,49 @@ On `main`, no built-in addon fills `views`, `commands`, `inspectorSections`,
 
 Keep the addon's CSS beside it and import it from `app/src/styles/index.css`.
 Use the tokens in `app/src/styles/tokens.css`, so that a theme restyles it.
+
+## Make an addon and reload it while it runs
+
+Put the GUI part in `app/src/addons/<name>/`: `index.ts` exports the
+`Addon`, and each component goes in its own `.tsx` file. Add the addon to
+`builtins` in `app/src/addons/index.ts`. Start the app in development:
+
+```bash
+cargo build -p tomod -p tomo-cli
+TOMO_DATA_DIR=/tmp/tomo-dev pnpm --dir app tauri dev
+```
+
+`tauri dev` starts Vite (`pnpm dev`). Vite sends each saved file to the
+window, and React Fast Refresh swaps it in place:
+
+- A component file (`.tsx`) of an addon or of the shell, for example
+  `Sidebar.tsx`, `Tabs.tsx`, or `Dialogs.tsx`: the component changes, and
+  the window keeps its state.
+- A model file (`.ts`), for example `state.ts` or `model.ts` of an addon:
+  the modules that import it run again, and the store keeps its data.
+- A stylesheet: the styles change at once.
+
+Two rules keep this true. Obey them in addon code and in the shell:
+
+1. A `.tsx` file exports only components. Put a function, a hook, a
+   constant, or a context in a `.ts` file beside it. Fast Refresh cannot
+   swap a `.tsx` file that exports something else, so the window reloads.
+2. `app/src/store.ts` imports no addon, and no module that imports an
+   addon. The store holds the state. If an addon edit runs `store.ts` again,
+   the window loses its state. `daemonSync.ts` applies the snapshot and the
+   events, and `bindings.ts` adds the addon shortcuts, so that `store.ts`
+   stays out of the addon import chain.
+
+Vite prints `hmr invalidate ... Could not Fast Refresh` when a file breaks
+rule 1, and `page reload` when the window reloads.
+
+Some changes need more than a save:
+
+- An edit to `store.ts` or `main.tsx` reloads the window.
+- An addon reads the snapshot only when the window connects. After you add
+  an addon to `builtins`, restart `tauri dev`.
+- A change to the daemon part of an addon (`crates/tomod/src/addons/`) or to
+  the wire types needs a new daemon. Run `cargo build -p tomod`, then
+  `target/debug/tomo daemon stop` with the same `TOMO_DATA_DIR`. The app
+  starts the new daemon.
+- A change to the Tauri host (`app/src-tauri`) rebuilds and restarts the app.

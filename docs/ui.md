@@ -406,8 +406,8 @@ provider and the Tauri drop listener are in `terminalHooks.ts`.
 `MenuItems` renders the declarative `MenuItem[]` shape that `menus.ts`
 builds. Pass a function so the items are computed when the menu opens.
 `AnchoredMenu` opens a menu at a point or next to an element; `MenuHost.tsx`
-uses it for every `openMenu(e, items)` call and puts focus back where it was,
-a terminal included. It renders a zero-size hidden `Menu.Trigger` at the
+uses it for every `openMenu(e, items)` call from `contextMenu.ts` and puts
+focus back where it was, a terminal included. It renders a zero-size hidden `Menu.Trigger` at the
 anchor on purpose: Base UI registers a root menu's floating node through its
 trigger, and a root without one closes itself (reason `sibling-open`) as soon
 as a submenu opens.
@@ -685,7 +685,7 @@ Each sidebar has three modes (`leftMode`, `rightMode` in UI state):
   file menu: open in pane, open in editor, reveal in finder, copy path, copy
   relative path (`fileMenu` in `menus.ts`).
 - The rail and the open inspector read one table of id, label, and icon in
-  `app/src/sections.tsx`. `SectionLabel` draws each inspector heading: the
+  `app/src/rail.ts`. `SectionLabel` draws each inspector heading: the
   icon, the lowercase label, then the control of the section (`refresh`,
   `show`, or a count). An addon section calls `SectionLabel` with its own
   id, so it gets the icon of its `inspectorSections` entry.
