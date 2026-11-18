@@ -98,10 +98,10 @@ const STYLE_ID = "tomo-theme";
 // ground the app last settled on rather than on whatever the OS prefers.
 const SCHEME_KEY = "tomo.theme.scheme";
 
-/** The theme's own CSS first, then the resolved palette, so that a `[theme]` color wins over the theme. */
+/** The theme's own CSS first, then the resolved palette. `:root:root` outranks every stylesheet's `:root`, whatever order they load in, so the palette and a `[theme]` color always win. */
 export function themeStyle(theme: ResolvedTheme): string {
   const vars = Object.entries(cssVars(theme.palette)).map(([name, value]) => `${name}: ${value};`).join(" ");
-  return `${theme.css}\n:root { ${vars} }\n`;
+  return `${theme.css}\n:root:root { ${vars} }\n`;
 }
 
 export function applyTheme(root: HTMLElement, theme: ResolvedTheme): void {

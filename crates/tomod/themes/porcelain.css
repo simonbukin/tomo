@@ -45,3 +45,43 @@
   --dur-hover: 0ms;
   --backdrop: rgba(0, 0, 0, 0.18);
 }
+
+/* grounds: chrome is darker than the panes, the panes sit on a canvas */
+.sidebar, .rail, .rightbar, .tabbar, .column-head, .bottom-strip { background: var(--chrome); }
+.layout-root { background: var(--canvas); padding: 8px; }
+.splitter, .splitter:hover { background: transparent; }
+.splitter-horizontal { width: 8px; }
+.splitter-vertical { height: 8px; }
+body.resizing-h .splitter-horizontal, body.resizing-v .splitter-vertical { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+
+/* panes are cards; the focused one has an accent line */
+.pane { border-radius: var(--radius-md); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
+.pane-active { box-shadow: inset 0 0 0 1px var(--accent); }
+.pane-legend { box-shadow: inset 0 -1px 0 var(--line); }
+
+/* selection is a tint, never an inversion */
+::selection { background: var(--accent-soft); color: var(--fg); }
+.glide { background: var(--tint); border-radius: var(--radius-sm); }
+.tab-active, .tab-active:hover { color: var(--fg); }
+.side-row[aria-current], .rail-btn[aria-current], .rail-wt[aria-current], .seg-active, .seg-active:hover,
+.settings-tab[aria-current="page"], .settings-tab[aria-current="page"]:hover, .file-selected, .file-selected:hover,
+.palette-active, .menu-item[data-highlighted], .select-item[data-highlighted], .combobox-item[data-highlighted],
+.tab-newdrop-over, .tab-pane-over, .key-capture.recording { background: var(--tint); color: var(--fg); }
+.palette-active mark { background: var(--accent-soft); }
+.rail-wt[aria-current] .state-none, .rail-wt[aria-current] .state-idle { box-shadow: inset 0 0 0 1px var(--fg-3); }
+
+/* worktree rows: pills with a gap, a tint when open */
+.wt-row { margin: 2px 6px; padding-left: calc(var(--inset) - 6px); border-radius: var(--radius); box-shadow: none; }
+.wt-row:hover { background: var(--tint-hover); }
+.wt-active, .wt-active:hover { background: var(--tint); color: var(--fg); box-shadow: none; }
+.wt-active :is(.wt-name, .wt-links, .wt-flag, .wt-main-star, .wt-pin) { color: var(--fg); }
+.wt-active :is(.wt-branch, .wt-line-text, .wt-line-label) { color: var(--fg-2); opacity: 1; }
+.wt-active :is(.wt-ticker, .wt-link-more, .wt-more) { color: var(--fg-2); background: none; opacity: 1; }
+.wt-active .wt-link-stack, .wt-active:hover .wt-link-stack { --link-ring: var(--chrome); }
+
+/* tabs: rounded cells with a gap */
+.tab { border-radius: var(--radius-sm); }
+
+/* floating surfaces: rounded, one soft shadow */
+.menu-popup, .select-popup, .combobox-popup, .popover-popup, .dialog-popup, .palette, .hover-card { border-radius: var(--radius); }
+button.primary, .btn-default { background: var(--accent); color: var(--bg); border-radius: var(--radius-sm); }
