@@ -237,3 +237,44 @@
 [data-look="herdr"] .agents-row:has(> .mark[data-mark="needs"]) > .agents-state { font-size: 0; }
 [data-look="herdr"] .agents-row:has(> .mark[data-mark="needs"]) > .agents-state::after { margin-left: 0; }
 @media (prefers-reduced-motion: reduce) { [data-look="herdr"] .mark { animation: none; } }
+
+/* ---- global views: a view is a lit card on the canvas, like a pane. Its bar holds pill controls on the card, a list
+   is pill rows in an 8px inset with no rules, and meta text is in the text face with even digits. */
+[data-look="herdr"] .center { background: var(--canvas); }
+[data-look="herdr"] :is(.home, .activity, .agents, .apps, .reviews) { margin: var(--pane-pad); border-radius: var(--pane-radius); background: var(--bg); box-shadow: var(--pane-frame); }
+[data-look="herdr"] :is(.home-bar, .activity-bar, .agents-bar, .apps-bar, .reviews-bar, .home-lenses) { align-items: center; gap: 6px; height: 44px; padding: 0 8px; box-shadow: none; color: var(--fg-2); }
+[data-look="herdr"] :is(.agents-bar, .apps-bar) { padding: 0 18px; }
+[data-look="herdr"] :is(.home-bar, .home-lenses) > *, [data-look="herdr"] :is(.activity-bar, .agents-bar, .apps-bar, .reviews-bar) > .segmented { align-self: center; box-shadow: none; }
+[data-look="herdr"] .skeleton-row { margin: 0 8px; padding: 0 10px; border-bottom: none; }
+[data-look="herdr"] .home-bar > :is(.ghost, button) { height: 28px; padding: 0 10px; border-radius: var(--control-radius); color: var(--fg-2); }
+[data-look="herdr"] .home-bar > :is(.ghost, button):hover { background: var(--tint-hover); color: var(--fg); }
+[data-look="herdr"] .home-bar > .faint { padding-left: 4px; font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
+[data-look="herdr"] .home-search { align-self: center; height: 30px; padding: 0 10px; border-radius: 8px; background: var(--chrome); box-shadow: inset 0 0 0 1px var(--line); }
+[data-look="herdr"] .home-search input { height: 30px; background: none; }
+[data-look="herdr"] .home-search:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
+[data-look="herdr"] .segmented { align-self: center; gap: 2px; padding: 3px; border-radius: 8px; background: var(--chrome); box-shadow: none; }
+[data-look="herdr"] .seg { height: 24px; min-height: 24px; padding: 0 10px; border-radius: 6px; font-weight: 500; }
+[data-look="herdr"] .seg:hover { background: none; color: var(--fg); }
+[data-look="herdr"] .segmented > .glide { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+[data-look="herdr"] :is(.home-greet, .scope-home) { padding: 16px 18px 12px; box-shadow: none; }
+[data-look="herdr"] .home-status { margin-top: 4px; }
+[data-look="herdr"] :is(.scope-kind, .scope-path) { font-family: var(--font-ui); }
+[data-look="herdr"] .scope-actions { gap: 6px; height: auto; margin: 12px 0 0; box-shadow: none; }
+[data-look="herdr"] .scope-actions > :is(*, button.link) { height: 28px; padding: 0 10px; border-radius: var(--control-radius); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+[data-look="herdr"] :is(.repo-list, .agents-list, .apps-list, .activity-day, .reviews-group) { padding: 0 8px; }
+[data-look="herdr"] :is(.repo-list-head, .agents-head, .apps-head) { height: 30px; padding: 0 10px; box-shadow: none; font-size: 11.5px; font-weight: 500; color: var(--fg-3); }
+[data-look="herdr"] :is(.repo-list-row, .agents-row, .apps-row, .activity-row, .reviews-row) { height: 32px; padding: 0 10px; border-radius: var(--row-radius); box-shadow: none; transition: none; }
+[data-look="herdr"] :is(.repo-list-row, .agents-row, .apps-row, .activity-row, .reviews-row):hover { background: var(--tint-hover); }
+[data-look="herdr"] :is(.repo-list-row .num, .agents-where, .agents-elapsed, .apps-where, .activity-time) { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
+[data-look="herdr"] :is(.home, .activity, .agents, .apps, .reviews) .section-label { height: 34px; padding: 0 10px; box-shadow: none; font-size: 11.5px; font-weight: 500; color: var(--fg-3); }
+[data-look="herdr"] .reviews-group-head:hover { background: none; color: var(--fg); }
+[data-look="herdr"] :is(.scope-cards, .board-cards) { gap: 8px; padding: 8px; }
+[data-look="herdr"] :is(.scope-cards, .board-cards) > :is(.card, .card-new), [data-look="herdr"] .board-col { box-shadow: none; }
+[data-look="herdr"] .card { padding: 10px 12px 12px; border-radius: var(--pane-radius); background: var(--chrome); box-shadow: inset 0 0 0 1px var(--line); transition: none; }
+[data-look="herdr"] .card:hover { background: color-mix(in srgb, var(--fg) 4%, var(--chrome)); }
+[data-look="herdr"] .card-attention::after { border-radius: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--waiting) 55%, transparent); }
+[data-look="herdr"] :is(.card-sub, .card-branch) { font-family: var(--font-ui); }
+[data-look="herdr"] .card-new { border-radius: var(--pane-radius); box-shadow: inset 0 0 0 1px var(--line); }
+[data-look="herdr"] .card-new:hover { background: var(--tint-hover); color: var(--fg); }
+[data-look="herdr"] .empty-state { gap: 6px; }
+[data-look="herdr"] .empty-state > :first-child { color: var(--fg); font-weight: 500; }
