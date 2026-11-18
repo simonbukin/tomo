@@ -87,16 +87,6 @@ export const agentSpawnSchema = z.object({
     extra_args: z.array(z.string())
 });
 
-export const agentationActivitySchema = z.literal("annotations_sent");
-
-export const annotationSchema = z.object({
-    text: z.string(),
-    url: z.string(),
-    selector: z.string().nullable(),
-    element_text: z.string().nullable(),
-    rect: z.tuple([z.number(), z.number(), z.number(), z.number()]).nullable()
-});
-
 export const archiveResultSchema = z.object({
     worktree_id: z.string(),
     branch: z.string().nullable(),
@@ -277,17 +267,6 @@ export const systemStatsSchema = z.object({
 });
 
 export const searchSourceSchema = z.union([z.literal("file"), z.literal("terminal"), z.literal("session"), z.literal("activity")]);
-
-export const evidenceBundleSchema = z.object({
-    source: z.string(),
-    worktree_id: z.string(),
-    url: z.string().nullable(),
-    action_id: z.string().nullable(),
-    annotations: z.array(annotationSchema),
-    instruction: z.string(),
-    markdown: z.string().optional(),
-    note_count: z.number().optional()
-});
 
 export const fileTextSchema = z.object({
     path: z.string(),

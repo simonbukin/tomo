@@ -2,7 +2,6 @@
 //! Core never imports this module. Only `main.rs` and `dispatch.rs` do.
 
 pub mod actions;
-pub mod agentation;
 pub mod github;
 pub mod linear;
 pub mod runtime;
@@ -41,7 +40,7 @@ pub fn seams() -> Seams {
         worktree_files: vec![actions::FILE],
         pane_exited: vec![actions::exited],
         process_polled: vec![runtime::scan, actions::adopt],
-        hook_events: [actions::HOOK_EVENTS, runtime::HOOK_EVENTS, agentation::HOOK_EVENTS, github::HOOK_EVENTS].concat(),
+        hook_events: [actions::HOOK_EVENTS, runtime::HOOK_EVENTS, github::HOOK_EVENTS].concat(),
     }
 }
 
@@ -65,7 +64,7 @@ mod tests {
 
     const COMPOSITION_ROOTS: [&str; 3] = ["tomod/src/main.rs", "tomod/src/dispatch.rs", "tomo-proto/src/lib.rs"];
     const MODULE_NOUNS: [&str; 2] = ["addons::", "mod addons"];
-    const OWNED_NOUNS: [(&str, &[&str]); 7] = [
+    const OWNED_NOUNS: [(&str, &[&str]); 6] = [
         (
             "runtime",
             &[
@@ -122,7 +121,6 @@ mod tests {
                 "action_def",
             ],
         ),
-        ("agentation", &["agentation", "evidencebundle", "evidence_text", "evidence_title", "annotationssend", "annotations_send", "annotation.sent"]),
         ("linear", &["linearissue", "linearstatus", "linearlink", "linearviewer", "linear_get", "linearget", "linear_changed", "linearchanged", "linear_login", "linearlogin", "linear_logout", "linearlogout", "tomo.linear"]),
     ];
 
@@ -146,18 +144,16 @@ mod tests {
     }
 
     const CORE_ACTIVITY_FILES: [&str; 4] = ["tomod/src/activity.rs", "tomod/src/store.rs", "tomod/src/events.rs", "tomo-proto/src/activity.rs"];
-    const ADDON_ACTIVITY_NOUNS: [&str; 12] = [
+    const ADDON_ACTIVITY_NOUNS: [&str; 10] = [
         "actionactivity",
         "runtimeactivity",
         "githubactivity",
-        "agentationactivity",
         "action_started",
         "action_stopped",
         "action_completed",
         "action_crashed",
         "endpoint_discovered",
         "endpoint_repeat",
-        "annotations_sent",
         "pr_merged",
     ];
 

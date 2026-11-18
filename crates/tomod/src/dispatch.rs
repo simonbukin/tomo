@@ -1,6 +1,6 @@
 //! Composition root: sends each addon `Call` to its addon, and every other `Call` to Core.
 
-use crate::addons::{actions, agentation, github, linear, runtime, towns, usage};
+use crate::addons::{actions, github, linear, runtime, towns, usage};
 use crate::daemon::{ok, Daemon, Inner};
 use serde_json::Value;
 use std::sync::Arc;
@@ -33,7 +33,6 @@ pub async fn handle(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<
         Call::LinearGet { refresh } => linear::get(daemon, refresh).await,
         Call::LinearLogin { key } => linear::login(daemon, key).await,
         Call::LinearLogout => linear::logout(daemon).await,
-        Call::AnnotationsSend { pane_id, bundle } => agentation::send(daemon, &pane_id, &bundle),
         Call::ReviewList { refresh } => github::reviews::list(daemon, refresh).await,
         Call::ReviewOpen { repo_id, number } => github::reviews::open(daemon, repo_id, number).await,
         call => daemon.handle(client_id, call).await,

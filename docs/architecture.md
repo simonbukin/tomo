@@ -172,9 +172,9 @@ worktree discovered, created, before_archive, archived, restored,
 tags_changed; pane created and closed; agent started, working, waiting,
 idle, exited; attention created; checkpoint created and resolved.
 An addon registers the events it fires through the `hook_events` seam, and
-adds its own fields to an event under its own key. Here the Actions,
-Runtime, and Agentation addons register theirs: action started, exited, and
-crashed; runtime endpoint discovered and removed; annotation sent.
+adds its own fields to an event under its own key. Here the Actions
+and Runtime addons register theirs: action started, exited, and crashed;
+runtime endpoint discovered and removed.
 Each event runs the matching `[[hooks]]`
 entries from `config.toml` as ordinary processes with the event JSON on
 stdin. A hook that wants to change Tomo calls the `tomo` CLI, so the GUI,
@@ -225,16 +225,6 @@ The browser code has three homes: `crates/tomod/src/features/browser.rs`
 `app/src/browser/` (the pane view, the open-url calls, the CSS), and
 `app/src-tauri/src/browser.rs` (the child webviews). Browser stays a
 built-in pane kind and not an addon; see "Milestone 6 result: Browser" in
-[addons.md](addons.md).
-
-Agentation is an addon on top of Browser. `annotations_send`
-(`crates/tomod/src/addons/agentation/`) turns an `EvidenceBundle` into plain
-text, types it into an agent pane with the Core `Daemon::paste_to_agent`
-(one bracketed paste), records an `annotations_sent` activity event, and runs
-the `annotation.sent` hooks. Browser reaches Agentation only through the
-`browserToolbar` slot and the page-load and close hook lists in
-`app/src-tauri/src/lib.rs`. The overlay bundle loads into a page only while
-Annotate is on. See "Milestone 7 result: Agentation" in
 [addons.md](addons.md).
 
 Why the daemon owns the pane but not the page: the layout, the restore
@@ -292,8 +282,8 @@ Actions, hooks, and adapters inherit the new `PATH`.
 ## Addons
 
 An addon is an optional opinion in its own source folder. Core never
-imports it. Seven addons exist. `main` ships Actions, Runtime, and GitHub;
-`simon-main` adds Towns, Linear, Usage, and Agentation:
+imports it. Six addons exist. `main` ships Actions, Runtime, and GitHub;
+`simon-main` adds Towns, Linear, and Usage:
 
 - Towns
   - `crates/tomo-proto/src/addons/towns.rs`: wire types
@@ -319,10 +309,6 @@ imports it. Seven addons exist. `main` ships Actions, Runtime, and GitHub;
   - `crates/tomo-proto/src/addons/runtime.rs`: wire types
   - `crates/tomod/src/addons/runtime/`: the `lsof` scan, the protocol probe, `runtime_list`, the monitor tick seam
   - `app/src/addons/runtime/`: the runtime button, the endpoint menu, the NOW signal, the "Open App" link
-- Agentation
-  - `crates/tomo-proto/src/addons/agentation.rs`: wire types
-  - `crates/tomod/src/addons/agentation/`: the `annotations_send` handler
-  - `app/src/addons/agentation/`: the browser toolbar item, and `app/src-tauri/src/agentation.rs` for the host hooks
 
 Composition roots name the addons: `crates/tomod/src/main.rs`,
 `crates/tomod/src/addons/mod.rs`, `crates/tomod/src/dispatch.rs`, `lib.rs`
@@ -387,9 +373,8 @@ one rule, in `Store::activity_list` and `needsMeItem`.
 `PaneState.stop_intent` is how `Daemon::on_exit` tells a crash from a
 stop. See [runtime.md](runtime.md) and [activity.md](activity.md).
 
-Phase 3 adds `Pane.kind` and `Pane.url`, the calls `browser_open`,
-`browser_navigate`, and `annotations_send`, the `activity_added` event, and
-the `annotation.sent` hook event.
+Phase 3 adds `Pane.kind` and `Pane.url`, the calls `browser_open` and
+`browser_navigate`, and the `activity_added` event.
 
 ## IPC
 

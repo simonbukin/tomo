@@ -4,8 +4,8 @@
 
 Tomo keeps everything (worktrees, terminals, agents and so on) organized. The rest is up to you!
 
-> **You are on `simon-main`: my own Tomo.** It is `main` plus four more addons
-> (Towns, Linear, Usage, Agentation) and my config in
+> **You are on `simon-main`: my own Tomo.** It is `main` plus three more addons
+> (Towns, Linear, Usage) and my config in
 > `personal/config.toml`. `scripts/install.sh --with-config` installs that
 > config and keeps a backup of yours. Want a clean start? Use `main`.
 
@@ -34,11 +34,10 @@ Tomo keeps everything (worktrees, terminals, agents and so on) organized. The re
 
 ## My stuff
 
-Only on `simon-main`: four more addons and my config.
+Only on `simon-main`: three more addons and my config.
 
 - **Linear**: the issue that a branch names, in its state color, on the worktree row, in the hover card, and in `⌘K` search. Read only.
 - **Usage**: how much of each provider's allowance is used, in the bottom strip.
-- **Agentation**: notes on a browser page go straight into a live agent pane.
 - **Towns**: each new worktree gets the name of a Japanese town, and Tomo keeps the towns you unlocked.
 - **My config**: tabs only with no splits, the slab-dark theme, and a setup hook that copies the `.env` files and runs `pnpm install` in a new worktree.
 

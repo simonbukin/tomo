@@ -22,9 +22,6 @@ Paths without a prefix are in `crates/tomod/src/` (daemon), `crates/tomo-proto/s
 | towns | core metadata | the create path sets `metadata.display_name` and calls `meta_upsert` |
 | runtime | actions | **Removed in milestone 3.** `observe` reads the Core `PaneSource` of the pane: `RuntimeEndpoint.action_id` comes from `PaneSource::action_id`, and `label` from the source label. `HookAction` and `HookEvent.action` are Core hook envelope types. `endpointLabel(e)` reads only the endpoint. The runtime Activity view reads the pane source label. Before: `observe` read `row.action_id` and `inner.actions` (runtime.rs:95-120), and the GUI read `State.actions` |
 | actions | runtime | **Removed in milestone 4.** Neither addon names the other. The Runtime addon owns `State.endpoints`, draws the arrow in an Action button through the `sourceMark` slot, gives that button its open and copy items through `sourceMenu`, and asks the owner of a pane source for restart and stop through `paneSource`. Before: the topbar arrow (`liveEndpointFor`), `runningActionItems`, and the `endpointMenu` slot read `RuntimeEndpoint.action_id` and the core client `State.endpoints` |
-| agentation | browser | **Changed in milestone 7.** Browser calls the `BROWSER_PAGE_LOADED` and `BROWSER_CLOSED` lists in `app/src-tauri/src/lib.rs` and renders the `browserToolbar` slot; Agentation calls `browser_webview` and listens to `browser://feedback`. Browser code names no Agentation. Before: the re-inject in `browser_create`, the flag removal in `browser_close`, and all UI in `BrowserPane.tsx` |
-| agentation | actions | **Changed in milestone 3.** `AnnotationsSend` takes the runtime line from the source label of a running pane with that Action id (before: `action_def(bundle.action_id)`, daemon.rs:2364-2371); `EvidenceBundle.action_id` stays |
-| agentation | agents | live agent check in `inner.agents`, PTY write, `agentsOf`, `KIND_LABEL` |
 | usage | agent providers | `UsageSnapshot.provider: AgentKind`; `fetch_all` names `fetch_claude`, `fetch_codex` (usage.rs:265-277); `bottomModel.ts:15` filters `"pi"` |
 | checkpoint (core) | runtime | **Removed in milestone 4.** `CheckpointBanner` and the `checkpoint_created` Activity view ask the `appUrl` slot, which returns nothing without Runtime. Before: `WorktreeHeader.tsx:141-152` and `Activity.tsx:84-86` read the first HTTP endpoint |
 | terminal (core) | browser | Cmd-click on a URL calls `openEndpoint`, which calls `openInBrowser` (`terminalHooks.ts:16`, `actions.ts:300-303`) |
@@ -182,9 +179,8 @@ Background work: the daemon has no poller. Each `pr_status` call starts one
 below is gone from Core, except these, which "Milestone 3 result: Actions"
 in [addons.md](addons.md) explains: `Pane.action_id` (now derived from the
 Core `Pane.source`), `HookEvent.action` and `HookAction` (the Core hook
-envelope, which runtime events also fill), `AttentionKind::Crash` (a Core
-attention kind that Actions raises), and `EvidenceBundle.action_id`
-(agentation). The `panes.action_id` column stays in old databases and is
+envelope, which runtime events also fill), and `AttentionKind::Crash` (a Core
+attention kind that Actions raises). The `panes.action_id` column stays in old databases and is
 not read. `Inner.actions` is now the addon's own map. The seams are
 `worktree_files` (discovery and watcher) and `pane_exited`. `restore` and
 `reopen.rs` need no seam, because the source is in memory only. The line
@@ -206,7 +202,6 @@ explicit run.
 | lib.rs:757 | `Pane.action_id` | **leak** | becomes an opaque provenance label |
 | lib.rs:942-943 | `AttentionKind::Crash` | **leak** | |
 | lib.rs:995-998 | `ActivityKind::ActionStarted/Stopped/Completed/Crashed` | **leak** | |
-| lib.rs:1077 | `EvidenceBundle.action_id` | leak (agentation) | |
 | lib.rs:1191 | `Snapshot.actions` | fine (composition root) | |
 
 ### Daemon
@@ -397,45 +392,6 @@ The webview closes when the pane unmounts.
 - Config: none.
 - Docs: `browser.md`, `architecture.md`, `cli.md`, `keyboard.md`, `ui.md`, `diagnostics.md`, `notifications.md`, `state-and-recovery.md`, `README.md`.
 
-## Agentation
-
-**Status after milestone 7:** moved. The types are in
-`tomo-proto/src/addons/agentation.rs`, the handler in
-`tomod/src/addons/agentation/`, the toolbar and the page source in
-`app/src/addons/agentation/`, and the host part in
-`app/src-tauri/src/agentation.rs`. See "Milestone 7 result: Agentation" in
-[addons.md](addons.md). The table below is the map from milestone 0; its line
-numbers are old.
-
-Background work: one in-page React root for each annotated webview. It is
-injected again on each page load while annotation is on. Notes live in
-`localStorage` for each path. No daemon or GUI timers.
-
-| Location | Symbol | Class | Note |
-|---|---|---|---|
-| lib.rs:156 | `Call::AnnotationsSend { pane_id, bundle }` | fine (composition root) | |
-| lib.rs:512 | `HOOK_EVENTS` `annotation.sent` | fine (composition root) | |
-| lib.rs:1000 | `ActivityKind::AnnotationsSent` | **leak** | |
-| lib.rs:1063-1086 | `Annotation`, `EvidenceBundle` | fine (move) | the GUI always sends `annotations: []` |
-| daemon.rs:2351-2391 | `AnnotationsSend` arm | **seam** | needs a Core "paste into a live agent pane" operation plus activity and hook |
-| daemon.rs:2423-2447 | `evidence_text`, `evidence_title` | leak (move) | |
-| daemon.rs:2451-2453 | `pasted` (bracketed paste) | fine | generic, stays in Core |
-| store | no table; `activity` rows `annotations_sent` with the bundle | fine | |
-| CLI | none | fine | raw RPC only |
-| src-tauri lib.rs:180-187, 286-319, 354-356 | `AGENTATION_JS`, `AnnotatePanes`, `browser_set_annotate`, `browser_clear_annotations`, `feedback_pane`, `browser_feedback` | fine | |
-| src-tauri lib.rs:229-231, 278 | inject in `browser_create`, cleanup in `browser_close` | **leak into browser** | page-load and close hooks |
-| src-tauri capabilities/browser.json | remote `http(s)` pages may invoke `browser_feedback` | seam (security) | |
-| app/agentation/ (`entry.tsx`, `markdown.ts`), `vite.agentation.config.ts`, `package.json` script | build | fine | |
-| BrowserPane.tsx:16-28, 60-62, 94-157, 200-220 | feedback state, listener, send menu, toolbar | **leak into browser** | browser toolbar slot |
-| Activity.tsx:75 | `annotations_sent` shown as "You" | leak | |
-| styles/terminal.css:58-59 | `.browser-annotate-on`, `.browser-count` | leak | |
-
-- Rust: `daemon.rs::evidence_text_lists_annotations_in_order`, `evidence_text_uses_the_markdown_body`; Tauri `feedback_pane_comes_from_the_label_and_gates_copy_and_submit`, `agentation_script_injects_once_then_toggles`.
-- Vitest: `app/agentation/markdown.test.ts` (2).
-- Torture: `browser.sh` section 5.
-- Config: hooks `annotation.sent`.
-- Docs: `browser.md:67-200`, `architecture.md`.
-
 ## Activity projections
 
 **Status after the Activity kind seam:** the closed `ActivityKind`, the
@@ -462,7 +418,6 @@ request.
 | `ActionCompleted` | actions | daemon.rs:864 |
 | `ActionCrashed` | actions | daemon.rs:1327-1332 |
 | `EndpointDiscovered` | runtime | runtime.rs:217-221 |
-| `AnnotationsSent` | agentation | daemon.rs:2373-2385 (builds the struct directly) |
 | `StateChanged` | core metadata | daemon.rs:1796-1799 |
 | `Archived` | core archive | daemon.rs:1438-1441 |
 | `Restored` | core archive | daemon.rs:1518-1520 |
@@ -494,7 +449,7 @@ Six of the 16 variants belong to addons.
 - Vitest: `activity.test.ts`, `delight.test.tsx`, `previews.test.ts`, `notifyRoute.test.ts`, `notify.test.ts`, `shell/shell.test.tsx`, `homeQuery.test.ts`.
 - Torture: `activity.sh` (25), parts of `runtime.sh`, `browser.sh`, `diagnostics.sh`, `agents.sh`.
 - Config: none; `KEEP = 10_000` is a constant.
-- Docs: `activity.md` (omits `annotations_sent`), `data-model.md`, `architecture.md`, `ui.md`, `notifications.md`.
+- Docs: `activity.md`, `data-model.md`, `architecture.md`, `ui.md`, `notifications.md`.
 
 ## Agent providers
 

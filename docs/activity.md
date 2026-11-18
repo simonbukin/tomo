@@ -30,13 +30,11 @@ that link is what `--needs-me` uses.
 | `action_crashed`      | actions    | A pane-mode Action exited with another code, unrequested    | the crash item      |
 | `endpoint_discovered` | runtime    | An owned process listens on a port; once per worktree and port per 60 s | |
 | `pr_merged`           | github     | `pr_status` (the inspector or `tomo pr`) saw the pull request become merged | |
-| `annotations_sent`    | agentation | `annotations_send` pasted browser notes into a live agent pane |                  |
 
 Every event has `id`, `kind`, `occurred_at_ms`, `worktree_id`, `pane_id`,
 `agent_kind`, `title`, `detail`, `payload`, and `attention_id`. `payload`
 is JSON. `action_crashed` carries `action_id`, `exit_code`, and `pane_id`,
-so a client can offer Logs and Restart. `annotations_sent` carries the
-`EvidenceBundle`, and its `detail` is the page URL.
+so a client can offer Logs and Restart.
 
 ## Kinds and owners
 
@@ -46,11 +44,11 @@ A kind is a string on the wire and in the `activity.kind` column
 - **Core kinds** are the enum `CoreActivity` in the same file.
 - **Addon kinds** are one enum for each addon in
   `crates/tomo-proto/src/addons/<name>.rs`: `ActionActivity`,
-  `RuntimeActivity`, `GitHubActivity`, `AgentationActivity`. Each enum
+  `RuntimeActivity`, `GitHubActivity`. Each enum
   implements `ActivityKinds`, so the daemon writes
   `activity::event(ActionActivity::Crashed, ...)` and the kind string comes
   from the serde name.
-- A new addon kind uses the string `<addon>.<name>`. The seven addon kinds in
+- A new addon kind uses the string `<addon>.<name>`. The six addon kinds in
   the table above keep their older snake_case strings, because stored rows
   and installed CLIs decode them.
 - The daemon keeps a kind string that it does not know. It reads back

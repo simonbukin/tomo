@@ -51,7 +51,7 @@ describe("addon boundary", () => {
 
   it("core activity files do not name an addon activity kind", () => {
     const coreActivityFiles = ["../Activity.tsx", "../activityKinds.ts", "../activityModel.ts", "../glyphs.ts"];
-    const addonKind = /action_(started|stopped|completed|crashed)|endpoint_discovered|annotations_sent|pr_merged|ActionActivity|RuntimeActivity|GitHubActivity|AgentationActivity/;
+    const addonKind = /action_(started|stopped|completed|crashed)|endpoint_discovered|annotations_sent|pr_merged|ActionActivity|RuntimeActivity|GitHubActivity/;
     expect(coreActivityFiles.filter((path) => sources[path] === undefined)).toEqual([]);
     expect(coreActivityFiles.filter((path) => addonKind.test(sources[path]!))).toEqual([]);
   });
@@ -72,14 +72,6 @@ describe("addon boundary", () => {
       const noun = inFolder(path, "runtime") ? actionNoun : inFolder(path, "actions") ? runtimeNoun : null;
       return noun ? text.split("\n").flatMap((line, i) => (noun.test(line) ? [`${path}:${i + 1}: ${line.trim()}`] : [])) : [];
     });
-    expect(offenders).toEqual([]);
-  });
-
-  it("core client files do not name Agentation", () => {
-    const agentationNoun = /agentation|annotat|EvidenceBundle|browser_feedback|browser:\/\/feedback/i;
-    const offenders = Object.entries(sources)
-      .filter(([path]) => !inAddons(path))
-      .flatMap(([path, text]) => text.split("\n").flatMap((line, i) => (agentationNoun.test(line) ? [`${path}:${i + 1}: ${line.trim()}`] : [])));
     expect(offenders).toEqual([]);
   });
 

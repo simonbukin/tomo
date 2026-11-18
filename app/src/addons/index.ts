@@ -3,7 +3,6 @@ import type { State } from "../store";
 import type { Id, Worktree } from "../types";
 import type { ComponentType } from "react";
 import { actions } from "./actions";
-import { agentation } from "./agentation";
 import { github } from "./github";
 import { linear } from "./linear";
 import { runtime } from "./runtime";
@@ -13,7 +12,7 @@ import type { Addon, AppLine, BrowserToolbarProps, GlobalView, InspectorSection,
 import { usage } from "./usage";
 
 /** The composition root of the GUI: every built-in addon, in render order. Core client files reach addons only through this module. */
-export const builtins: readonly Addon[] = [towns, github, linear, usage, actions, runtime, agentation];
+export const builtins: readonly Addon[] = [towns, github, linear, usage, actions, runtime];
 
 export const addonSummaries = (): { id: string; label: string; description: string; slots: number }[] =>
   builtins.map((a) => ({

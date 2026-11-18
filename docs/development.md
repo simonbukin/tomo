@@ -19,7 +19,6 @@ crates/tomod/              daemon
   src/addons/usage/        provider usage: Claude and Codex adapters, last result, poll, usage_get, notices
   src/addons/actions/      repo Actions: .tomo.toml parser, calls, reload and pane exit seams
   src/addons/runtime/      runtime endpoints: the lsof scan, endpoint rules, runtime_list, endpoint activity
-  src/addons/agentation/   annotations: annotations_send, evidence text, annotation activity
   src/store.rs             SQLite schema and queries
   src/pty.rs               PTY spawn, scrollback buffer, query stripping
   src/layout.rs            pure split-tree operations
@@ -39,7 +38,6 @@ crates/tomo-cli/           `tomo` binary
 app/                       Tauri client
   src-tauri/src/lib.rs     socket bridge, `rpc` command, daemon autostart, host composition root (addon modules, browser hooks)
   src-tauri/src/browser.rs child webviews of browser panes
-  src-tauri/src/agentation.rs Agentation overlay bundle, annotate flags, feedback commands
   src-tauri/src/cookies.rs cookie import from a Chromium browser into the browser panes (macOS)
   src/generated/           TypeScript types generated from tomo-proto; do not edit
   src/types.ts             re-exports src/generated plus view-only types
@@ -56,7 +54,6 @@ app/                       Tauri client
   src/addons/usage/        usage meters, bucket popover, diagnostics section, state
   src/addons/actions/      Action topbar buttons, menu items, palette entries, shortcuts, state
   src/addons/runtime/      endpoint state, the header popover, source marks and menu items, NOW signal
-  src/addons/agentation/   browser toolbar items, page overlay source (page/), CSS
 integrations/pi/           Pi extension source, embedded into tomod
 docs/                      this documentation
 scripts/install.sh         release build and install
@@ -66,11 +63,11 @@ scripts/install.sh         release build and install
 
 - `main` is the base. It has Core, the client, the addon seams, and three
   built-in addons: Actions, Runtime, and GitHub.
-- `simon-main` is the author's own Tomo: the base, four more addons (Towns,
-  Linear, Usage, and Agentation), and a personal config. It is a worked example.
+- `simon-main` is the author's own Tomo: the base, three more addons (Towns,
+  Linear, and Usage), and a personal config. It is a worked example.
 
 Changes flow one way: from `main` into `simon-main`, never back. `simon-main`
-merged the `main` commit that left the four addons out, and it kept its own
+merged the `main` commit that left these addons out, and it kept its own
 files in that merge. So a later merge from `main` never removes them. A change
 to a composition root can conflict; keep both sides.
 

@@ -18,7 +18,6 @@ pub use activity::*;
 
 pub mod addons {
     pub mod actions;
-    pub mod agentation;
     pub mod github;
     pub mod linear;
     pub mod runtime;
@@ -26,7 +25,6 @@ pub mod addons {
     pub mod usage;
 }
 pub use addons::actions::*;
-pub use addons::agentation::*;
 pub use addons::github::*;
 pub use addons::linear::*;
 pub use addons::runtime::*;
@@ -465,10 +463,6 @@ pub enum Call {
         path: String,
         content: String,
         expected_version: Option<String>,
-    },
-    AnnotationsSend {
-        pane_id: Id,
-        bundle: EvidenceBundle,
     },
 
     ActionList {
@@ -1704,9 +1698,7 @@ mod bindings {
         ActionActivity::export_all(&cfg).unwrap();
         RuntimeActivity::export_all(&cfg).unwrap();
         GitHubActivity::export_all(&cfg).unwrap();
-        AgentationActivity::export_all(&cfg).unwrap();
         CheckpointSpec::export_all(&cfg).unwrap();
-        EvidenceBundle::export_all(&cfg).unwrap();
         UsageSnapshot::export_all(&cfg).unwrap();
         RuntimeEndpoint::export_all(&cfg).unwrap();
         ActionRunResult::export_all(&cfg).unwrap();
@@ -1775,11 +1767,10 @@ mod addon_activity_kinds {
             ActionActivity::Crashed.into(),
             RuntimeActivity::EndpointDiscovered.into(),
             GitHubActivity::PrMerged.into(),
-            AgentationActivity::AnnotationsSent.into(),
         ];
         assert_eq!(
             kinds.iter().map(ActivityKind::as_str).collect::<Vec<_>>(),
-            ["action_started", "action_stopped", "action_completed", "action_crashed", "endpoint_discovered", "pr_merged", "annotations_sent"]
+            ["action_started", "action_stopped", "action_completed", "action_crashed", "endpoint_discovered", "pr_merged"]
         );
     }
 }

@@ -1,4 +1,3 @@
-mod agentation;
 mod browser;
 #[cfg(target_os = "macos")]
 mod cookies;
@@ -193,8 +192,8 @@ async fn rpc(link: State<'_, Arc<Link>>, method: String, params: Option<Value>) 
 }
 
 /// What Browser runs for each addon when a page finishes loading (webview, pane id) and when a pane closes (app, pane id).
-pub(crate) const BROWSER_PAGE_LOADED: &[fn(&Webview, &str)] = &[agentation::page_loaded];
-pub(crate) const BROWSER_CLOSED: &[fn(&AppHandle, &str)] = &[agentation::closed];
+pub(crate) const BROWSER_PAGE_LOADED: &[fn(&Webview, &str)] = &[];
+pub(crate) const BROWSER_CLOSED: &[fn(&AppHandle, &str)] = &[];
 
 #[tauri::command]
 fn daemon_connected(link: State<'_, Arc<Link>>) -> bool {
@@ -395,7 +394,6 @@ pub fn run() {
             std::thread::spawn(move || responder.respond(viewer::serve(&webview, &request)));
         })
         .manage(link)
-        .manage(agentation::AnnotatePanes::default())
         .invoke_handler(tauri::generate_handler![
             rpc,
             daemon_connected,
@@ -411,9 +409,6 @@ pub fn run() {
             browser::browser_forward,
             browser::browser_reload,
             browser::browser_close,
-            agentation::browser_set_annotate,
-            agentation::browser_clear_annotations,
-            agentation::browser_feedback,
             #[cfg(target_os = "macos")]
             cookies::browser_import_cookies
         ])
@@ -469,16 +464,5 @@ mod tests {
         let path = std::env::temp_dir().join(format!("{name}.png"));
         assert!(!super::save_pasteboard_png(&path, Some(&name)).await);
         release_private_pasteboard(&name);
-    }
-
-    #[test]
-    fn the_browser_host_does_not_name_agentation() {
-        let hits: Vec<(&str, &str)> = [("browser.rs", include_str!("browser.rs")), ("main.rs", include_str!("main.rs"))]
-            .into_iter()
-            .flat_map(|(file, text)| {
-                ["agentation", "annotat", "feedback"].into_iter().filter(move |noun| text.to_lowercase().contains(noun)).map(move |noun| (file, noun))
-            })
-            .collect();
-        assert!(hits.is_empty(), "the browser host names agentation: {hits:?}");
     }
 }
