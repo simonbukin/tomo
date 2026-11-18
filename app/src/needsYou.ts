@@ -20,8 +20,15 @@ interface Cause {
   since: number;
 }
 
-const agentCauses = (a: AgentPresence): Cause[] => [
-  ...(a.state === "waiting" ? [{ need: "waiting" as const, since: a.updated_at_ms }] : []),
+/**
+ * When the agent started to wait: the newest open `waiting` item of its pane, also after the person viewed it. Each
+ * report of the agent moves `updated_at_ms`, so a rank by that time would make the list jump.
+ */
+const waitingSince = (a: AgentPresence, attention: readonly AttentionItem[]): number =>
+  Math.max(0, ...attention.filter((i) => i.kind === "waiting" && i.pane_id === a.pane_id && !i.resolved_at_ms).map((i) => i.created_at_ms)) || a.updated_at_ms;
+
+const agentCauses = (attention: readonly AttentionItem[]) => (a: AgentPresence): Cause[] => [
+  ...(a.state === "waiting" ? [{ need: "waiting" as const, since: waitingSince(a, attention) }] : []),
   ...(a.subagents ?? []).filter((s) => s.state === "waiting").map((s) => ({ need: "waiting" as const, since: s.updated_at_ms })),
   ...(effectiveState(a) === "dead" && !a.seen ? [{ need: "crash" as const, since: a.updated_at_ms }] : []),
 ];
@@ -40,7 +47,7 @@ export function spaceNeed(w: Worktree, ctx: NeedsContext): Cause | null {
   if (w.archived_at_ms) return null;
   const agents = [...ctx.agents];
   const causes = [
-    ...agentsOf(agents, w.id).flatMap(agentCauses),
+    ...agentsOf(agents, w.id).flatMap(agentCauses(ctx.attention)),
     ...ctx.attention.filter((a) => a.worktree_id === w.id && needsMeItem(a, agents)).flatMap(itemCause),
   ];
   return [...causes].sort(byUrgency)[0] ?? null;
@@ -67,6 +74,16 @@ export function nextNeedsYou(list: readonly Worktree[], current: Id | null): Wor
   if (list.length === 0) return null;
   const at = list.findIndex((w) => w.id === current);
   return list[(at + 1) % list.length];
+}
+
+/**
+ * The pane to focus in a space that needs you: an agent that waits, else an agent that died and that nobody saw. The
+ * focus marks the dead agent as seen, so the space leaves the group.
+ */
+export function needsYouPane(agents: readonly AgentPresence[], hasPane: (id: Id) => boolean, worktreeId: Id): Id | null {
+  const own = agents.filter((a) => a.worktree_id === worktreeId && hasPane(a.pane_id));
+  const pick = own.find((a) => a.state === "waiting") ?? own.find((a) => effectiveState(a) === "dead" && !a.seen);
+  return pick?.pane_id ?? null;
 }
 
 /**

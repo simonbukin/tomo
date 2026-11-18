@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LensGroup } from "./lenses";
-import { needsFirst, needsYou, nextNeedsYou, spaceNeed, withoutSpaces } from "./needsYou";
+import { needsFirst, needsYou, needsYouPane, nextNeedsYou, spaceNeed, withoutSpaces } from "./needsYou";
 import { aWorktree } from "./test-fixtures";
 import type { AgentPresence, AttentionItem, Subagent } from "./types";
 
@@ -62,6 +62,15 @@ describe("which spaces need you", () => {
     expect(ids(needsYou(ws("review", "crash", "late", "early"), { agents, attention }))).toEqual(["early", "late", "crash", "review"]);
   });
 
+  it("ranks a waiting agent by the start of its wait, not by its last report", () => {
+    const waitedFirst = agent("first", "waiting", { updated_at_ms: 90 });
+    const waitedLater = agent("later", "waiting", { updated_at_ms: 20 });
+    const attention = [item("first", "waiting", 10, { pane_id: "first-p", viewed_at_ms: 11 }), item("later", "waiting", 15, { pane_id: "later-p" })];
+    expect(ids(needsYou(ws("later", "first"), { agents: [waitedFirst, waitedLater], attention }))).toEqual(["first", "later"]);
+    const [w] = ws("first");
+    expect(spaceNeed(w, { agents: [waitedFirst], attention: [...attention, item("first", "waiting", 5, { id: "old", pane_id: "first-p", resolved_at_ms: 6 })] })).toEqual({ need: "waiting", since: 10 });
+  });
+
   it("gives a space its most urgent need", () => {
     const [w] = ws("w");
     expect(spaceNeed(w, { agents: [agent("w", "waiting", { updated_at_ms: 5 })], attention: [item("w", "checkpoint", 1)] })).toEqual({ need: "waiting", since: 5 });
@@ -99,5 +108,16 @@ describe("the next space that needs you", () => {
 
   it("goes nowhere when nothing needs you", () => {
     expect(nextNeedsYou([], "a")).toBeNull();
+  });
+
+  it("focuses the agent that waits, else the agent that died unseen", () => {
+    const panes = (...ids: string[]) => (id: string) => ids.includes(id);
+    const dead = agent("w", "dead", { pane_id: "dead" });
+    const waiting = agent("w", "waiting", { pane_id: "wait" });
+    expect(needsYouPane([dead, waiting], panes("dead", "wait"), "w")).toBe("wait");
+    expect(needsYouPane([dead], panes("dead"), "w")).toBe("dead");
+    expect(needsYouPane([{ ...dead, seen: true }], panes("dead"), "w")).toBeNull();
+    expect(needsYouPane([dead], panes(), "w")).toBeNull();
+    expect(needsYouPane([dead], panes("dead"), "x")).toBeNull();
   });
 });

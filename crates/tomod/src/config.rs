@@ -1,4 +1,5 @@
 use anyhow::Result;
+use itertools::Itertools;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -372,9 +373,31 @@ pub fn parse_with(text: &str, themes: &[String]) -> (Config, Vec<ConfigIssue>) {
     }
 }
 
+/// A binding in one form, so that `cmd+J` and `mod+j` name the same keys. The same aliases as `parseBinding` in the
+/// app.
+fn chord(binding: &str) -> Vec<String> {
+    let alias = |part: &str| match part {
+        "cmd" | "meta" => "mod".to_string(),
+        "option" => "alt".to_string(),
+        "control" => "ctrl".to_string(),
+        "left" | "right" | "up" | "down" => format!("arrow{part}"),
+        "esc" => "escape".to_string(),
+        "return" => "enter".to_string(),
+        other => other.to_string(),
+    };
+    let lower = binding.to_lowercase();
+    lower.split('+').map(str::trim).filter(|p| !p.is_empty()).map(alias).sorted().dedup().collect()
+}
+
+/// The defaults, then the bindings of the person. A default on keys that the person gave to another action goes:
+/// else the app runs the action that comes first in the map.
+fn merge_keybindings(user: BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let taken: Vec<Vec<String>> = user.values().map(|b| chord(b)).collect();
+    default_keybindings().into_iter().filter(|(_, binding)| !taken.contains(&chord(binding))).chain(user).collect()
+}
+
 fn merge(file: FileConfig, themes: &[String]) -> (Config, Vec<ConfigIssue>) {
-    let mut keybindings = default_keybindings();
-    keybindings.extend(file.keybindings);
+    let keybindings = merge_keybindings(file.keybindings);
     let mut agents = default_agents();
     agents.extend(file.agents.into_iter().map(|(k, v)| (k, AgentCommand { command: v.command, args: v.args })));
     let hooks = file
@@ -737,6 +760,17 @@ mod tests {
         assert_eq!(cfg.keybindings["settings"], "mod+,");
         assert_eq!(cfg.resource_warning_bytes, 2 * 1024 * 1024 * 1024);
         assert!(cfg.hooks.is_empty());
+    }
+
+    #[test]
+    fn a_user_binding_takes_its_keys_from_a_default_of_another_action() {
+        let (cfg, _) = parse("[keybindings]\npalette = \"mod+j\"\n");
+        assert_eq!(cfg.keybindings["palette"], "mod+j");
+        assert!(!cfg.keybindings.contains_key("next_needs_you"), "mod+j now opens the palette only");
+        assert_eq!(cfg.keybindings["home"], "mod+h");
+        let (cfg, _) = parse("[keybindings]\nhome = \"Cmd+J\"\nnext_needs_you = \"mod+shift+j\"\n");
+        assert_eq!((cfg.keybindings["home"].as_str(), cfg.keybindings["next_needs_you"].as_str()), ("Cmd+J", "mod+shift+j"));
+        assert_eq!(chord("Cmd + Shift + Left"), chord("shift+mod+arrowleft"));
     }
 
     #[test]

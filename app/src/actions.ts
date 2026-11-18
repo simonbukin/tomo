@@ -1,5 +1,5 @@
 import { lensGroups } from "./lenses";
-import { needsFirst, needsYouOf, nextNeedsYou } from "./needsYou";
+import { needsFirst, needsYouOf, needsYouPane, nextNeedsYou } from "./needsYou";
 import { isOpenSpace, machineOf } from "./spaces";
 import { track, type Via } from "./insights";
 import { openPalette } from "./paletteSources";
@@ -242,14 +242,14 @@ export function focusDirection(dir: "left" | "right" | "up" | "down"): void {
   if (target) focusPane(target);
 }
 
-/** Opens the next space that needs you, in the order of the needs-you group, and focuses the agent that waits there. */
+/** Opens the next space that needs you, in the order of the needs-you group, and focuses the agent that waits or died there. */
 export async function goToNextNeedsYou(): Promise<void> {
   const s = getState();
   const next = nextNeedsYou(needsYouOf(s), s.ui.view === "worktree" ? s.ui.activeWorktreeId : null);
   if (!next) return;
   await openWorktree(next.id);
-  const waiting = Object.values(s.agents).find((a) => a.worktree_id === next.id && a.state === "waiting" && s.panes[a.pane_id]);
-  if (waiting) await focusPane(waiting.pane_id);
+  const pane = needsYouPane(Object.values(s.agents), (id) => Boolean(s.panes[id]), next.id);
+  if (pane) await focusPane(pane);
 }
 
 export async function nextAttention(): Promise<void> {

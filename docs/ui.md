@@ -106,11 +106,15 @@ place (see "Home" below).
   person: an agent or subagent that waits, a dead agent that nobody saw, a
   crash that nobody viewed, or an open checkpoint. Waiting comes first, then
   crashes, then reviews; in each kind the longest wait comes first, so a new
-  item does not push the others down. A space of another machine shows
+  item does not push the others down. A waiting agent waits from the time of
+  its open `waiting` item, also after the person viewed it, because each
+  report of the agent changes `updated_at_ms`. A space of another machine shows
   `on <machine>`. A space in the group is not repeated below. The group hides
   when it is empty.
 - **Jump.** `next_needs_you` (`mod+j`) opens the next space of the group and
-  focuses the agent that waits, and goes back to the first after the last.
+  focuses the agent that waits, else the dead agent that nobody saw. The
+  focus marks that agent as seen, so its space leaves the group. After the
+  last space, the jump goes back to the first.
   The palette has it as "Next space that needs you".
 - **Dock badge.** The app shows the count of the group on its dock icon, and
   clears it at 0.

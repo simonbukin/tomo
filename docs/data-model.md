@@ -251,7 +251,12 @@ move_tab_left/right = "mod+alt+shift+<arrow>"
 move_pane_left/right/up/down = "mod+ctrl+alt+<arrow>"
 equalize_panes = "mod+alt+e"
 open_file = "mod+p"            editor_save = "mod+s"
+next_needs_you = "mod+j"
 ```
+
+When your binding uses the keys of a default binding of another action, that
+default goes. For example, `palette = "mod+j"` removes `next_needs_you`, so
+⌘J opens the palette only.
 
 `tomo config check` validates the file: unknown hook events, a hook `tag`
 filter on an event other than `worktree.tags_changed`, missing programs, bad keybindings, cleanup entries that are
