@@ -219,6 +219,15 @@ pub fn runtime(list: &[RuntimeEndpoint], json: bool) {
     }
 }
 
+/// Text rows as a person reads them: one per line, without the blank rows below the last one.
+pub fn lines(rows: &[String], json: bool) {
+    if json {
+        return emit_json(&rows);
+    }
+    let end = rows.iter().rposition(|r| !r.trim().is_empty()).map_or(0, |i| i + 1);
+    rows[..end].iter().for_each(|r| println!("{r}"));
+}
+
 pub fn insights(r: &InsightsReport, days: u64, json: bool) {
     if json {
         return emit_json(r);

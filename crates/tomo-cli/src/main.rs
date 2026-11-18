@@ -21,6 +21,8 @@ struct Cli {
 enum Cmd {
     #[command(about = "Show daemon status and counts")]
     Status,
+    #[command(about = "Print the manual for an agent that runs in a Tomo pane")]
+    Skill,
     #[command(subcommand, about = "Control the tomod daemon")]
     Daemon(DaemonCmd),
     #[command(subcommand, about = "Known repositories")]
@@ -257,6 +259,12 @@ enum PaneCmd {
     Focus {
         pane: Option<String>,
     },
+    #[command(about = "What a pane shows, as plain text; --lines gives its recent output instead")]
+    Read {
+        pane: Option<String>,
+        #[arg(long)]
+        lines: Option<u32>,
+    },
     Send {
         text: String,
         #[arg(long)]
@@ -438,6 +446,10 @@ async fn run() -> Result<()> {
                     std::process::exit(3);
                 }
             }
+        }
+        Cmd::Skill => {
+            print!("{SKILL}");
+            return Ok(());
         }
         Cmd::Daemon(DaemonCmd::Start) => {
             let c = client::Client::connect_or_start().await?;
@@ -623,6 +635,14 @@ async fn run() -> Result<()> {
         }
         Cmd::Pane(PaneCmd::Focus { pane }) => {
             let _: Value = c.call(Call::PaneFocus { pane_id: pane_ref(pane)? }).await?;
+        }
+        Cmd::Pane(PaneCmd::Read { pane, lines }) => {
+            let pane_id = pane_ref(pane)?;
+            let rows: Vec<String> = match lines {
+                Some(lines) => c.call(Call::PaneTail { pane_id, lines: Some(lines) }).await?,
+                None => c.call(Call::PaneScreen { pane_id }).await?,
+            };
+            print::lines(&rows, json);
         }
         Cmd::Pane(PaneCmd::Send { text, pane, no_newline }) => {
             let data = typed(text, no_newline);
@@ -820,7 +840,7 @@ async fn run() -> Result<()> {
             let item: AttentionItem = c.call(Call::CheckpointCreate(CheckpointSpec { message, url, title, worktree_id, pane_id })).await?;
             print::attention_item(&item, json);
         }
-        Cmd::Hook { .. } | Cmd::Daemon(_) => unreachable!(),
+        Cmd::Hook { .. } | Cmd::Daemon(_) | Cmd::Skill => unreachable!(),
     }
     Ok(())
 }
@@ -860,6 +880,8 @@ fn spool_hook(kind: AgentKind, pane_id: &str, payload: &Value, at_ms: u64) {
     }
 }
 
+const SKILL: &str = include_str!("../SKILL.md");
+
 /// The bytes that `pane send` types. Enter is CR: a raw-mode agent reads LF as a new line, not as submit.
 fn typed(text: String, no_newline: bool) -> String {
     if no_newline {
@@ -871,7 +893,18 @@ fn typed(text: String, no_newline: bool) -> String {
 
 #[cfg(test)]
 mod send_tests {
-    use super::typed;
+    use super::{typed, Cli, SKILL};
+    use clap::CommandFactory;
+
+    #[test]
+    fn the_manual_names_every_command() {
+        let missing: Vec<String> = Cli::command()
+            .get_subcommands()
+            .map(|c| c.get_name().to_string())
+            .filter(|name| name != "help" && !SKILL.contains(&format!("`tomo {name}")))
+            .collect();
+        assert!(missing.is_empty(), "SKILL.md does not name: {missing:?}");
+    }
 
     #[test]
     fn send_ends_with_the_enter_key() {
