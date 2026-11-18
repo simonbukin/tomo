@@ -10,9 +10,6 @@
 @import "./terminal.css";
 @import "../editor/editor.css";
 @import "./palette.css";
-@import "./activity.css";
-@import "./agents.css";
-@import "./apps.css";
 @import "./bottom.css";
 @import "./interaction.css";
 @import "./toast.css";

@@ -11,7 +11,7 @@ export const SIDEBAR_MAX_WIDTH = 480;
 
 const MODES: readonly SidebarMode[] = ["open", "minimal", "closed"];
 const CORE_SECTIONS: readonly CoreSection[] = ["worktree", "git", "processes", "sessions", "files"];
-const CORE_VIEWS: readonly string[] = ["home", "worktree", "activity", "agents", "apps", "settings"];
+const CORE_VIEWS: readonly string[] = ["home", "worktree", "settings"];
 const SORTS: readonly SidebarSort[] = ["name", "recent", "created", "attention", "manual"];
 const FILTER_KINDS: readonly FilterKind[] = ["repo", "tag", "agent", "archived", "attention"];
 const TAG_KINDS_BEFORE_TAGS = ["project", "state"];

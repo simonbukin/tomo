@@ -38,7 +38,7 @@ describe("minimal left rail", () => {
     const crashed = screen.getByRole("button", { name: "setagaya" });
     expect(crashed.querySelector('[data-mark="none"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: "kamakura" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("button", { name: "Activity, 1 need you" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Home, 1 need you" })).toBeInTheDocument();
   });
 });
 

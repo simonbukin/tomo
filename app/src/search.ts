@@ -96,6 +96,6 @@ export async function openHit(hit: SearchHit, text: string): Promise<void> {
     case "activity":
       if (t.pane_id && (await revealPane(t.pane_id))) return;
       if (t.worktree_id) return openWorktree(t.worktree_id);
-      setUi({ view: "activity" });
+      setUi({ view: "home" });
   }
 }

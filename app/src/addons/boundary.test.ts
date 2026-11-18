@@ -50,7 +50,7 @@ describe("addon boundary", () => {
   });
 
   it("core activity files do not name an addon activity kind", () => {
-    const coreActivityFiles = ["../Activity.tsx", "../activityKinds.ts", "../activityModel.ts", "../glyphs.ts"];
+    const coreActivityFiles = ["../activityKinds.ts", "../activityModel.ts", "../glyphs.ts"];
     const addonKind = /action_(started|stopped|completed|crashed)|endpoint_discovered|annotations_sent|pr_merged|ActionActivity|RuntimeActivity|GitHubActivity|AgentationActivity/;
     expect(coreActivityFiles.filter((path) => sources[path] === undefined)).toEqual([]);
     expect(coreActivityFiles.filter((path) => addonKind.test(sources[path]!))).toEqual([]);

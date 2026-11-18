@@ -6,9 +6,6 @@ import { getState, setState, setUi, toast, useStore } from "../store";
 import { applyFrame } from "../daemonSync";
 import { defaultUi } from "../uiState";
 import { Home, WorktreeCard } from "../Home";
-import { Activity } from "../Activity";
-import { Agents } from "../Agents";
-import { Apps } from "../Apps";
 import { Settings } from "../Settings";
 import { addonViews } from "../addons";
 import { Palette } from "../Palette";
@@ -207,9 +204,6 @@ function useGalleryTheme(): void {
 
 const CENTER_VIEWS: Record<string, () => ReactNode> = {
   home: () => <Home />,
-  activity: () => <Activity />,
-  agents: () => <Agents />,
-  apps: () => <Apps />,
   settings: () => <Settings />,
 };
 
@@ -374,7 +368,7 @@ export function Gallery() {
       </div>
       <h2 className="gallery-head">workspace</h2>
       <div className="gallery-picker">
-        {["worktree", "home", "activity", "agents", "apps", "reviews", "settings"].map((view) => (
+        {["worktree", "home", "reviews", "settings"].map((view) => (
           <button key={view} type="button" className="seg" data-view={view} onClick={() => setUi({ view })}>
             {view}
           </button>

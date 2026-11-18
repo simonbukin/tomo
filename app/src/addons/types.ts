@@ -172,7 +172,7 @@ export interface Addon {
   sourceMenu?: (worktreeId: Id, source: SourceKey, s: State) => SourceMenu;
   /** The "Open App" URL of a worktree for an item that has none. The first addon that returns a URL wins. */
   appUrl?: (s: State, worktreeId: Id) => string | null;
-  /** Rows for the Apps view. Core owns the view but finds no running app by itself, so an addon that watches for one fills these in. */
+  /** Every running app that this addon knows, for the Home counts and the sidebar. Core finds no running app by itself. */
   apps?: (s: State) => readonly AppRow[];
   /** Rows inside the core git section, for an addon that knows more about the branch than git does. It draws no section and no heading of its own. */
   gitDetail?: ComponentType<{ worktree: Worktree }>;

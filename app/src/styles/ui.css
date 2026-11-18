@@ -233,3 +233,10 @@ label:has(> input[type="checkbox"]), input[type="checkbox"] { cursor: pointer; }
 .import-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
 .import-agent, .import-age { font-size: var(--fs-0); color: var(--fg-3); }
 .import-age { text-align: right; font-family: var(--mono); }
+
+/* A segmented control: one row of choices on a rule. */
+.segmented { display: inline-flex; align-items: stretch; box-shadow: inset 0 0 0 1px var(--line); }
+.seg { display: inline-flex; align-items: center; height: var(--u); padding: 0 var(--inset); background: none; border: none; font-size: var(--fs-1); color: var(--fg-2); }
+.seg + .seg { box-shadow: inset 1px 0 0 var(--line); }
+.seg:hover { color: var(--fg); background: var(--bg-1); }
+.seg-active, .seg-active:hover { background: var(--select-bg); color: var(--select-fg); box-shadow: none; }

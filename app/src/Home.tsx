@@ -2,9 +2,7 @@ import { GitBranch, ListFilter, Plus, Search, SlidersHorizontal, Star, X } from 
 import { addonApps, branchMark } from "./addons";
 import { Wordmark } from "./Brand";
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { EventRow } from "./Activity";
-import { fetchActivity } from "./activityFetch";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { openWorktree, setMetadata } from "./actions";
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, IconButton, MenuItems, type MenuItem } from "./components/ui";
 import { homeEmpty } from "./emptyStates";
@@ -23,8 +21,6 @@ import { tagPrefill } from "./lenses";
 import type { Filter, FilterKind, HomeOptions, Worktree, WorktreePrefill } from "./types";
 import { useGlide } from "./glide";
 import { useFlip } from "./useFlip";
-
-const SCOPE_EVENTS = 8;
 
 const LENS_TABS: readonly { group: HomeOptions["group"]; label: string }[] = [
   { group: "none", label: "All" },
@@ -190,7 +186,6 @@ export function Home() {
               <Plus className="icon" /> create worktree
             </button>
           </div>
-          <ScopeActivity worktreeIds={visible.map((w) => w.id)} />
         </>
       )}
       {!overview && !scopePage && (o.view === "board" ? (
@@ -220,26 +215,6 @@ export function Home() {
         ))
       ))}
     </div>
-  );
-}
-
-/**
- * The activity of one scope. It filters outside the selector, because `useStore` caches on
- * the state alone: a selector that closed over `worktreeIds` would return a stale list.
- */
-function ScopeActivity({ worktreeIds }: { worktreeIds: readonly string[] }) {
-  const activity = useStore((x) => x.activity);
-  useEffect(() => {
-    fetchActivity(null);
-  }, []);
-  const ids = new Set(worktreeIds);
-  const events = useMemo(() => activity.filter((e) => e.worktree_id && ids.has(e.worktree_id)).slice(0, SCOPE_EVENTS), [activity, worktreeIds]);
-  if (!events.length) return null;
-  return (
-    <section className="scope-activity" data-flip="scope-activity">
-      <div className="section-label">recent activity</div>
-      {events.map((e) => <EventRow key={e.id} e={e} />)}
-    </section>
   );
 }
 

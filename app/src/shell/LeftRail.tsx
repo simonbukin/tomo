@@ -1,4 +1,4 @@
-import { AppWindow, Bot, History, House } from "lucide-react";
+import { House } from "lucide-react";
 import { Fragment } from "react";
 import { addonViews } from "../addons";
 import { openWorktree, sidebarSpaces } from "../actions";
@@ -14,7 +14,7 @@ import type { Worktree } from "../types";
 
 const railWorktrees = (s: State): Worktree[] => sidebarSpaces(s);
 
-/** The minimal left sidebar: views, the attention count, and one mark per worktree. */
+/** The minimal left sidebar: Home with the attention count in its name, the addon views, and one mark per worktree. */
 export function LeftRail() {
   const view = useStore((s) => s.ui.view);
   const activeId = useStore((s) => (s.ui.view === "worktree" ? s.ui.activeWorktreeId : null));
@@ -25,17 +25,8 @@ export function LeftRail() {
   return (
     <nav className="rail rail-left" aria-label="Sidebar">
       <div className="column-head rail-head" data-tauri-drag-region />
-      <IconButton label="Home" shortcut={shortcut("home")} tooltipSide="right" tooltipDelay={0} className="rail-btn" aria-current={current("home")} onClick={() => setUi({ view: "home" })}>
+      <IconButton label={count ? `Home, ${count} need you` : "Home"} shortcut={shortcut("home")} tooltipSide="right" tooltipDelay={0} className="rail-btn" aria-current={current("home")} onClick={() => setUi({ view: "home" })}>
         <House className="icon" />
-      </IconButton>
-      <IconButton label={count ? `Activity, ${count} need you` : "Activity"} shortcut={shortcut("activity")} tooltipSide="right" tooltipDelay={0} className="rail-btn" aria-current={current("activity")} onClick={() => setUi({ view: "activity" })}>
-        <History className="icon" />
-      </IconButton>
-      <IconButton label="Agents" shortcut={shortcut("agents")} tooltipSide="right" tooltipDelay={0} className="rail-btn" aria-current={current("agents")} onClick={() => setUi({ view: "agents" })}>
-        <Bot className="icon" />
-      </IconButton>
-      <IconButton label="Apps" shortcut={shortcut("apps")} tooltipSide="right" tooltipDelay={0} className="rail-btn" aria-current={current("apps")} onClick={() => setUi({ view: "apps" })}>
-        <AppWindow className="icon" />
       </IconButton>
       {addonViews().map((v) => (
         <IconButton key={v.id} label={v.label} shortcut={shortcut(v.id)} tooltipSide="right" tooltipDelay={0} className="rail-btn" aria-current={current(v.id)} onClick={() => setUi({ view: v.id })}>

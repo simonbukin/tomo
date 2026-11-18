@@ -90,7 +90,7 @@ export type RightSection = CoreSection | (string & {});
 
 export interface UiState {
   /** A core view, or the id of an addon view. */
-  view: "home" | "worktree" | "activity" | "agents" | "apps" | (string & {});
+  view: "home" | "worktree" | "settings" | (string & {});
   activeWorktreeId: Id | null;
   /** `open` shows the full sidebar at its width, `minimal` a narrow rail, `closed` nothing. */
   leftMode: SidebarMode;
