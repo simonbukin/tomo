@@ -46,6 +46,19 @@ feature CSS against these tokens, and a surface follows both looks.
 - A row in a list is a pill: `--row-inset` (8 px) in from each side,
   `--row-gap` (2 px) from the next row, with `--row-radius` (8 px). Rows
   have no rule between them.
+- In herdr, the sidebar and the inspector share one horizontal grid. A row
+  has `--lead-pad` (8 px) inside its pill, so the lead column (`--lead`,
+  18 px) starts at x=16. Icons, avatars, and agent marks are centred in
+  it. Every name and line of text starts on the text edge at x=44, after
+  `--lead-gap` (10 px). The trail column ends 16 px from the right edge:
+  counts end on it, and chevrons and the last button of a head are centred
+  in it. A section label starts at x=16. A chevron stays in the trail
+  column, so nothing moves when a section folds.
+- In herdr, the centre column has one text edge 18 px in: the title in the
+  head, the mark of the first tab, the mark of a pane header, and the
+  terminal text.
+- In herdr, a global view (Home, Activity, Agents, Apps, Reviews,
+  Settings) is a card on `--canvas`, like a pane.
 - Each column starts with its own head row. The sidebar head, the center
   head, and the inspector head line up. The traffic lights sit in the first
   head row; `--traffic-inset` keeps text clear of them.
@@ -76,9 +89,13 @@ The chrome is neutral ink on a neutral ground. Color carries status only.
   focused field, and on the text selection. It never fills a row.
 - **Semantic state** is one vocabulary for the whole app: `--working`,
   `--waiting`, `--danger`, `--success`, plus the soft tints `--waiting-soft`
-  and `--danger-soft`. The live mark of an agent or a worktree is one 9px
+  and `--danger-soft`. In slab, the live mark of an agent or a worktree is one 9px
   SVG with a 3×3 grid of cells: color says what, motion says busy, and a
-  pattern tells each still state apart. Lit neighbours make one solid block. Other markers (git, checks, pull requests) are small squares:
+  pattern tells each still state apart. In herdr, the mark is round: a ring
+  that turns while an agent works, a filled dot for a turn that nobody
+  looked at (`--done`, blue), a hollow ring for idle, and a dot with a halo
+  for an agent that needs you. A line that has room adds a "needs you"
+  pill. Lit neighbours make one solid block. Other markers (git, checks, pull requests) are small squares:
   filled for a live state, hollow for a quiet one. See `styles/base.css` and
   `app/src/glyphs.ts`.
 - Do not invent a feature status color. If a feature needs a new state, add it
@@ -121,7 +138,13 @@ License. Tomo looks the same offline and never flashes a fallback face.
   the display face: a scope name, a greeting, a stat value. Set it heavy and
   in capitals, one or two units tall.
 - **Red Hat Mono** (`--mono`) is the technical face: paths, branch names,
-  tags, ports, ids, commands, timestamps, and numbers in tables.
+  tags, ports, ids, commands, timestamps, and numbers in tables. In herdr,
+  ages, counts, locations, and hints use Geist with tabular figures, and
+  the mono face stays for commands and file names.
+- **Agent marks** are the marks of each agent (Claude Code, Codex, Pi) as
+  inline SVG in `app/src/ProcessIcon.tsx`. They fill with `--agent-*`
+  tokens. Slab draws them in the text color; herdr in the colors of each
+  mark, from the terminal palette.
 
 Terminals do not use `--mono`. They keep the font that `[terminal]` sets in
 `config.toml`.

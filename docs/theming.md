@@ -126,6 +126,10 @@ can still set any look token in its own `:root` block.
 | `--term-pad` | 8 4 4 14 px | 10 10 6 10 px | the inset of a terminal |
 | `--control-radius`, `--float-radius` | 0, 0 | 6, 10 px | buttons and fields; menus and dialogs |
 | `--font-ui`, `--font-meta`, `--legend-font`, `--fw-body` | Sofia Sans, Red Hat Mono, Red Hat Mono, 500 | Geist, Geist, Geist, 400 | faces and weight |
+| `--lead`, `--lead-gap`, `--lead-pad` | not set | 18, 10, 8 px | the lead column of a sidebar or inspector row, the gap to the text, the space inside the pill |
+| `--popover` | not set | dark: `--bg` 92% to white; light: `--bg` | the ground of a menu, a popover, a dialog, a toast |
+| `--done` | not set | `--ansi-4`, else `--accent` | the mark of a turn that nobody looked at |
+| `--agent-claude`, `--agent-codex`, `--agent-pi-1` to `--agent-pi-3` | the text color | colors from `--ansi-1`, `--ansi-3`, `--ansi-4` | the fill of an agent mark |
 
 ### The slab look
 
