@@ -69,11 +69,9 @@ pub trait Screen: Send {
     fn paint(&mut self) -> Option<Vec<u8>> {
         None
     }
-    /// The exact screen, to rebuild it after a daemon restart. `None` from an engine that cannot save itself.
     fn save(&self) -> Option<Vec<u8>> {
         None
     }
-    /// Replaces the screen with a saved one. False when the engine cannot, or the bytes are no saved screen.
     fn load(&mut self, _saved: &[u8]) -> bool {
         false
     }
@@ -172,7 +170,6 @@ fn primary_behind(term: &libghostty_vt::Terminal<'_, '_>) -> Option<Vec<u8>> {
     vt_of(&copy)
 }
 
-/// `title: body`, or the one that is there, cleaned to show outside the terminal.
 #[cfg(feature = "ghostty")]
 fn notice_line(title: &[u8], body: &[u8]) -> Option<String> {
     let [title, body] = [title, body].map(|b| crate::program_status::display_line(&String::from_utf8_lossy(b)));

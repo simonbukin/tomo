@@ -310,7 +310,6 @@ pub fn parse(text: &str) -> (Config, Vec<ConfigIssue>) {
     parse_with(text, &crate::themes::builtin_names())
 }
 
-/// `themes` names every theme the config may pick.
 pub fn parse_with(text: &str, themes: &[String]) -> (Config, Vec<ConfigIssue>) {
     match toml::from_str::<FileConfig>(text) {
         Ok(file) => merge(file, themes),

@@ -2884,8 +2884,6 @@ const INSIGHTS_CATALOG: &str = "insights.catalog";
 /// Long enough that a match in a replay is the same output, short enough to stay in the holder's ring.
 const SCREEN_TAIL_BYTES: usize = 4096;
 
-/// Where a saved screen ends in a holder's replay: just after the last place the saved tail appears. `None` when the
-/// tail is missing from the replay or empty, so Tomo cannot trust the screen to match.
 fn resume_point(replay: &[u8], tail: &[u8]) -> Option<usize> {
     if tail.is_empty() || tail.len() > replay.len() {
         return None;
@@ -2894,8 +2892,6 @@ fn resume_point(replay: &[u8], tail: &[u8]) -> Option<usize> {
 }
 
 impl Daemon {
-    /// The screen and tail that the previous daemon saved for a pane, read once: a later reattach must not reuse them.
-    /// A saved screen that no reattach took, after a reboot or for a pane that ended while the daemon was down.
     fn remove_unused_screens(&self) {
         let Ok(entries) = std::fs::read_dir(&self.paths.scrollback_dir) else { return };
         entries
@@ -2907,6 +2903,7 @@ impl Daemon {
             });
     }
 
+    /// The screen and tail that the previous daemon saved for a pane, read once: a later reattach must not reuse them.
     fn take_saved_screen(&self, pane_id: &str) -> Option<(Vec<u8>, Vec<u8>)> {
         let [screen, tail] = ["screen", "tail"].map(|ext| self.paths.scrollback_dir.join(format!("{pane_id}.{ext}")));
         let saved = std::fs::read(&screen).ok().zip(std::fs::read(&tail).ok());

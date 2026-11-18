@@ -95,7 +95,6 @@ export function sanitizeUi(saved: unknown, worktreeIds: readonly Id[], addonView
   };
 }
 
-/** The view and section with a mod that is gone or off replaced, once the mods have loaded. */
 export function dropGoneMods(ui: UiState, viewIds: readonly string[], sectionIds: readonly string[]): Partial<UiState> {
   return {
     ...(isModId(ui.view) && !viewIds.includes(ui.view) ? { view: "home" } : {}),

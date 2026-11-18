@@ -16,7 +16,6 @@ export const CALL_LIMIT_MS = 250;
 const FIRST_CALL_LIMIT_MS = 2000;
 const SLOTS: readonly Slot[] = ["status", "inspector", "view"];
 
-/** The worker around a mod: it imports the mod from a blob URL and answers one call at a time. */
 const HOST = `
 let mod = null, loadError = null;
 const loaded = import(self.name).then((m) => { mod = m.default ?? null; if (!mod) loadError = "the module has no default export"; }, (e) => { loadError = String(e && e.message || e); });
@@ -81,7 +80,6 @@ function stop(r: Running, why: string): void {
   r.waiting.clear();
 }
 
-/** The worker for this source: a changed source starts a fresh one, which also clears the mod's own state. */
 function worker(name: string, source: string): Running {
   const r = running.get(name);
   if (r && r.source === source && !("stopped" in r.life && Date.now() - r.life.at >= RETRY_MS)) return r;

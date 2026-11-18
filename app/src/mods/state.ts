@@ -28,7 +28,6 @@ export function fetchMods(): void {
     .catch(failQuietly("mod_list"));
 }
 
-/** Loads the slot and title of every mod that is on, and stops the workers of the rest. */
 export async function syncMods(): Promise<void> {
   const on = enabledMods(getState());
   keepOnly(on.map((m) => m.name));
@@ -45,12 +44,10 @@ export const metaOf = (s: State, name: string): ModMeta | null => {
 
 const scheme = (): "dark" | "light" => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
 
-/** The parts of the store that a mod can read. A change to any of them renders the mod again. */
 const inputs = (s: State) => [s.worktrees, s.agents, s.attention, s.repos, s.ui.view, s.ui.activeWorktreeId, ...builtins.map((a) => a.modWorktree?.watch(s))];
 
 const RENDER_SETTLE_MS = 120;
 
-/** The latest tree of a mod, rendered again when what it reads changes and on its own timer. */
 export function useModRender(mod: ModFile, refreshMs: number | null, worktreeId: string | null = null): { reply: Reply<ModNode> | null; refresh: () => void } {
   const watched = useStore(inputs);
   const [tick, setTick] = useState(0);

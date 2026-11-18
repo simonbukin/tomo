@@ -223,7 +223,6 @@ export interface TerminalOps {
   clear: () => void;
 }
 
-/** A right click in a terminal: the edit commands first, as in every terminal, then the pane's own menu. */
 export function terminalMenu(paneId: Id, ops: TerminalOps, s: State = getState()): MenuItem[] {
   return [
     { label: "copy", shortcut: "⌘C", disabled: !ops.hasSelection, run: ops.copy },

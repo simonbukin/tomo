@@ -45,7 +45,6 @@ pub struct ClosedTab {
     pub pinned: bool,
 }
 
-/// `None` for a retired browser pane: a reopen leaves it out of the layout.
 pub fn closed_pane(
     kind: PaneKind,
     cwd: PathBuf,

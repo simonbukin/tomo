@@ -33,7 +33,6 @@ const wt = (id: string, branch: string, g: ReturnType<typeof git>): Worktree =>
 const agent = (worktreeId: string, state: AgentState, activity: string | null, n = 0): AgentPresence =>
   ({ pane_id: `${worktreeId}-${n}`, worktree_id: worktreeId, kind: "claude", state, session_ref: null, authority: "lifecycle", updated_at_ms: 0, pid: null, estimated: false, seen: false, activity }) as AgentPresence;
 
-/** Every example mod in its slot, on fixture state: `#mod-lab`. */
 export function ModLab() {
   const [ready, setReady] = useState(false);
   useEffect(() => {

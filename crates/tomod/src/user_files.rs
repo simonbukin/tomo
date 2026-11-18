@@ -21,8 +21,6 @@ pub fn valid_name(name: &str) -> bool {
 /// the list never blocks the daemon.
 const MAX_FILE_BYTES: u64 = 256 * 1024;
 
-/// The built-in files, then the person's own `<name>.<ext>` files in `dir`, by name. An own file with a built-in name
-/// replaces that built-in.
 pub fn list(dir: &Path, ext: &str, builtin: &[(&str, &str)]) -> Vec<UserFile> {
     let mut own: Vec<UserFile> = std::fs::read_dir(dir)
         .into_iter()
@@ -45,7 +43,6 @@ pub fn list(dir: &Path, ext: &str, builtin: &[(&str, &str)]) -> Vec<UserFile> {
     builtin.into_iter().chain(own).collect()
 }
 
-/// Keeps `guide` as `README.md` in `dir`, then calls `changed` after each burst of changes in the folder.
 pub async fn watch(daemon: Arc<Daemon>, dir: std::path::PathBuf, guide: &'static str, changed: impl Fn(&Arc<Daemon>)) {
     let ready = std::fs::create_dir_all(&dir).and_then(|()| match std::fs::read_to_string(dir.join("README.md")) {
         Ok(text) if text == guide => Ok(()),

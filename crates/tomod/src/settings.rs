@@ -81,7 +81,6 @@ pub fn open(daemon: &Daemon) -> Result<(), RpcError> {
     open_path(daemon, &path)
 }
 
-/// Opens a file or a folder in the configured editor, else in the macOS default app for it.
 pub fn open_path(daemon: &Daemon, path: &Path) -> Result<(), RpcError> {
     let editor = daemon.lock().config.editor_command.clone();
     let argv = editor_argv(&editor, path);

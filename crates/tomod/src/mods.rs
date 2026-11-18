@@ -24,7 +24,6 @@ pub fn dir(config: &Path) -> PathBuf {
     config.parent().map(|d| d.join("mods")).unwrap_or_else(|| PathBuf::from("mods"))
 }
 
-/// `// key: value` in the comment lines at the top of a mod.
 fn header(source: &str, key: &str) -> Option<String> {
     source
         .lines()

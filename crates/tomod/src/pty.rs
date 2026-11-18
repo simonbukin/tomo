@@ -82,7 +82,6 @@ impl Scrollback {
         plain_tail(&self.bytes, lines)
     }
 
-    /// The last `n` bytes of output, to find the place in a holder's replay where a saved screen ends.
     pub fn last_bytes(&self, n: usize) -> &[u8] {
         &self.bytes[self.bytes.len().saturating_sub(n)..]
     }
@@ -246,6 +245,7 @@ pub struct PtySession {
 
 /// Input that waits for a pane that does not read. Below the holder's own limit, so the holder still reads frames.
 const INPUT_QUEUE_LIMIT: usize = 8 << 20;
+const _: () = assert!(INPUT_QUEUE_LIMIT < crate::holder::INPUT_QUEUE_LIMIT);
 
 /// Starts a holder for `spec` and waits until it listens. Tests run the same server in a thread,
 /// because a test binary cannot serve as `tomod pty-holder`.

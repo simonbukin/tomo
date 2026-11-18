@@ -37,7 +37,6 @@ function click(o: Record<string, unknown>): Click | null {
   return null;
 }
 
-/** A safe tree from whatever a mod returned: unknown types and fields go, sizes are capped, a URL must be http. */
 export function parseNode(value: unknown, depth = 0, budget = { left: MAX_NODES }): ModNode | null {
   if (budget.left-- <= 0) return null;
   const o = record(value);
@@ -73,7 +72,6 @@ export interface ModWorktree {
   open: boolean;
   state: string | null;
   git: { files: number; added: number; removed: number; ahead: number | null; behind: number | null; conflicts: number } | null;
-  /** Fields that addons add, such as `servers`. */
   [field: string]: unknown;
 }
 

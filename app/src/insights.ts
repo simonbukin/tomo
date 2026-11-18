@@ -45,7 +45,6 @@ export function uiEvents(prev: UiState, next: UiState, at_ms: number): InsightEv
   return [...top, ...home];
 }
 
-/** Names that belong to the person's work: repos, worktrees, branches, paths, and tabs. A label that holds one is not recorded. */
 export function privateNames(s: Pick<State, "repos" | "worktrees" | "tabs">): string[] {
   const names = [
     ...s.repos.flatMap((r) => [r.name, r.path]),
@@ -60,7 +59,6 @@ const isPrivate = (name: string, secrets: readonly string[]): boolean => {
   return /[/\\~]/.test(name) || secrets.some((secret) => lower.includes(secret));
 };
 
-/** A control's name for a click: its accessible label or title, never its text. A name that holds a path or one of `secrets` is not recorded. */
 export function clickEvent(target: Element, at_ms: number, secrets: readonly string[] = []): InsightEvent | null {
   const control = target.closest(CONTROLS);
   if (!control) return null;
@@ -99,7 +97,6 @@ export function track(events: InsightEvent[]): void {
   timer ??= window.setTimeout(flush, FLUSH_MS);
 }
 
-/** Everything there is to use, so that a report can name what nobody used. */
 export function setCatalog(entries: string[]): void {
   catalog = [...new Set(entries)].sort();
   timer ??= window.setTimeout(flush, FLUSH_MS);

@@ -144,7 +144,6 @@ export interface AppLine {
   url?: string;
 }
 
-/** What an addon adds to a worktree as a mod sees it. `watch` names the store part those fields come from. */
 export interface ModWorktreeFields {
   fields: (s: State, w: Worktree) => Record<string, unknown>;
   watch: (s: State) => unknown;
