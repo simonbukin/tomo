@@ -5,7 +5,7 @@
   grid-template-columns: minmax(max-content, var(--left-col)) minmax(0, 1fr) minmax(max-content, var(--right-col));
   align-items: stretch;
   gap: 0;
-  height: var(--u);
+  height: var(--status-h);
   padding: 0;
   overflow: hidden;
   border-top: 0;

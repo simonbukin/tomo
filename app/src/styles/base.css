@@ -9,7 +9,7 @@ html, body, #root { height: 100%; margin: 0; }
 body {
   font-family: var(--font-ui);
   font-size: var(--fs-2);
-  font-weight: 500;
+  font-weight: var(--fw-body);
   line-height: 1.5;
   font-feature-settings: "kern" 1, "tnum" 1;
   text-rendering: optimizeLegibility;
@@ -21,7 +21,7 @@ body {
 }
 button, input, select, textarea { font: inherit; color: inherit; }
 
-::selection { background: var(--fg); color: var(--bg); }
+::selection { background: var(--select-bg); color: var(--select-fg); }
 :focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
 

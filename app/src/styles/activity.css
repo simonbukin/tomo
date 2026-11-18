@@ -7,7 +7,7 @@
 .seg { display: inline-flex; align-items: center; height: var(--u); padding: 0 var(--inset); background: none; border: none; font-size: var(--fs-1); color: var(--fg-2); }
 .seg + .seg { box-shadow: inset 1px 0 0 var(--line); }
 .seg:hover { color: var(--fg); background: var(--bg-1); }
-.seg-active, .seg-active:hover { background: var(--fg); color: var(--bg); box-shadow: none; }
+.seg-active, .seg-active:hover { background: var(--select-bg); color: var(--select-fg); box-shadow: none; }
 .activity-bar > .segmented, .agents-bar > .segmented, .apps-bar > .segmented { box-shadow: inset -1px 0 0 var(--line); }
 .activity-empty { padding: 48px 0; text-align: center; }
 .activity-day > .section-label { padding: 0 var(--inset); box-shadow: inset 0 -1px 0 var(--line); }
