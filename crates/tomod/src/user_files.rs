@@ -17,6 +17,10 @@ pub fn valid_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 40 && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
+/// A theme or a mod is a short text file. A larger file, or a pipe or a device with the right name, is left out, so
+/// the list never blocks the daemon.
+const MAX_FILE_BYTES: u64 = 256 * 1024;
+
 /// The built-in files, then the person's own `<name>.<ext>` files in `dir`, by name. An own file with a built-in name
 /// replaces that built-in.
 pub fn list(dir: &Path, ext: &str, builtin: &[(&str, &str)]) -> Vec<UserFile> {
@@ -27,7 +31,8 @@ pub fn list(dir: &Path, ext: &str, builtin: &[(&str, &str)]) -> Vec<UserFile> {
         .filter_map(|entry| {
             let path = entry.path();
             let name = path.file_stem()?.to_str()?.to_string();
-            (path.extension().is_some_and(|e| e == ext) && valid_name(&name)).then_some((name, path))
+            let small_file = std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= MAX_FILE_BYTES);
+            (path.extension().is_some_and(|e| e == ext) && valid_name(&name) && small_file).then_some((name, path))
         })
         .filter_map(|(name, path)| std::fs::read_to_string(&path).ok().map(|text| UserFile { name, text, builtin: false }))
         .collect();
@@ -76,6 +81,20 @@ pub async fn watch(daemon: Arc<Daemon>, dir: std::path::PathBuf, guide: &'static
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pipe_or_a_large_file_is_left_out_and_does_not_block() {
+        let dir = std::env::temp_dir().join(format!("tomo-user-files-special-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("fine.css"), ":root {}").unwrap();
+        std::fs::write(dir.join("huge.css"), vec![b' '; MAX_FILE_BYTES as usize + 1]).unwrap();
+        let fifo = std::ffi::CString::new(dir.join("pipe.css").to_str().unwrap()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o644) }, 0);
+        let names: Vec<String> = list(&dir, "css", &[]).into_iter().map(|f| f.name).collect();
+        assert_eq!(names, ["fine"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn own_files_join_the_builtins_and_can_replace_one() {

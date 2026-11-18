@@ -219,6 +219,13 @@ pub fn kill_descendants(rows: &[ProcRow], root: u32) {
     terminate(descendants(rows, root), KILL_GRACE);
 }
 
+/// SIGKILL with no grace, for a caller that removes the folder the processes work in right after.
+pub fn kill_descendants_now(rows: &[ProcRow], root: u32) {
+    descendants(rows, root).iter().for_each(|pid| unsafe {
+        libc::kill(*pid as i32, libc::SIGKILL);
+    });
+}
+
 /// Time to save and exit after SIGTERM, such as an agent that writes its session, before SIGKILL.
 const KILL_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
 
