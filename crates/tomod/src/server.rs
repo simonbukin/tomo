@@ -60,7 +60,8 @@ async fn handle_conn(daemon: Arc<Daemon>, id: u64, stream: UnixStream) {
         let req: Request = match serde_json::from_str(&line) {
             Ok(r) => r,
             Err(e) => {
-                let frame = Frame::Error { id: 0, error: RpcError { code: ErrorCode::BadRequest, message: format!("bad request: {e}") } };
+                let id = serde_json::from_str::<serde_json::Value>(&line).ok().and_then(|v| v["id"].as_u64()).unwrap_or(0);
+                let frame = Frame::Error { id, error: RpcError { code: ErrorCode::BadRequest, message: format!("bad request: {e}") } };
                 let _ = tx.send(serde_json::to_string(&frame).unwrap_or_default());
                 continue;
             }
