@@ -14,7 +14,7 @@ import type { Worktree } from "../types";
 
 const railWorktrees = (s: State): Worktree[] => sidebarSpaces(s);
 
-/** The minimal left sidebar: Home, then one cell per space, the spaces that need you first. */
+/** The minimal left sidebar: Home with the attention count in its name, then one cell per space, the spaces that need you first. */
 export function LeftRail() {
   const view = useStore((s) => s.ui.view);
   const activeId = useStore((s) => (s.ui.view === "worktree" ? s.ui.activeWorktreeId : null));
@@ -25,7 +25,7 @@ export function LeftRail() {
   return (
     <nav className="rail rail-left" aria-label="Sidebar">
       <div className="column-head rail-head" data-tauri-drag-region />
-      <IconButton label="Home" shortcut={shortcut("home")} tooltipSide="right" tooltipDelay={0} className="rail-btn" aria-current={current("home")} onClick={() => setUi({ view: "home" })}>
+      <IconButton label={needCount ? `Home, ${needCount} need you` : "Home"} shortcut={shortcut("home")} tooltipSide="right" tooltipDelay={0} className="rail-btn" aria-current={current("home")} onClick={() => setUi({ view: "home" })}>
         <House className="icon" />
       </IconButton>
       <div className="rail-sep" />

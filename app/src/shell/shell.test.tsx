@@ -40,6 +40,7 @@ describe("minimal left rail", () => {
     expect(screen.getByRole("button", { name: "kamakura" })).toHaveAttribute("aria-current", "page");
     expect(screen.queryByRole("button", { name: /^Activity/ })).toBeNull();
     expect(screen.getAllByRole("button").find((b) => b.classList.contains("rail-wt"))).toBe(needs);
+    expect(screen.getByRole("button", { name: /^Home, \d+ need you$/ })).toBeInTheDocument();
   });
 });
 

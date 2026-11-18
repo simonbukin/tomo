@@ -194,8 +194,8 @@
 [data-look="herdr"] .seg-active, [data-look="herdr"] .seg-active:hover { color: var(--fg); }
 [data-look="herdr"] .segmented > .seg-active, [data-look="herdr"] .segmented > .seg-active:hover { background: transparent; }
 
-/* ---- the greeting and a scope name: the text face, semibold, as written */
-[data-look="herdr"] :is(.home-hello, .scope-name) { font-family: var(--font-ui); font-size: 26px; font-weight: 600; letter-spacing: -0.01em; text-transform: none; }
+/* ---- a scope name: the text face, semibold, as written */
+[data-look="herdr"] .scope-name { font-family: var(--font-ui); font-size: 26px; font-weight: 600; letter-spacing: -0.01em; text-transform: none; }
 [data-look="herdr"] button.primary, [data-look="herdr"] .btn-default { background: var(--fg); color: var(--chrome); border-radius: var(--control-radius); }
 [data-look="herdr"] button.primary:hover, [data-look="herdr"] .btn-default:hover { background: var(--fg); opacity: 0.9; }
 [data-look="herdr"] .btn-subtle { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
@@ -253,18 +253,15 @@
 [data-look="herdr"] .state:not(.mark) { border-radius: 50%; rotate: 0deg; animation: none; }
 [data-look="herdr"] .space-avatar-badge { padding: 2px; }
 [data-look="herdr"] .space-avatar-badge .mark { width: 8px; height: 8px; box-shadow: none; }
-[data-look="herdr"] :is(.wt-line:has(> .wt-mcell > [data-mark="needs"]) > .wt-line-text, .agents-row:has(> .mark[data-mark="needs"]) > .agents-state)::after { content: "needs you"; display: inline-flex; align-items: center; height: 18px; margin-left: 8px; padding: 0 7px; border-radius: 9px; background: color-mix(in srgb, var(--waiting) 15%, transparent); color: var(--waiting); font-family: var(--font-ui); font-size: 11px; font-weight: 600; line-height: 1; vertical-align: 1px; }
-[data-look="herdr"] .agents-row:has(> .mark[data-mark="needs"]) > .agents-state { font-size: 0; }
-[data-look="herdr"] .agents-row:has(> .mark[data-mark="needs"]) > .agents-state::after { margin-left: 0; }
+[data-look="herdr"] .wt-line:has(> .wt-mcell > [data-mark="needs"]) > .wt-line-text::after { content: "needs you"; display: inline-flex; align-items: center; height: 18px; margin-left: 8px; padding: 0 7px; border-radius: 9px; background: color-mix(in srgb, var(--waiting) 15%, transparent); color: var(--waiting); font-family: var(--font-ui); font-size: 11px; font-weight: 600; line-height: 1; vertical-align: 1px; }
 @media (prefers-reduced-motion: reduce) { [data-look="herdr"] .mark { animation: none; } }
 
 /* ---- global views: a view is a lit card on the canvas, like a pane. Its bar holds pill controls on the card, a list
    is pill rows in an 8px inset with no rules, and meta text is in the text face with even digits. */
 [data-look="herdr"] .center { background: var(--canvas); }
-[data-look="herdr"] :is(.home, .activity, .agents, .apps, .reviews) { margin: var(--pane-pad); border-radius: var(--pane-radius); background: var(--bg); box-shadow: var(--pane-frame); }
-[data-look="herdr"] :is(.home-bar, .activity-bar, .agents-bar, .apps-bar, .reviews-bar, .home-lenses) { align-items: center; gap: 6px; height: 44px; padding: 0 8px; box-shadow: none; color: var(--fg-2); }
-[data-look="herdr"] :is(.agents-bar, .apps-bar) { padding: 0 18px; }
-[data-look="herdr"] :is(.home-bar, .home-lenses) > *, [data-look="herdr"] :is(.activity-bar, .agents-bar, .apps-bar, .reviews-bar) > .segmented { align-self: center; box-shadow: none; }
+[data-look="herdr"] .home { margin: var(--pane-pad); border-radius: var(--pane-radius); background: var(--bg); box-shadow: var(--pane-frame); }
+[data-look="herdr"] :is(.home-bar, .home-lenses) { align-items: center; gap: 6px; height: 44px; padding: 0 8px; box-shadow: none; color: var(--fg-2); }
+[data-look="herdr"] :is(.home-bar, .home-lenses) > * { align-self: center; box-shadow: none; }
 [data-look="herdr"] .skeleton-row { margin: 0 8px; padding: 0 10px; border-bottom: none; }
 [data-look="herdr"] .home-bar > :is(.ghost, button) { height: 28px; padding: 0 10px; border-radius: var(--control-radius); color: var(--fg-2); }
 [data-look="herdr"] .home-bar > :is(.ghost, button):hover { background: var(--tint-hover); color: var(--fg); }
@@ -276,18 +273,50 @@
 [data-look="herdr"] .seg { height: 24px; min-height: 24px; padding: 0 10px; border-radius: 6px; font-weight: 500; }
 [data-look="herdr"] .seg:hover { background: none; color: var(--fg); }
 [data-look="herdr"] .segmented > .glide { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
-[data-look="herdr"] :is(.home-greet, .scope-home) { padding: 16px 18px 12px; box-shadow: none; }
-[data-look="herdr"] .home-status { margin-top: 4px; }
+[data-look="herdr"] .scope-home { padding: 16px 18px 12px; box-shadow: none; }
 [data-look="herdr"] :is(.scope-kind, .scope-path) { font-family: var(--font-ui); }
 [data-look="herdr"] .scope-actions { gap: 6px; height: auto; margin: 12px 0 0; box-shadow: none; }
 [data-look="herdr"] .scope-actions > :is(*, button.link) { height: 28px; padding: 0 10px; border-radius: var(--control-radius); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
-[data-look="herdr"] :is(.repo-list, .agents-list, .apps-list, .activity-day, .reviews-group) { padding: 0 8px; }
-[data-look="herdr"] :is(.repo-list-head, .agents-head, .apps-head) { height: 30px; padding: 0 10px; box-shadow: none; font-size: 11.5px; font-weight: 500; color: var(--fg-3); }
-[data-look="herdr"] :is(.repo-list-row, .agents-row, .apps-row, .activity-row, .reviews-row) { height: 32px; padding: 0 10px; border-radius: var(--row-radius); box-shadow: none; transition: none; }
-[data-look="herdr"] :is(.repo-list-row, .agents-row, .apps-row, .activity-row, .reviews-row):hover { background: var(--tint-hover); }
-[data-look="herdr"] :is(.repo-list-row .num, .agents-where, .agents-elapsed, .apps-where, .activity-time) { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
-[data-look="herdr"] :is(.home, .activity, .agents, .apps, .reviews) .section-label { height: 34px; padding: 0 10px; box-shadow: none; font-size: 11.5px; font-weight: 500; color: var(--fg-3); }
-[data-look="herdr"] .reviews-group-head:hover { background: none; color: var(--fg); }
+[data-look="herdr"] .home .section-label { height: 34px; padding: 0 10px; box-shadow: none; font-size: 11.5px; font-weight: 500; color: var(--fg-3); }
+/* Pull requests on Home: group heads like the section heads, rows as pills, the facts as soft round tags. */
+[data-look="herdr"] .review-group-head { height: 30px; padding: 0 10px; border-radius: var(--row-radius); box-shadow: none; font-size: 11.5px; font-weight: 500; color: var(--fg-3); }
+[data-look="herdr"] .review-group-head:hover { background: var(--tint-hover); color: var(--fg); }
+[data-look="herdr"] .review-group + .review-group { margin-top: 6px; }
+[data-look="herdr"] .review-row { min-height: 50px; padding: 0 10px; border-radius: var(--row-radius); box-shadow: none; }
+[data-look="herdr"] .review-row:hover { background: var(--tint-hover); }
+[data-look="herdr"] .review-title { font-size: 13px; }
+[data-look="herdr"] :is(.review-number, .review-size, .review-age) { font-family: var(--font-ui); }
+[data-look="herdr"] .review-fact { height: 20px; padding: 0 8px; border-radius: 10px; box-shadow: none; background: var(--tint-hover); font-size: 11px; font-weight: 500; line-height: 20px; }
+[data-look="herdr"] .review-fact[data-tone="good"] { background: color-mix(in srgb, var(--success) 13%, transparent); }
+[data-look="herdr"] .review-fact[data-tone="bad"] { background: color-mix(in srgb, var(--danger) 14%, transparent); box-shadow: none; }
+[data-look="herdr"] .review-fact[data-tone="wait"] { background: color-mix(in srgb, var(--working) 13%, transparent); }
+[data-look="herdr"] .review-actions .btn-icon { width: 28px; height: 28px; border-radius: var(--control-radius); }
+[data-look="herdr"] .review-actions .review-start { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+[data-look="herdr"] :is(.review-keys, .review-updated) { font-size: 11.5px; }
+[data-look="herdr"] .home-sec-aside .btn-icon { width: 26px; height: 26px; border-radius: var(--control-radius); }
+/* The Home overview: each section a run of pill rows in the 8px inset, with no rules; the meta in the text face. */
+[data-look="herdr"] .home-sec { padding: 0 8px; }
+[data-look="herdr"] .home-sec + .home-sec { margin-top: 14px; }
+[data-look="herdr"] .home .home-sec-head { height: 34px; padding: 0 10px; }
+[data-look="herdr"] .home-sec-when { font-family: var(--font-ui); font-size: 11.5px; font-weight: 400; }
+[data-look="herdr"] .home-sec-link { height: 26px; padding: 0 8px; border-radius: var(--control-radius); color: var(--fg-3); font-size: 11.5px; font-weight: 500; }
+[data-look="herdr"] .home-sec-link:hover { background: var(--tint-hover); color: var(--fg); }
+[data-look="herdr"] .home-sec-count { font-family: var(--font-ui); }
+[data-look="herdr"] .home-quiet { padding: 0 10px; line-height: 32px; }
+[data-look="herdr"] :is(.since-row, .space-line, .reopen-chip) { border-radius: var(--row-radius); box-shadow: none; transition: none; }
+[data-look="herdr"] .since-row { height: 32px; padding: 0 10px; }
+[data-look="herdr"] :is(.since-row:hover:not(:disabled), .space-line:hover, .reopen-chip:hover) { background: var(--tint-hover); }
+[data-look="herdr"] .space-line { height: 34px; padding: 0 10px; }
+[data-look="herdr"] .space-line-name { font-weight: 500; }
+[data-look="herdr"] .since-count { font-size: 11.5px; }
+[data-look="herdr"] :is(.since-age, .reopen-chip-age, .space-line-age, .space-line-where) { font-family: var(--font-ui); }
+[data-look="herdr"] .since-row .mark, [data-look="herdr"] .since-row .state { justify-self: center; }
+[data-look="herdr"] .home-machine { height: 30px; padding: 0 4px 0 10px; box-shadow: none; }
+[data-look="herdr"] .home-machine .btn-icon { width: 26px; height: 26px; border-radius: var(--control-radius); }
+[data-look="herdr"] .home-machine-name { font-weight: 500; }
+[data-look="herdr"] .reopen-grid { gap: 2px 8px; }
+[data-look="herdr"] .reopen-chip { height: 32px; padding: 0 10px; }
+[data-look="herdr"] .reopen-chip .space-avatar { width: 18px; height: 18px; font-size: 10.5px; }
 [data-look="herdr"] :is(.scope-cards, .board-cards) { gap: 8px; padding: 8px; }
 [data-look="herdr"] :is(.scope-cards, .board-cards) > :is(.card, .card-new), [data-look="herdr"] .board-col { box-shadow: none; }
 [data-look="herdr"] .card { padding: 10px 12px 12px; border-radius: var(--pane-radius); background: var(--chrome); box-shadow: inset 0 0 0 1px var(--line); transition: none; }

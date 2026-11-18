@@ -3,16 +3,13 @@ import { lazy, Suspense, useEffect, type ComponentType } from "react";
 import { addonViews, builtins } from "./addons";
 import { onConnection, onFrame, rpc, rpcParsed, startEventPump } from "./api";
 import { snapshotSchema } from "./schemas";
-import { allActions, applyZoom, runAction } from "./actions";
+import { allActions, applyZoom, markSeen, runAction } from "./actions";
 import { setCatalog, startInsights } from "./insights";
 import { zoomKey } from "./appearance";
 import { applyTheme, useResolvedTheme } from "./theme";
 import type { ThemeFile } from "./types";
 import { openSplash } from "./splash";
 import { TooltipProvider } from "./components/ui";
-import { Activity } from "./Activity";
-import { Agents } from "./Agents";
-import { Apps } from "./Apps";
 import { Dialogs } from "./Dialogs";
 import { Home } from "./Home";
 import { findAction } from "./keys";
@@ -61,7 +58,7 @@ const devRoute = import.meta.env.DEV ? DEV_ROUTES[window.location.hash] : undefi
 const DevHarness = devRoute ? lazy(devRoute) : () => null;
 
 /** The core views that fill the centre instead of Home. Home renders when no entry and no addon claims the view. */
-const CORE_CENTER: Record<string, ComponentType> = { activity: Activity, agents: Agents, apps: Apps, settings: Settings };
+const CORE_CENTER: Record<string, ComponentType> = { settings: Settings };
 
 export function App() {
   useEffect(() => {
@@ -115,6 +112,11 @@ function Shell() {
       offConn();
       stopInsights();
     };
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener("blur", markSeen);
+    return () => window.removeEventListener("blur", markSeen);
   }, []);
 
   useEffect(() => {

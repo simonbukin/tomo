@@ -7,7 +7,7 @@ import type { ReviewDecision } from "./ReviewDecision";
 import type { ReviewWhy } from "./ReviewWhy";
 
 /**
- * An open pull request of a repository in Tomo that another person wrote.
+ * A pull request of a repository in Tomo: an open one, or one of yours that merged a short time ago.
  */
 export type ReviewPr = { repo_id: string, number: number, title: string, url: string, author: string, draft: boolean, why: ReviewWhy, cross_repo: boolean, 
 /**
@@ -25,4 +25,16 @@ activity_ms: number,
 /**
  * The ticket keys that the head and the title name, such as `ENG-31`.
  */
-tickets: Array<string>, };
+tickets: Array<string>, 
+/**
+ * The approvals of people, one for each person whose latest review approves.
+ */
+approvals: number, 
+/**
+ * The comments on the conversation, bots included.
+ */
+comments: number, 
+/**
+ * GitHub cannot merge it into its base without a conflict.
+ */
+conflicts: boolean, created_ms: number, merged_ms: number | null, };

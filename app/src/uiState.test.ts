@@ -27,6 +27,16 @@ describe("sanitizeUi", () => {
     expect(sanitizeUi(JSON.parse(JSON.stringify(saved)), ["w1", "w2"])).toEqual(saved);
   });
 
+  it("keeps a time for the summary and drops a bad one", () => {
+    expect(sanitizeUi({ homeSeenMs: 1_700_000_000_000 }, []).homeSeenMs).toBe(1_700_000_000_000);
+    expect(["soon", -1, Number.NaN, null].map((homeSeenMs) => sanitizeUi({ homeSeenMs }, []).homeSeenMs)).toEqual([null, null, null, null]);
+  });
+
+  it("opens Home for a saved view that is gone", () => {
+    expect(["activity", "agents", "apps"].map((view) => sanitizeUi({ view }, []).view)).toEqual(["home", "home", "home"]);
+    expect(sanitizeUi({ view: "settings" }, []).view).toBe("settings");
+  });
+
   it("keeps a good Home scope and falls back to all work for a bad one", () => {
     expect(sanitizeUi({ home: { scope: { kind: "repo", repoId: "r1" } } }, []).home.scope).toEqual({ kind: "repo", repoId: "r1" });
     expect(sanitizeUi({ home: { scope: { kind: "tag", tag: "design" } } }, []).home.scope).toEqual({ kind: "tag", tag: "design" });

@@ -4,14 +4,14 @@ import type { CoreSection, Filter, FilterKind, HomeOptions, HomeScope, Id, Sideb
 
 export const defaultHome: HomeOptions = { query: "", scope: { kind: "all" }, filters: [], view: "list", sort: "recent", group: "tag", showArchived: false };
 
-export const defaultUi: UiState = { view: "home", activeWorktreeId: null, leftMode: "open", rightMode: "open", leftWidth: 240, rightWidth: 280, rightSection: null, sidebarSort: "name", lens: "repo", showMain: false, showArchivedInSidebar: false, collapsedRepos: [], collapsedSections: [], hiddenRepos: [], showHiddenRepos: false, home: defaultHome, manualOrder: {}, repoOrder: [], pinned: [], appearance: defaultAppearance, paletteRecent: [] };
+export const defaultUi: UiState = { view: "home", activeWorktreeId: null, leftMode: "open", rightMode: "open", leftWidth: 240, rightWidth: 280, rightSection: null, sidebarSort: "name", lens: "repo", showMain: false, showArchivedInSidebar: false, collapsedRepos: [], collapsedSections: [], hiddenRepos: [], showHiddenRepos: false, home: defaultHome, manualOrder: {}, repoOrder: [], pinned: [], appearance: defaultAppearance, paletteRecent: [], homeSeenMs: null };
 
 export const SIDEBAR_MIN_WIDTH = 180;
 export const SIDEBAR_MAX_WIDTH = 480;
 
 const MODES: readonly SidebarMode[] = ["open", "minimal", "closed"];
 const CORE_SECTIONS: readonly CoreSection[] = ["worktree", "git", "processes", "sessions", "files"];
-const CORE_VIEWS: readonly string[] = ["home", "worktree", "activity", "agents", "apps", "settings"];
+const CORE_VIEWS: readonly string[] = ["home", "worktree", "settings"];
 const SORTS: readonly SidebarSort[] = ["name", "recent", "created", "attention", "manual"];
 const FILTER_KINDS: readonly FilterKind[] = ["repo", "tag", "agent", "archived", "attention"];
 const TAG_KINDS_BEFORE_TAGS = ["project", "state"];
@@ -88,5 +88,6 @@ export function sanitizeUi(saved: unknown, worktreeIds: readonly Id[], addonView
     pinned: strings(s.pinned),
     appearance: sanitizeAppearance(s.appearance),
     paletteRecent: strings(s.paletteRecent).slice(0, 12),
+    homeSeenMs: typeof s.homeSeenMs === "number" && Number.isFinite(s.homeSeenMs) && s.homeSeenMs > 0 ? s.homeSeenMs : null,
   };
 }

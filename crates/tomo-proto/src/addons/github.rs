@@ -48,7 +48,7 @@ pub enum GitHubActivity {
 
 impl ActivityKinds for GitHubActivity {}
 
-/// Why an open pull request is in the review list, the most urgent first. `Ord` sorts the list in this order.
+/// Why a pull request is in the review list, the most urgent first. `Ord` sorts the list in this order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum ReviewWhy {
@@ -63,6 +63,10 @@ pub enum ReviewWhy {
     Reviewed,
     /// It does not involve you.
     Other,
+    /// You wrote it, and it is open.
+    Mine,
+    /// You wrote it, and it merged in the last days.
+    Merged,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -83,7 +87,7 @@ pub enum CheckState {
     Expected,
 }
 
-/// An open pull request of a repository in Tomo that another person wrote.
+/// A pull request of a repository in Tomo: an open one, or one of yours that merged a short time ago.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct ReviewPr {
     pub repo_id: Id,
@@ -106,6 +110,14 @@ pub struct ReviewPr {
     pub activity_ms: u64,
     /// The ticket keys that the head and the title name, such as `ENG-31`.
     pub tickets: Vec<String>,
+    /// The approvals of people, one for each person whose latest review approves.
+    pub approvals: u64,
+    /// The comments on the conversation, bots included.
+    pub comments: u64,
+    /// GitHub cannot merge it into its base without a conflict.
+    pub conflicts: bool,
+    pub created_ms: u64,
+    pub merged_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

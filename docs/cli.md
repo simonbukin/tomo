@@ -357,8 +357,9 @@ tomo reviews [--refresh]
 tomo review-open <repo> <number>
 ```
 
-`tomo reviews` lists the open pull requests of other people in the GitHub
-repositories of Tomo. The most urgent comes first. Each line shows the
+`tomo reviews` lists the open pull requests in the GitHub repositories of
+Tomo, and yours that merged in the last 7 days. Your own have the reason
+`mine` or `merged`. The most urgent comes first. Each line shows the
 reason, the number, the title, the author, the size, and the review decision.
 `--refresh` asks GitHub now. Without it, a list of the last minute answers.
 `tomo review-open` makes or updates the worktree of one pull request in that

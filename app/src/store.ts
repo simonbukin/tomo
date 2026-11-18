@@ -69,7 +69,7 @@ export type RowError = { op: string; message: string };
 export type Dialog =
   | { kind: "add-repo" }
   | ({ kind: "create-worktree" } & WorktreePrefill)
-  | { kind: "new-space"; mode?: "loose" | "worktree" | "reopen"; machine?: string | null }
+  | { kind: "new-space"; mode?: "loose" | "worktree" | "reopen" | "import"; machine?: string | null }
   | { kind: "confirm"; title: string; body: string; confirmLabel: string; destructive?: boolean; check?: string; onConfirm: (checked: boolean) => void }
   | { kind: "prompt"; title: string; initial: string; placeholder?: string; onSubmit: (value: string) => void }
   | { kind: "integrations" }
