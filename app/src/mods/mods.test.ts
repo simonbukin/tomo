@@ -49,11 +49,10 @@ describe("parseMeta", () => {
 
 describe("isOn", () => {
   it("turns your own mods on and the built-in examples off, until you set a switch", () => {
-    const ui = (modsOn: Record<string, boolean>) => ({ ui: { ...getState().ui, modsOn } });
-    expect(isOn(ui({}), { name: "mine", builtin: false })).toBe(true);
-    expect(isOn(ui({}), { name: "clock", builtin: true })).toBe(false);
-    expect(isOn(ui({ clock: true, mine: false }), { name: "clock", builtin: true })).toBe(true);
-    expect(isOn(ui({ clock: true, mine: false }), { name: "mine", builtin: false })).toBe(false);
+    expect(isOn({}, { name: "mine", builtin: false })).toBe(true);
+    expect(isOn({}, { name: "clock", builtin: true })).toBe(false);
+    expect(isOn({ clock: true, mine: false }, { name: "clock", builtin: true })).toBe(true);
+    expect(isOn({ clock: true, mine: false }, { name: "mine", builtin: false })).toBe(false);
   });
 });
 

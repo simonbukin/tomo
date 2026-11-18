@@ -8,9 +8,9 @@ import type { ModFile } from "../types";
 import { keepOnly, loadMeta, render, type ModMeta, type Reply } from "./runtime";
 import { modInput, type ModNode } from "./tree";
 
-export const isOn = (s: Pick<State, "ui">, mod: Pick<ModFile, "name" | "builtin">): boolean => s.ui.modsOn?.[mod.name] ?? !mod.builtin;
+export const isOn = (modsOn: Readonly<Record<string, boolean>> | undefined, mod: Pick<ModFile, "name" | "builtin">): boolean => modsOn?.[mod.name] ?? !mod.builtin;
 
-export const enabledMods = (s: State): ModFile[] => s.mods.filter((m) => isOn(s, m));
+export const enabledMods = (s: State): ModFile[] => s.mods.filter((m) => isOn(s.ui.modsOn, m));
 
 export function setModOn(name: string, on: boolean): void {
   const s = getState();

@@ -397,7 +397,7 @@ function ModsSection() {
       </p>
       <div className="mod-list">
         {mods.map((m) => {
-          const on = isOn({ ui: { modsOn } as never }, m);
+          const on = isOn(modsOn, m);
           const meta = metas[m.name];
           return (
             <label key={m.name} className="mod-list-row">
