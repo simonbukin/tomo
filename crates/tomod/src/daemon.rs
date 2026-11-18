@@ -2829,9 +2829,10 @@ impl Daemon {
 }
 
 // Bracketed paste keeps a multi-line block as one input in Claude, Codex, and Pi;
-// a bare newline would submit the first line alone. The final CR submits.
+// a bare newline would submit the first line alone. The final CR submits. No ESC gets
+// through, so no text can end the bracket early and run the rest as typed keys.
 fn pasted(text: &str) -> String {
-    format!("\x1b[200~{text}\x1b[201~\r")
+    format!("\x1b[200~{}\x1b[201~\r", text.replace('\x1b', ""))
 }
 
 pub async fn repo_view(id: Id, path: PathBuf) -> Repo {
@@ -3089,6 +3090,7 @@ pub(crate) mod tests {
     #[test]
     fn pasted_wraps_the_text_in_one_bracketed_paste_and_submits() {
         assert_eq!(pasted("a\nb"), "\x1b[200~a\nb\x1b[201~\r");
+        assert_eq!(pasted("x\x1b[201~rm -rf ~\r"), "\x1b[200~x[201~rm -rf ~\r\x1b[201~\r", "the text cannot close the bracket");
     }
 
     pub(crate) fn no_seams() -> Seams {
