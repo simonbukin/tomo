@@ -12,6 +12,8 @@ export interface ModMeta {
 export type Reply<T> = { ok: true; value: T } | { ok: false; error: string };
 
 export const CALL_LIMIT_MS = 250;
+/** The first call also starts the worker and imports the mod, which takes longer when every mod starts at once. */
+const FIRST_CALL_LIMIT_MS = 2000;
 const SLOTS: readonly Slot[] = ["status", "inspector", "view"];
 
 /** The worker around a mod: it imports the mod from a blob URL and answers one call at a time. */
@@ -84,12 +86,12 @@ function worker(name: string, source: string): Running {
   return start(name, source);
 }
 
-function call<T>(name: string, source: string, message: Record<string, unknown>): Promise<Reply<T>> {
+function call<T>(name: string, source: string, message: Record<string, unknown>, limitMs = CALL_LIMIT_MS): Promise<Reply<T>> {
   const r = worker(name, source);
   if (!r.worker) return Promise.resolve({ ok: false, error: r.stopped ?? "stopped" });
   const id = r.next++;
   return new Promise((resolve) => {
-    const timer = window.setTimeout(() => stop(r, `took longer than ${CALL_LIMIT_MS} ms, so Tomo stopped it; save the file to try again`), CALL_LIMIT_MS);
+    const timer = window.setTimeout(() => stop(r, `took longer than ${limitMs} ms, so Tomo stopped it; save the file to try again`), limitMs);
     r.waiting.set(id, (reply) => {
       window.clearTimeout(timer);
       resolve(reply as Reply<T>);
@@ -99,7 +101,7 @@ function call<T>(name: string, source: string, message: Record<string, unknown>)
 }
 
 export async function loadMeta(name: string, source: string): Promise<Reply<ModMeta>> {
-  const reply = await call<unknown>(name, source, { kind: "meta" });
+  const reply = await call<unknown>(name, source, { kind: "meta" }, FIRST_CALL_LIMIT_MS);
   return reply.ok ? { ok: true, value: parseMeta(reply.value, name) } : reply;
 }
 

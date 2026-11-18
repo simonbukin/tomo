@@ -88,6 +88,8 @@ function flush(): void {
   catalog = null;
   rpc("insights_track", { events, catalog: sent }).catch(() => {
     queue = [...events, ...queue].slice(-2000);
+    catalog ??= sent;
+    timer ??= window.setTimeout(flush, FLUSH_MS);
   });
 }
 

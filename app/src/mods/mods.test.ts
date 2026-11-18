@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getState } from "../store";
 import { parseMeta } from "./runtime";
 import { isOn } from "./state";
-import { modInput, parseNode } from "./tree";
+import { modInput, parseNode, type ModNode } from "./tree";
 
 describe("parseNode", () => {
   it("keeps the fields a node type knows and drops the rest", () => {
@@ -31,6 +31,12 @@ describe("parseNode", () => {
     const deep = Array.from({ length: 40 }).reduce<object>((inner) => ({ type: "col", children: [inner] }), { type: "spacer" });
     const depth = (n: unknown): number => (n && typeof n === "object" && "children" in n ? 1 + Math.max(0, ...(n.children as unknown[]).map(depth)) : 0);
     expect(depth(parseNode(deep))).toBeLessThanOrEqual(13);
+  });
+
+  it("caps the whole tree at 2000 nodes, however wide each level is", () => {
+    const wide = (d: number): unknown => ({ type: "col", children: d === 0 ? [] : Array.from({ length: 200 }, () => wide(d - 1)) });
+    const count = (n: ModNode | null): number => (n === null ? 0 : 1 + ("children" in n ? n.children.reduce((sum, c) => sum + count(c), 0) : 0));
+    expect(count(parseNode(wide(3)))).toBe(2000);
   });
 });
 

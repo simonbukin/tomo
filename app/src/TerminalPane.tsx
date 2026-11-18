@@ -154,7 +154,8 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
   const drag = usePaneDrag(paneId, pane?.tab_id ?? "", title, splits);
   const onTerminalMenu = (e: React.MouseEvent) => {
     const term = termRef.current;
-    if (!term || (term.modes.mouseTrackingMode !== "none" && !e.shiftKey)) return;
+    if (!term) return;
+    if (term.modes.mouseTrackingMode !== "none" && !e.shiftKey) return e.preventDefault();
     focusPane(paneId);
     openMenu(e, terminalMenu(paneId, {
       hasSelection: term.hasSelection(),
