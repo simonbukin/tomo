@@ -15,23 +15,36 @@ import { isViewable } from "./editor/fileView";
 import { editorName } from "./menus";
 import {failQuietly, failToast, getState} from "./store";
 import { focusTerminal } from "./terminals";
-import type { Id } from "./types";
+import type { Id, Status } from "./types";
 
 let home: Promise<string | null> | null = null;
 const homePath = () => (home ??= homeDir().catch(() => null));
 
+/** The home folder on `machine`, or on this Mac for `null`. Tomo keeps no copy for a machine: a machine can come back at another address. */
+const homeOn = (machine: string | null): Promise<string | null> =>
+  machine
+    ? rpc<Status>("on_machine", { machine, call: { method: "status" } })
+        .then((s) => s.home ?? null)
+        .catch(() => null)
+    : homePath();
+
+/** Runs `paths_exist` on the machine of the pane, because the paths are paths there. */
+const pathsExist = (machine: string | null, paths: string[]): Promise<boolean[]> =>
+  machine ? rpc<boolean[]>("on_machine", { machine, call: { method: "paths_exist", params: { paths } } }) : rpc<boolean[]>("paths_exist", { paths });
+
 /**
- * The links that can open, with each file path made absolute. A file link stays only when the daemon
- * finds one of its candidate paths on disk: from the pane cwd first, then from the worktree root.
+ * The links that can open, with each file path made absolute. A file link stays only when the daemon of the
+ * machine of the pane finds one of its candidate paths on disk: from the pane cwd first, then from the worktree root.
  */
 async function resolveLinks(links: TermLink[], paneId: Id): Promise<TermLink[]> {
   const pane = getState().panes[paneId];
   if (!pane) return [];
+  const machine = machineOf(paneId);
   const root = getState().worktrees.find((w) => w.id === pane.worktree_id)?.path ?? null;
-  const tilde = links.some((l) => l.kind === "file" && l.path.startsWith("~/")) ? await homePath() : null;
+  const tilde = links.some((l) => l.kind === "file" && l.path.startsWith("~/")) ? await homeOn(machine) : null;
   const candidates = links.map((l) => (l.kind === "file" ? candidatePaths(l.path, pane.cwd, root, tilde) : []));
   const paths = [...new Set(candidates.flat())];
-  const exists = paths.length ? await rpc<boolean[]>("paths_exist", { paths }).catch(() => []) : [];
+  const exists = paths.length ? await pathsExist(machine, paths).catch(() => []) : [];
   const found = new Set(paths.filter((_, i) => exists[i] === true));
   return links.flatMap((link, i): TermLink[] => {
     if (link.kind === "url") return [link];

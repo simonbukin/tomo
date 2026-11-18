@@ -180,8 +180,19 @@ enum MachineCmd {
     Remove { name: String },
     #[command(about = "Dial a machine now")]
     Dial { name: String },
+    #[command(about = "Open a file or folder of the machine in the editor of this machine, in its remote mode")]
+    Open {
+        name: String,
+        path: String,
+        #[arg(long)]
+        line: Option<u32>,
+    },
     #[command(about = "Copy this tomo and tomod to the machine, and restart its daemon. Its terminals stay alive")]
-    Update { name: String },
+    Update {
+        name: String,
+        #[arg(long, help = "A folder with tomo and tomod built for that machine, such as a Linux build")]
+        from: Option<PathBuf>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -509,20 +520,25 @@ fn ssh_out(target: &str, command: &str) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-fn update_machine(target: &str) -> Result<String> {
-    let here = std::process::Command::new("uname").arg("-sm").output().context("run uname")?;
-    let here = String::from_utf8_lossy(&here.stdout).trim().to_string();
-    let there = ssh_out(target, "uname -sm")?;
-    if here != there {
-        anyhow::bail!("{target} is {there} and this machine is {here}; build Tomo there instead");
+/// With `from`, the binaries come from that folder and the check is that they run there (`tomo.new --version`).
+fn update_machine(target: &str, from: Option<&std::path::Path>) -> Result<String> {
+    if from.is_none() {
+        let here = std::process::Command::new("uname").arg("-sm").output().context("run uname")?;
+        let here = String::from_utf8_lossy(&here.stdout).trim().to_string();
+        let there = ssh_out(target, "uname -sm")?;
+        if here != there {
+            anyhow::bail!("{target} is {there} and this machine is {here}; give a build for it with --from");
+        }
     }
     let dir = ssh_out(target, &remote_tomo_command(r#"dirname "$T""#))?.lines().last().unwrap_or_default().trim().to_string();
     if !dir.starts_with('/') {
         anyhow::bail!("{target} gave no folder for tomo: {dir:?}");
     }
     ssh_out(target, &format!("mkdir -p '{dir}'"))?;
-    let tomo = std::env::current_exe()?;
-    let tomod = client::daemon_binary();
+    let (tomo, tomod) = match from {
+        Some(dir) => (dir.join("tomo"), dir.join("tomod")),
+        None => (std::env::current_exe()?, client::daemon_binary()),
+    };
     for (bin, name) in [(&tomo, "tomo"), (&tomod, "tomod")] {
         let status = std::process::Command::new("scp").arg("-q").arg(bin).arg(format!("{target}:{dir}/{name}.new")).status().context("run scp")?;
         if !status.success() {
@@ -689,15 +705,19 @@ async fn run() -> Result<()> {
             let machines: Vec<Machine> = c.call(Call::MachineList).await?;
             print::machines(&machines, json);
         }
+        Cmd::Machine(MachineCmd::Open { name, path, line }) => {
+            let v: Value = c.call(Call::OpenOnMachine { machine: name, path, line }).await?;
+            print::value(&v, json);
+        }
         Cmd::Machine(MachineCmd::Dial { name }) => {
             let _: Value = c.call(Call::MachineDial { name }).await?;
             let machines: Vec<Machine> = c.call(Call::MachineList).await?;
             print::machines(&machines, json);
         }
-        Cmd::Machine(MachineCmd::Update { name }) => {
+        Cmd::Machine(MachineCmd::Update { name, from }) => {
             let machines: Vec<Machine> = c.call(Call::MachineList).await?;
             let m = machines.iter().find(|m| m.name == name).ok_or_else(|| anyhow!("no machine named {name}"))?;
-            let version = update_machine(&m.target)?;
+            let version = update_machine(&m.target, from.as_deref())?;
             let stopped: Result<Value> = c.call(Call::OnMachine { machine: name.clone(), call: Box::new(Call::DaemonStop) }).await;
             if stopped.is_err() {
                 let _: Value = c.call(Call::MachineDial { name: name.clone() }).await?;

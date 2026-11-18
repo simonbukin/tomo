@@ -85,7 +85,7 @@ pub fn machines_named(v: &Value, known: &[&str]) -> Vec<String> {
 }
 
 /// What happens to an event of another machine that only an addon knows. `Drop`: it is about that machine as a
-/// whole, such as its review list, and not about one of its spaces.
+/// whole, and not about one of its spaces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Relay {
     Forward,

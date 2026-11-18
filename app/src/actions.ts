@@ -493,8 +493,11 @@ const pathIn = (root: string, relPath: string): string => (relPath.startsWith("/
 /** The editor opens a path of another machine in its remote mode. An editor without one gets the path to paste. */
 export function openOnMachine(machine: string, path: string, line: number | null = null): void {
   rpc("open_on_machine", { machine, path, line }).catch((e) => {
-    navigator.clipboard.writeText(path).catch(() => {});
-    toast({ level: "warning", title: `Copied the path on ${machine}`, detail: errorText(e) });
+    setRowError(machineErrorKey(machine), { op: "open", message: errorText(e) });
+    navigator.clipboard
+      .writeText(path)
+      .then(() => toast({ level: "warning", title: `Copied the path on ${machine}`, detail: errorText(e) }))
+      .catch(() => toast({ level: "warning", title: `Could not open the path on ${machine}`, detail: errorText(e) }));
   });
 }
 

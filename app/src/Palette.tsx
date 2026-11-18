@@ -182,7 +182,8 @@ export function Palette() {
   const { scope, text } = parseQuery(query);
   const searching = !top && (scope !== "all" || text !== "");
   const short = scope === "terminal" && text.length < CONTENT_MIN;
-  const results = useSearch(!!state && !top, scope, searching && !short ? text : "", worktreeId, scope === "all" ? GROUP_LIMIT + 3 : SCOPED_LIMIT);
+  const hitLimit = scope === "all" ? GROUP_LIMIT + 3 : SCOPED_LIMIT;
+  const results = useSearch(!!state && !top, scope, searching && !short ? text : "", worktreeId, hitLimit);
   const local = useMemo(() => (state && searching ? localGroups(state, scope) : []), [state, searching, scope]);
   const entries = useMemo(
     () => (top ? ((top.entry.key === FILES_KEY && filesEntry ? filesEntry : top.entry).children?.() ?? []) : state && !searching ? paletteEntries(state) : []),
@@ -191,9 +192,9 @@ export function Palette() {
   const groups: Group[] = useMemo(
     () =>
       searching
-        ? groupsFor(local, results, text, recent, scope === "all" ? GROUP_LIMIT : SCOPED_LIMIT, (hit) => hitEntry(getState(), hit, text))
+        ? groupsFor(local, results, text, recent, scope === "all" ? GROUP_LIMIT : SCOPED_LIMIT, (hit) => hitEntry(getState(), hit, text), hitLimit)
         : [{ id: "list", label: "", entries: rankEntries(entries, query, top ? [] : recent).slice(0, 60), more: 0, pending: false }],
-    [searching, local, results, text, recent, scope, entries, query, top],
+    [searching, local, results, text, recent, scope, entries, query, top, hitLimit],
   );
   const rows = useMemo(() => rowsOf(groups), [groups]);
   const index = Math.max(0, rows.findIndex((r) => r.key === selected));

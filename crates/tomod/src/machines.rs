@@ -84,8 +84,42 @@ pub struct Remote {
     pending: HashMap<u64, oneshot::Sender<Result<Value, RpcError>>>,
     wake: Arc<Notify>,
     generation: u64,
-    /// The searches that went down this line, by the query id there: the client here and its own query id.
-    searches: HashMap<u64, (u64, u64)>,
+    /// The searches that went down this line, by the query id there.
+    searches: HashMap<u64, PeerSearch>,
+}
+
+/// A search of a client here that went down a line: the client, its own query id, and the sources that did not
+/// send their last frame yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PeerSearch {
+    client: u64,
+    asked: u64,
+    waiting: Vec<SearchSource>,
+}
+
+const ALL_SOURCES: [SearchSource; 4] = [SearchSource::File, SearchSource::Terminal, SearchSource::Session, SearchSource::Activity];
+
+/// The last frame of each source that a search still waits for. A search that ends without its last frames (an
+/// error answer, a closed line, or a newer search on the line) gets these, so the client stops its wait.
+fn closing_frames(name: &str, search: &PeerSearch) -> Vec<Event> {
+    search
+        .waiting
+        .iter()
+        .map(|&source| Event::SearchResults { query_id: search.asked, source, hits: vec![], total: 0, done: true, machine: Some(name.to_string()) })
+        .collect()
+}
+
+fn send_event(inner: &Inner, client: u64, event: Event) {
+    let (Some(c), Ok(text)) = (inner.clients.get(&client), serde_json::to_string(&Frame::Event { seq: 0, event })) else { return };
+    let _ = c.tx.send(text);
+}
+
+fn close_searches(inner: &Inner, name: &str, searches: impl IntoIterator<Item = PeerSearch>) {
+    for search in searches {
+        for event in closing_frames(name, &search) {
+            send_event(inner, search.client, event);
+        }
+    }
 }
 
 fn load_rows(inner: &Inner) -> Vec<MachineRow> {
@@ -154,6 +188,7 @@ pub fn remove(daemon: &Arc<Daemon>, name: &str) -> Result<Value, RpcError> {
     let gone = inner.remotes.remove(name).ok_or_else(|| err(ErrorCode::NotFound, format!("no machine named {name}")))?;
     gone.wake.notify_one();
     fail_pending(gone.pending, name);
+    close_searches(&inner, name, gone.searches.into_values());
     save_rows(&inner)?;
     for event in gone.mirror.replace_events(&Mirror::default()) {
         emit_remote(&mut inner, event);
@@ -353,7 +388,7 @@ pub async fn answer(sent: Result<Sent, RpcError>) -> Result<Value, RpcError> {
 #[derive(Debug, PartialEq, Eq)]
 enum Attach {
     GoDown,
-    /// A detach while another client here still shows the pane: the daemon there must keep its output coming.
+    /// A detach while another client here still shows the pane: the daemon there must still send its output.
     AnswerHere,
 }
 
@@ -393,25 +428,30 @@ pub fn client_gone(inner: &mut Inner, attached: &std::collections::HashSet<Id>) 
     }
 }
 
-/// Sends a search of a client here to every machine that is connected, and gives the names of those machines. A
-/// machine that is down is left out at once. The machine sends its hits to the line, and `take_frame` gives them
-/// to the client that searched. Each search has a new query id on the line, so the searches of two clients here
-/// do not mix there; the daemon there drops the older search of the line, as it does for one client.
+/// Sends a search of a client here to every machine that is connected, and gives the names of those machines. The
+/// search skips a machine that is down. The machine sends its hits to the line, and `take_frame` gives them to the
+/// client that searched. Each search has a new query id on the line, so the searches of two clients here do not
+/// mix there. The daemon there drops the older search of the line, as it does for one client, so the older search
+/// of another client here gets its last frames now.
 pub fn search_everywhere(inner: &mut Inner, client_id: u64, call: &Call) -> Vec<String> {
     let Call::Search { query_id, query, sources, limit, worktree_id } = call else { return vec![] };
-    let live: std::collections::HashSet<u64> = inner.clients.keys().copied().collect();
+    let waiting = sources.clone().unwrap_or_else(|| ALL_SOURCES.to_vec());
     let mut searched = Vec::new();
+    let mut replaced = Vec::new();
     for (name, r) in inner.remotes.iter_mut() {
-        r.searches.retain(|_, (client, _)| *client != client_id && live.contains(client));
         let Some(line) = r.line.clone() else { continue };
+        replaced.extend(r.searches.drain().filter(|(_, s)| s.client != client_id).map(|(_, s)| (name.clone(), s)));
         r.next_id += 1;
         let there = r.next_id;
-        r.searches.insert(there, (client_id, *query_id));
+        r.searches.insert(there, PeerSearch { client: client_id, asked: *query_id, waiting: waiting.clone() });
         let lead = format!("{name}{MACHINE_SEP}");
         let here = worktree_id.as_deref().and_then(|w| w.strip_prefix(&lead));
         let params = json!({ "query_id": there, "query": query, "sources": sources, "limit": limit, "worktree_id": here });
         let _ = line.send(json!({ "id": there, "method": "search", "params": params }).to_string());
         searched.push(name.clone());
+    }
+    for (name, search) in replaced {
+        close_searches(inner, &name, [search]);
     }
     searched
 }
@@ -419,11 +459,17 @@ pub fn search_everywhere(inner: &mut Inner, client_id: u64, call: &Call) -> Vec<
 /// Gives a frame of hits from a machine to the client here that searched, with its own query id.
 fn relay_search(inner: &mut Inner, name: &str, event: Event) {
     let Event::SearchResults { query_id, source, hits, total, done, .. } = event else { return };
-    let Some(&(client, asked)) = inner.remotes.get(name).and_then(|r| r.searches.get(&query_id)) else { return };
+    let Some(searches) = inner.remotes.get_mut(name).map(|r| &mut r.searches) else { return };
+    let Some(search) = searches.get_mut(&query_id) else { return };
+    let (client, asked) = (search.client, search.asked);
+    if done {
+        search.waiting.retain(|&s| s != source);
+        if search.waiting.is_empty() {
+            searches.remove(&query_id);
+        }
+    }
     let hits = hits.into_iter().map(|h| SearchHit { key: format!("{name}{MACHINE_SEP}{}", h.key), ..h }).collect();
-    let event = Event::SearchResults { query_id: asked, source, hits, total, done, machine: Some(name.to_string()) };
-    let (Some(c), Ok(text)) = (inner.clients.get(&client), serde_json::to_string(&Frame::Event { seq: 0, event })) else { return };
-    let _ = c.tx.send(text);
+    send_event(inner, client, Event::SearchResults { query_id: asked, source, hits, total, done, machine: Some(name.to_string()) });
 }
 
 pub fn open_on_machine(daemon: &Daemon, machine: &str, path: &str, line: Option<u32>) -> Result<Value, RpcError> {
@@ -493,13 +539,17 @@ fn set_state(daemon: &Daemon, name: &str, generation: u64, state: MachineState, 
     if r.machine.state == state && r.machine.problem == problem {
         return Ok(());
     }
-    if state != MachineState::Connected {
-        r.line = None;
-        let pending = std::mem::take(&mut r.pending);
-        fail_pending(pending, name);
-    }
+    let searches = match state {
+        MachineState::Connected => HashMap::new(),
+        _ => {
+            r.line = None;
+            fail_pending(std::mem::take(&mut r.pending), name);
+            std::mem::take(&mut r.searches)
+        }
+    };
     r.machine.state = state;
     r.machine.problem = problem;
+    close_searches(&inner, name, searches.into_values());
     emit_machines(&mut inner);
     Ok(())
 }
@@ -711,6 +761,7 @@ fn check_identity(daemon: &Arc<Daemon>, name: &str, generation: u64, hello: &Hel
             Ok(())
         }
         (Some(known), Some(id)) if *known != id => Err(format!("another Tomo answered (id {}); remove the machine and add it again if that is right", short(&id))),
+        (Some(_), None) => Err("another Tomo answered (no id); remove the machine and add it again if that is right".into()),
         _ => Ok(()),
     }
 }
@@ -765,6 +816,9 @@ fn take_frame(daemon: &Arc<Daemon>, name: &str, generation: u64, line: &str) -> 
             if let Some(tx) = r.pending.remove(&id) {
                 let _ = tx.send(Err(error));
             }
+            if let Some(search) = r.searches.remove(&id) {
+                close_searches(&inner, name, [search]);
+            }
         }
         Frame::Event { event: event @ Event::SearchResults { .. }, .. } => relay_search(&mut inner, name, event),
         Frame::Event { event, .. } => {
@@ -814,5 +868,112 @@ mod tests {
         assert_eq!(waits, [1, 2, 5, 10, 30, 60, 60, 60]);
         assert_eq!(backoff(MachineState::NeedsLogin, 1, None), Duration::from_secs(300));
         assert_eq!(backoff(MachineState::NeedsLogin, 1, Some(Duration::from_millis(5))), Duration::from_millis(5));
+    }
+
+    fn test_daemon(name: &str) -> (Arc<Daemon>, std::path::PathBuf) {
+        let dir = std::path::PathBuf::from(format!("/tmp/tomo-machines-test-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("data")).unwrap();
+        let daemon = Daemon::new(crate::config::Paths::new(dir.join("data")), crate::daemon::tests::no_seams(), Box::new(())).unwrap();
+        (daemon, dir)
+    }
+
+    fn connect(daemon: &Daemon, name: &str, machine_id: Option<&str>) -> mpsc::UnboundedReceiver<String> {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let row = MachineRow { name: name.into(), target: format!("me@{name}"), machine_id: machine_id.map(str::to_string) };
+        let mut r = new_remote(row, 1);
+        r.line = Some(tx);
+        r.machine.state = MachineState::Connected;
+        daemon.lock().remotes.insert(name.into(), r);
+        rx
+    }
+
+    fn client(daemon: &Daemon, id: u64) -> mpsc::UnboundedReceiver<String> {
+        let (tx, rx) = mpsc::unbounded_channel();
+        daemon.lock().clients.insert(id, crate::daemon::Client::new(tx));
+        rx
+    }
+
+    fn search(query_id: u64, sources: Option<Vec<SearchSource>>) -> Call {
+        Call::Search { query_id, query: "needle".into(), sources, limit: None, worktree_id: None }
+    }
+
+    /// The query id on the line of the last search that went down it.
+    fn sent_id(line: &mut mpsc::UnboundedReceiver<String>) -> u64 {
+        let mut last = None;
+        while let Ok(text) = line.try_recv() {
+            last = serde_json::from_str::<Value>(&text).ok().and_then(|v| v["id"].as_u64());
+        }
+        last.expect("a search on the line")
+    }
+
+    /// The (query id, source, done) of each search frame that a client got.
+    fn frames(rx: &mut mpsc::UnboundedReceiver<String>) -> Vec<(u64, SearchSource, bool)> {
+        std::iter::from_fn(|| rx.try_recv().ok())
+            .filter_map(|text| match serde_json::from_str::<Frame>(&text) {
+                Ok(Frame::Event { event: Event::SearchResults { query_id, source, done, machine, hits, .. }, .. }) => {
+                    assert_eq!(machine.as_deref(), Some("studio"));
+                    assert!(hits.is_empty());
+                    Some((query_id, source, done))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn results(query_id: u64, source: SearchSource, done: bool) -> String {
+        let event = Event::SearchResults { query_id, source, hits: vec![], total: 0, done, machine: None };
+        serde_json::to_string(&Frame::Event { seq: 0, event }).unwrap()
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_search_that_a_machine_does_not_finish_gets_its_last_frames_here() {
+        let (daemon, dir) = test_daemon("search-close");
+        let mut line = connect(&daemon, "studio", None);
+        let (mut one, mut two) = (client(&daemon, 1), client(&daemon, 2));
+        let both = Some(vec![SearchSource::File, SearchSource::Terminal]);
+
+        assert_eq!(search_everywhere(&mut daemon.lock(), 1, &search(7, both.clone())), ["studio"]);
+        let first = sent_id(&mut line);
+        take_frame(&daemon, "studio", 1, &results(first, SearchSource::File, true)).unwrap();
+        assert_eq!(frames(&mut one), [(7, SearchSource::File, true)]);
+        search_everywhere(&mut daemon.lock(), 2, &search(3, both.clone()));
+        assert_eq!(frames(&mut one), [(7, SearchSource::Terminal, true)], "a newer search on the line ends the older search of another client");
+
+        let second = sent_id(&mut line);
+        take_frame(&daemon, "studio", 1, &json!({ "id": second, "error": { "code": "internal", "message": "no" } }).to_string()).unwrap();
+        let mut got = frames(&mut two);
+        got.sort_by_key(|f| format!("{f:?}"));
+        assert_eq!(got, [(3, SearchSource::File, true), (3, SearchSource::Terminal, true)], "an error answer ends the search");
+        assert!(daemon.lock().remotes["studio"].searches.is_empty());
+
+        search_everywhere(&mut daemon.lock(), 1, &search(8, None));
+        set_state(&daemon, "studio", 1, MachineState::Unreachable, Some("the line closed".into())).unwrap();
+        assert_eq!(frames(&mut one).len(), ALL_SOURCES.len(), "the end of the line ends every source of the search");
+        assert!(frames(&mut two).is_empty());
+
+        daemon.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_known_machine_that_answers_without_an_id_is_refused() {
+        let (daemon, dir) = test_daemon("identity");
+        let hello = |machine_id: Option<&str>| Hello {
+            protocol: PROTOCOL_VERSION,
+            version: "1".into(),
+            daemon_pid: 1,
+            session_id: "s".into(),
+            machine_id: machine_id.map(str::to_string),
+            machine_name: None,
+        };
+        let _line = connect(&daemon, "studio", Some("aaaa1111"));
+        assert!(check_identity(&daemon, "studio", 1, &hello(Some("aaaa1111"))).is_ok());
+        assert!(check_identity(&daemon, "studio", 1, &hello(None)).unwrap_err().contains("another Tomo answered"));
+        assert!(check_identity(&daemon, "studio", 1, &hello(Some("bbbb2222"))).unwrap_err().contains("another Tomo answered"));
+        let _fresh = connect(&daemon, "fresh", None);
+        assert!(check_identity(&daemon, "fresh", 1, &hello(None)).is_ok(), "a machine without a known id takes an old daemon");
+        daemon.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

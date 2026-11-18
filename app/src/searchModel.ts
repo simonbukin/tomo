@@ -50,10 +50,7 @@ export type Results = Partial<Record<SearchSource, SourceResult>>;
 export type ByOrigin = Record<string, Results>;
 export const LOCAL = "";
 
-/**
- * One result per source from the results of every machine: this Mac's hits first, then each machine in the order
- * given. A source is done when every machine that searched is done with it.
- */
+/** A source is done when every machine that searched is done with it. */
 export function mergeOrigins(byOrigin: ByOrigin, origins: readonly string[]): Results {
   const sources = [...new Set(origins.flatMap((o) => Object.keys(byOrigin[o] ?? {})))] as SearchSource[];
   return Object.fromEntries(
@@ -93,7 +90,8 @@ const bestTier = (entries: PaletteEntry[], text: string): number => Math.max(MAT
  * The groups of a typed query: local groups first, the best match first, then the daemon sources in a fixed
  * order. The daemon groups come last so that a late answer never moves the rows above it.
  */
-export function groupsFor(local: LocalGroup[], results: Results, text: string, recent: string[], limit: number, toEntry: (hit: SearchHit) => PaletteEntry): Group[] {
+/** `hitLimit` is the count that the daemon was asked for; hits of several machines together stay within it. */
+export function groupsFor(local: LocalGroup[], results: Results, text: string, recent: string[], limit: number, toEntry: (hit: SearchHit) => PaletteEntry, hitLimit = limit): Group[] {
   const ranked = local
     .map((g, order) => {
       const all = rankEntries(g.entries, text, recent);
@@ -105,7 +103,7 @@ export function groupsFor(local: LocalGroup[], results: Results, text: string, r
   const remote = SOURCES.all.flatMap((source): Group[] => {
     const r = results[source];
     if (!r || (r.done && r.hits.length === 0)) return [];
-    const entries = r.hits.map(toEntry);
+    const entries = r.hits.slice(0, hitLimit).map(toEntry);
     return [{ id: source, label: SOURCE_LABEL[source], entries, more: Math.max(0, r.total - entries.length), scope: SOURCE_SCOPE[source], pending: !r.done }];
   });
   return [...ranked, ...remote];

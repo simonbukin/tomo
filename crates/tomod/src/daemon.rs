@@ -199,8 +199,8 @@ pub struct Seams {
     pub process_polled: Vec<fn(&Arc<Daemon>)>,
     /// Hook events that addons fire, beside Core's `HOOK_EVENTS`. A hook in config.toml may name any of them.
     pub hook_events: Vec<&'static str>,
-    /// Keeps the addon part of another machine's state, from an event that Core does not know. False drops the
-    /// event: it is about that machine as a whole, not about one of its spaces. See `remote.rs`.
+    /// Keeps the addon part of another machine's state, from an event that Core does not know. `Relay::Drop` drops
+    /// the event: it is about that machine as a whole, not about one of its spaces. See `remote.rs`.
     pub mirror_event: Option<fn(&mut Value, &Event) -> crate::remote::Relay>,
 }
 
@@ -602,6 +602,7 @@ impl Daemon {
             agents: inner.agents.len(),
             clients: inner.clients.len(),
             integrations: providers::installed(),
+            home: dirs::home_dir(),
         }
     }
 

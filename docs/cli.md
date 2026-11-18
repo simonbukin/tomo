@@ -102,16 +102,20 @@ tomo machine list
 tomo machine add <name> <ssh target>
 tomo machine remove <name>
 tomo machine dial <name>
-tomo machine update <name>
+tomo machine update <name> [--from <folder>]
+tomo machine open <name> <path> [--line N]
 tomo connect
 ```
 
 A machine is another computer that this Tomo reaches over SSH; see
 [machines.md](machines.md). `add` needs a key login that works. `remove` takes
 the spaces of the machine out of this Tomo; its terminals stay alive there.
-`dial` dials at once and does not wait for the backoff. `update` copies this
-`tomo` and `tomod` to the machine when it has the same OS and CPU, and restarts
-the daemon there; its terminals stay alive. `tomo connect` joins stdin and
+`dial` dials at once and does not wait for the backoff. `open` opens a file or
+folder of the machine in the editor of this machine, in its remote mode (VS Code
+and its forks, Zed); another editor gets an error. `update` copies this
+`tomo` and `tomod` to the machine when it has the same OS and CPU, or the build
+in the folder of `--from`, and restarts the daemon there; its terminals stay
+alive. `tomo connect` joins stdin and
 stdout to the daemon, and starts it when it does not run. The other machine
 runs it over SSH.
 

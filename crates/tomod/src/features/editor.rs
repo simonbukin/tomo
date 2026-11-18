@@ -35,9 +35,19 @@ pub fn remote_argv(editor: &[String], target: &str, path: &str, line: Option<u32
             let goto = line.map(|_| "-g".to_string());
             Some([program.clone(), "--remote".into(), format!("ssh-remote+{target}")].into_iter().chain(goto).chain([at(path)]).collect())
         }
-        "zed" | "zed-preview" => Some(vec![program.clone(), at(&format!("ssh://{target}{path}"))]),
+        "zed" | "zed-preview" => Some(vec![program.clone(), at(&format!("ssh://{target}{}", url_path(path)))]),
         _ => None,
     }
+}
+
+/// Percent-encodes each segment of a path for a URL, and keeps the `/` between them (RFC 3986, section 3.3).
+fn url_path(path: &str) -> String {
+    path.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => char::from(b).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 pub(crate) fn spawn_detached(argv: &[String], cwd: &Path) -> std::io::Result<()> {
@@ -83,6 +93,11 @@ mod tests {
         assert_eq!(remote_argv(&editor(&["code"]), "me@studio", "/w/a.rs", None).unwrap(), ["code", "--remote", "ssh-remote+me@studio", "/w/a.rs"]);
         assert_eq!(remote_argv(&editor(&["/usr/local/bin/cursor", "{path}"]), "studio", "/w/a.rs", Some(7)).unwrap(), ["/usr/local/bin/cursor", "--remote", "ssh-remote+studio", "-g", "/w/a.rs:7"]);
         assert_eq!(remote_argv(&editor(&["zed"]), "me@studio", "/w/a.rs", Some(3)).unwrap(), ["zed", "ssh://me@studio/w/a.rs:3"]);
+        assert_eq!(
+            remote_argv(&editor(&["zed"]), "me@studio", "/w/my notes/#1?x=100%.md", Some(2)).unwrap(),
+            ["zed", "ssh://me@studio/w/my%20notes/%231%3Fx%3D100%25.md:2"]
+        );
+        assert_eq!(remote_argv(&editor(&["zed"]), "studio", "/w/caf\u{e9}.rs", None).unwrap(), ["zed", "ssh://studio/w/caf%C3%A9.rs"]);
         assert!(remote_argv(&editor(&["subl"]), "studio", "/w/a.rs", None).is_none());
         assert!(remote_argv(&[], "studio", "/w/a.rs", None).is_none());
     }
