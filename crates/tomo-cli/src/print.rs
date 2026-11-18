@@ -227,6 +227,21 @@ pub fn lines(rows: &[String], json: bool) {
     rows[..end].iter().for_each(|r| println!("{r}"));
 }
 
+pub fn spaces(spaces: &[Worktree], repos: &[Repo], json: bool) {
+    if json {
+        return emit_json(&spaces);
+    }
+    let width = spaces.iter().map(|w| w.name.len()).max().unwrap_or(0);
+    spaces.iter().for_each(|w| {
+        let place = match w.kind {
+            SpaceKind::Loose => "loose".to_string(),
+            SpaceKind::Worktree => repos.iter().find(|r| r.id == w.repo_id).map(|r| r.name.clone()).unwrap_or_default(),
+        };
+        let branch = w.git.as_ref().and_then(|g| g.branch.clone()).or_else(|| w.branch.clone()).unwrap_or_default();
+        println!("{}  {:<width$}  {:<12} {:>2} tabs  {:<24} {}", w.id, w.name, place, w.tab_count, branch, w.path.display());
+    });
+}
+
 pub fn insights(r: &InsightsReport, days: u64, json: bool) {
     if json {
         return emit_json(r);

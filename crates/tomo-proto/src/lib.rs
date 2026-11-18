@@ -136,6 +136,17 @@ pub enum Call {
     WorktreeOpen {
         worktree_id: Id,
     },
+    /// Makes a loose space: a name, and the folder its tabs start in (default: home). It has no tabs until it opens.
+    SpaceCreate {
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        folder: Option<PathBuf>,
+    },
+    /// Closes a space: ends the processes of its tabs and removes the tabs. The worktree or the loose space stays.
+    SpaceClose {
+        worktree_id: Id,
+    },
     WorktreeResolve {
         path: PathBuf,
     },
@@ -1058,7 +1069,10 @@ pub struct Branch {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct Worktree {
     pub id: Id,
+    /// Empty for a loose space.
     pub repo_id: Id,
+    #[serde(default)]
+    pub kind: SpaceKind,
     pub path: PathBuf,
     pub name: String,
     pub branch: Option<String>,
@@ -1077,6 +1091,16 @@ pub struct Worktree {
     pub archiving: bool,
     pub tab_count: usize,
     pub pane_count: usize,
+}
+
+/// A worktree space has a git checkout of a project. A loose space is a name and a folder, and each tab can be
+/// anywhere.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SpaceKind {
+    #[default]
+    Worktree,
+    Loose,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]

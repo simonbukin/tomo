@@ -20,6 +20,7 @@ mod pty;
 mod server;
 mod settings;
 mod sleep;
+mod spaces;
 mod store;
 mod subagents;
 mod sync;

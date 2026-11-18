@@ -68,6 +68,29 @@ tomo repo clone <url> <dest>
 `add` accepts any path inside a repository; the daemon records the top
 level. `remove` forgets the root; worktree metadata stays in the database.
 
+### space
+
+```bash
+tomo space list [--all]
+tomo space new [folder] [--name N] [--agent claude] [-- "first task"]
+tomo space new --project <repo> --branch <branch> [--agent codex] [-- "first task"]
+tomo space open <space>
+tomo space close <space>
+```
+
+A space is a place with tabs; a tab is one terminal. A worktree space is a
+git worktree of a project. A loose space is a name and a folder: each tab
+starts there, and can go anywhere.
+
+`list` shows the open spaces, the ones with tabs; `--all` adds the closed
+ones. `new` makes a loose space at the folder (default: the current folder),
+or with `--project` a new worktree on a new branch. Then it opens a first tab:
+a shell, or the agent from `--agent` with the words after `--` as its first
+message. `open` opens a space: its tabs, or a first shell. `close` ends the
+processes of a space's tabs and removes the tabs; the worktree or the loose
+space stays, so `open` brings it back. A space argument is an id, a name in
+any case, or a path. Archive is for worktrees only.
+
 ### worktree
 
 ```bash

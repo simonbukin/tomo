@@ -450,6 +450,7 @@ impl Daemon {
         Worktree {
             id: w.id.clone(),
             repo_id: w.repo_id.clone(),
+            kind: if crate::spaces::is_loose(&w.repo_id) { SpaceKind::Loose } else { SpaceKind::Worktree },
             path: w.path.clone(),
             name,
             branch: w.branch.clone(),
@@ -622,7 +623,7 @@ impl Daemon {
                     self.rebind(&mut inner, &moved.id, &id, &path).ok()?;
                     Some(MetaRow { id: id.clone(), path: path.clone(), ..moved.clone() })
                 });
-                let strays: Vec<&MetaRow> = meta_rows.iter().filter(|m| m.id != id && m.path == path).collect();
+                let strays: Vec<&MetaRow> = meta_rows.iter().filter(|m| m.id != id && m.path == path && !crate::spaces::is_loose(&m.repo_id)).collect();
                 for stray in &strays {
                     if let Err(e) = self.rebind(&mut inner, &stray.id, &id, &path) {
                         tracing::warn!("rebind {} to {id}: {e}", stray.id);
@@ -684,6 +685,28 @@ impl Daemon {
                     },
                 );
             }
+        }
+        for m in meta_rows.iter().filter(|m| crate::spaces::is_loose(&m.repo_id)) {
+            next.insert(
+                m.id.clone(),
+                WorktreeState {
+                    id: m.id.clone(),
+                    repo_id: m.repo_id.clone(),
+                    path: m.path.clone(),
+                    branch: None,
+                    head: String::new(),
+                    detached: false,
+                    is_main: false,
+                    exists: m.path.is_dir(),
+                    gitdir: None,
+                    git: inner.worktrees.get(&m.id).and_then(|w| w.git.clone()),
+                    metadata: m.metadata.clone(),
+                    last_active_ms: m.last_active_ms,
+                    first_seen_ms: m.first_seen_ms,
+                    archived_at_ms: None,
+                    infra_name: m.infra_name.clone().unwrap_or_default(),
+                },
+            );
         }
         let runtime_ids: HashSet<Id> = inner.tabs.values().map(|t| t.worktree_id.clone()).collect();
         let orphans: Vec<MetaRow> = meta_rows
@@ -1380,8 +1403,22 @@ impl Daemon {
         let mut inner = self.lock();
         let engine = inner.config.vt_engine.clone();
         let scrollback_lines = inner.config.scrollback_lines as usize;
-        let tabs = inner.store.tabs()?;
-        let panes = inner.store.panes()?;
+        let mut panes = inner.store.panes()?;
+        let title_of = |pane: &str| {
+            let row = panes.iter().find(|r| r.id == pane)?;
+            row.user_title.clone().or_else(|| row.agent_kind.map(|k| k.label().to_string()))
+        };
+        let (tabs, moved) = crate::spaces::one_pane_per_tab(inner.store.tabs()?, title_of, new_id);
+        if !moved.is_empty() {
+            tabs.iter().try_for_each(|t| inner.store.tab_upsert(t))?;
+            for (pane, tab) in &moved {
+                if let Some(row) = panes.iter_mut().find(|r| r.id == *pane) {
+                    row.tab_id = tab.clone();
+                    inner.store.pane_upsert(row)?;
+                }
+            }
+            tracing::info!("tabs only: {} panes of split tabs moved into tabs of their own", moved.len());
+        }
         let referenced: HashSet<Id> = tabs.iter().flat_map(|t| layout::pane_ids(&t.layout)).collect();
         for t in &tabs {
             inner.tabs.insert(t.id.clone(), t.clone());
@@ -2386,6 +2423,48 @@ impl Daemon {
         ok(WorktreeOpened { worktree: w, tabs })
     }
 
+    async fn space_create(self: &Arc<Self>, name: Option<String>, folder: Option<PathBuf>) -> Result<Value, RpcError> {
+        let name = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+        let folder = match folder {
+            Some(f) => config::expand_tilde(&f),
+            None => dirs::home_dir().ok_or_else(|| err(ErrorCode::Internal, "no home folder"))?,
+        };
+        if !folder.is_dir() {
+            return Err(err(ErrorCode::BadRequest, format!("{} is not a folder", folder.display())));
+        }
+        let path = canonical(&folder);
+        let id = new_id();
+        let row = MetaRow {
+            id: id.clone(),
+            repo_id: crate::spaces::LOOSE.to_string(),
+            path: path.clone(),
+            gitdir: None,
+            metadata: WorktreeMetadata { display_name: name.clone(), tags: vec![] },
+            last_active_ms: Some(now_ms()),
+            first_seen_ms: Some(now_ms()),
+            archived_at_ms: None,
+            archived_branch: None,
+            infra_name: Some(crate::identity::infra_name(None, name.as_deref().unwrap_or_else(|| path.file_name().and_then(|n| n.to_str()).unwrap_or("space")), &id)),
+        };
+        self.lock().store.meta_upsert(&row).map_err(internal)?;
+        self.discover(Summaries::Cached).await.map_err(internal)?;
+        let inner = self.lock();
+        let w = inner.worktrees.get(&id).ok_or_else(|| err(ErrorCode::Internal, "the new space is missing"))?;
+        ok(Self::worktree_view(&inner, w))
+    }
+
+    fn space_close(self: &Arc<Self>, worktree_id: &str) -> Result<Value, RpcError> {
+        let mut inner = self.lock();
+        if !inner.worktrees.contains_key(worktree_id) {
+            return Err(err(ErrorCode::NotFound, "space not found"));
+        }
+        Self::close_worktree_panes(&mut inner, worktree_id);
+        Self::emit_tabs(&mut inner, worktree_id);
+        let worktrees = Self::worktree_views(&inner);
+        Self::emit(&mut inner, Event::WorktreesChanged { worktrees });
+        Ok(Value::Null)
+    }
+
     async fn worktree_create(self: &Arc<Self>, spec: WorktreeCreate) -> Result<Value, RpcError> {
         let (repo_path, parent_dir, branch_prefix, name) = {
             let inner = self.lock();
@@ -2619,6 +2698,8 @@ impl Daemon {
             Call::WorktreeArchive { worktree_id, checkpoint } => self.archive_worktree(&worktree_id, checkpoint).await,
             Call::WorktreeRestore { worktree_id } => self.restore_worktree(&worktree_id).await,
             Call::WorktreeOpen { worktree_id } => self.worktree_open(worktree_id).await,
+            Call::SpaceCreate { name, folder } => self.space_create(name, folder).await,
+            Call::SpaceClose { worktree_id } => self.space_close(&worktree_id),
             Call::WorktreeResolve { path } => {
                 let inner = self.lock();
                 let id = Self::resolve_worktree(&inner.worktrees, &path)
@@ -3126,6 +3207,9 @@ pub fn tags_change_title(before: &[String], after: &[String]) -> Option<String> 
 }
 
 pub fn archive_target(w: &WorktreeState, repos: &[Repo], archiving: &HashSet<Id>) -> Result<ArchiveTarget, RpcError> {
+    if crate::spaces::is_loose(&w.repo_id) {
+        return Err(err(ErrorCode::BadRequest, "a loose space has no checkout to archive; close it instead"));
+    }
     if w.is_main {
         return Err(err(ErrorCode::BadRequest, "the main worktree cannot be archived"));
     }
@@ -3588,6 +3672,68 @@ pub(crate) mod tests {
         let expect = |source: &str| ("call.tab_create".to_string(), source.to_string());
         assert_eq!(seen, [expect("app"), expect("cli"), expect("agent")], "a read such as status is not recorded");
         daemon.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_loose_space_opens_with_a_tab_closes_and_comes_back_after_a_restart() {
+        let (dir, _repo) = repo_fixture("loose-space");
+        let folder = dir.join("side-project");
+        std::fs::create_dir_all(&folder).unwrap();
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.lock().config.shell = "/bin/sh".into();
+        let created: Worktree =
+            serde_json::from_value(daemon.handle_inner(0, Call::SpaceCreate { name: Some(" Side stuff ".into()), folder: Some(folder.clone()) }).await.unwrap()).unwrap();
+        assert_eq!((created.name.as_str(), created.kind, created.repo_id.as_str(), created.tab_count), ("Side stuff", SpaceKind::Loose, "", 0));
+        assert_eq!(created.path, canonical(&folder));
+        let opened: WorktreeOpened = serde_json::from_value(daemon.handle_inner(0, Call::WorktreeOpen { worktree_id: created.id.clone() }).await.unwrap()).unwrap();
+        assert_eq!(opened.tabs.len(), 1, "opening a space with no tabs starts a shell tab");
+        let err = daemon.handle_inner(0, Call::WorktreeArchive { worktree_id: created.id.clone(), checkpoint: Default::default() }).await.unwrap_err();
+        assert!(err.message.contains("loose space"), "{}", err.message);
+        daemon.discover(Summaries::Cached).await.unwrap();
+        assert!(daemon.lock().worktrees.contains_key(&created.id), "a discovery keeps a loose space");
+        daemon.handle_inner(0, Call::SpaceClose { worktree_id: created.id.clone() }).await.unwrap();
+        assert_eq!(daemon.lock().tabs.values().filter(|t| t.worktree_id == created.id).count(), 0);
+        assert!(daemon.lock().worktrees.contains_key(&created.id), "a closed space stays, to open again");
+        daemon.shutdown();
+
+        let again = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        again.discover(Summaries::Cached).await.unwrap();
+        let back = again.lock().worktrees.get(&created.id).map(|w| (w.metadata.display_name.clone(), w.path.clone()));
+        assert_eq!(back, Some((Some("Side stuff".into()), canonical(&folder))));
+        let missing = again.handle_inner(0, Call::SpaceCreate { name: None, folder: Some(dir.join("nope")) }).await.unwrap_err();
+        assert!(missing.message.contains("is not a folder"));
+        again.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_stored_split_tab_comes_back_as_one_tab_per_pane() {
+        let (dir, repo) = repo_fixture("split-to-tabs");
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.lock().config.shell = "/bin/sh".into();
+        daemon.handle_inner(0, Call::RepoAdd { path: repo.clone() }).await.unwrap();
+        let worktree_id = daemon.lock().worktrees.keys().next().unwrap().clone();
+        let tab: Tab = serde_json::from_value(daemon.handle_inner(0, Call::TabCreate { worktree_id: worktree_id.clone(), title: Some("work".into()) }).await.unwrap()).unwrap();
+        let first = tab.active_pane_id.clone().unwrap();
+        {
+            let inner = daemon.lock();
+            let second = PaneRow { id: "p2".into(), ..inner.panes[&first].row.clone() };
+            inner.store.pane_upsert(&second).unwrap();
+            let split = LayoutNode::Split { id: "s".into(), direction: SplitDirection::Vertical, ratio: 0.5, first: Box::new(layout::leaf(&first)), second: Box::new(layout::leaf("p2")) };
+            inner.store.tab_upsert(&TabRow { layout: split, ..inner.tabs[&tab.id].clone() }).unwrap();
+        }
+        daemon.shutdown();
+
+        let again = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        again.lock().config.shell = "/bin/sh".into();
+        again.restore().unwrap();
+        let inner = again.lock();
+        let tabs: Vec<Vec<Id>> = inner.tabs.values().filter(|t| t.worktree_id == worktree_id).map(|t| layout::pane_ids(&t.layout)).collect();
+        assert!(tabs.contains(&vec![first.clone()]) && tabs.contains(&vec!["p2".to_string()]), "{tabs:?}");
+        assert_eq!(inner.panes.get("p2").map(|p| p.row.tab_id.clone()).filter(|t| *t != tab.id).is_some(), true, "the moved pane names its new tab");
+        drop(inner);
+        again.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
     }
 
