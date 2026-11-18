@@ -55,13 +55,24 @@ later.
 This Tomo refuses a daemon there that answers with another id than at the first hello: a clone, or another host at
 that address. Remove the machine and add it again if the change is correct.
 
+## Files, Finder and editors
+
+Finder and the editor run on this Mac. A file of another machine is on that machine. So, on a space of a machine:
+
+- "Reveal in Finder" becomes "copy path on <machine>". The path is the path there, ready for a terminal there.
+- "Open in <editor>" opens the file in the remote mode of the editor (`open_on_machine`): VS Code, Cursor,
+  Windsurf and VSCodium get `--remote ssh-remote+<target>`; Zed gets `ssh://<target><path>`. The editor uses
+  the same SSH target as the line. Another editor gets a warning, and the path goes to the clipboard.
+- A file link in a terminal of that machine opens in Tomo when the file is in the space: Tomo reads it there
+  through `fs_read`. Another file opens in the editor as above. The link menu has no "reveal in Finder".
+- The file viewer, the editor pane, search hits and the Files list work as on this Mac, through the line.
+
 ## Limits
 
 - The other machine must have Tomo of the same protocol. `tomo machine update` copies it only to the same OS and
   CPU.
 - One hop only: the machines of a machine do not show.
 - The other machine runs `/bin/sh` and finds `tomo` with the login shell of the user, so any login shell works.
-- "Reveal in Finder" and "Open in editor" on a space of a machine act on that machine.
 
 ## Tests
 

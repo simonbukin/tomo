@@ -93,6 +93,14 @@ pub enum Call {
         call: Box<Call>,
     },
     MachineList,
+    /// Opens a file or folder of another machine in the editor of this machine, in its remote mode: VS Code and
+    /// its forks with `--remote ssh-remote+<target>`, Zed with an `ssh://` URL. Unsupported for another editor.
+    OpenOnMachine {
+        machine: String,
+        path: String,
+        #[serde(default)]
+        line: Option<u32>,
+    },
     /// Adds a machine that this daemon reaches over SSH. `target` is what `ssh` takes, such as `me@studio`.
     MachineAdd {
         name: String,

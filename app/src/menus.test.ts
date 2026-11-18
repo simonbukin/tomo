@@ -132,3 +132,13 @@ describe("helpers", () => {
     expect(tags).toEqual(["a", "b"]);
   });
 });
+
+describe("a space of another machine", () => {
+  it("copies the path there in place of Finder, and opens the editor on that machine", () => {
+    const remote = { ...worktree, id: "studio/w9", path: "/home/you/api" } as Worktree;
+    const items = labels(worktreeMenu(remote, state));
+    expect(items).toContain("copy path on studio");
+    expect(items).toContain("open in zed on studio");
+    expect(items).not.toContain("reveal in finder");
+  });
+});

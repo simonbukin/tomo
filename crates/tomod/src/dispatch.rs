@@ -59,6 +59,7 @@ async fn route_here(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<
             ok(serde_json::json!({ "machines": machines }))
         }
         Call::MachineList => ok(machines::views(&daemon.lock())),
+        Call::OpenOnMachine { machine, path, line } => machines::open_on_machine(daemon, &machine, &path, line),
         Call::MachineAdd { name, target } => machines::add(daemon, name, target),
         Call::MachineRemove { name } => machines::remove(daemon, &name),
         Call::MachineDial { name } => machines::dial(daemon, &name),

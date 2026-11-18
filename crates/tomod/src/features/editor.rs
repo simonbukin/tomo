@@ -24,7 +24,23 @@ pub fn location_argv(editor: &[String], path: &Path, line: Option<u32>, col: Opt
     }
 }
 
-fn spawn_detached(argv: &[String], cwd: &Path) -> std::io::Result<()> {
+/// The command that opens `path` on the SSH target `target` in the remote mode of the configured editor.
+/// `None` for an editor without a remote mode that Tomo knows.
+pub fn remote_argv(editor: &[String], target: &str, path: &str, line: Option<u32>) -> Option<Vec<String>> {
+    let program = editor.first()?;
+    let name = Path::new(program).file_name()?.to_string_lossy().to_lowercase();
+    let at = |p: &str| line.map_or(p.to_string(), |l| format!("{p}:{l}"));
+    match name.as_str() {
+        "code" | "code-insiders" | "cursor" | "windsurf" | "codium" | "vscodium" => {
+            let goto = line.map(|_| "-g".to_string());
+            Some([program.clone(), "--remote".into(), format!("ssh-remote+{target}")].into_iter().chain(goto).chain([at(path)]).collect())
+        }
+        "zed" | "zed-preview" => Some(vec![program.clone(), at(&format!("ssh://{target}{path}"))]),
+        _ => None,
+    }
+}
+
+pub(crate) fn spawn_detached(argv: &[String], cwd: &Path) -> std::io::Result<()> {
     let (program, args) = argv.split_first().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "editor_command is empty"))?;
     let mut cmd = Command::new(program);
     cmd.args(args).current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
@@ -59,6 +75,16 @@ mod tests {
     fn argv(editor: &[&str], line: Option<u32>, col: Option<u32>) -> Vec<String> {
         let editor: Vec<String> = editor.iter().map(|s| s.to_string()).collect();
         location_argv(&editor, Path::new("/w/src/a.rs"), line, col)
+    }
+
+    #[test]
+    fn an_editor_with_a_remote_mode_opens_a_path_of_another_machine() {
+        let editor = |cmd: &[&str]| cmd.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(remote_argv(&editor(&["code"]), "me@studio", "/w/a.rs", None).unwrap(), ["code", "--remote", "ssh-remote+me@studio", "/w/a.rs"]);
+        assert_eq!(remote_argv(&editor(&["/usr/local/bin/cursor", "{path}"]), "studio", "/w/a.rs", Some(7)).unwrap(), ["/usr/local/bin/cursor", "--remote", "ssh-remote+studio", "-g", "/w/a.rs:7"]);
+        assert_eq!(remote_argv(&editor(&["zed"]), "me@studio", "/w/a.rs", Some(3)).unwrap(), ["zed", "ssh://me@studio/w/a.rs:3"]);
+        assert!(remote_argv(&editor(&["subl"]), "studio", "/w/a.rs", None).is_none());
+        assert!(remote_argv(&[], "studio", "/w/a.rs", None).is_none());
     }
 
     #[test]

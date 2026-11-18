@@ -1,5 +1,5 @@
 import { lensGroups } from "./lenses";
-import { isOpenSpace } from "./spaces";
+import { isOpenSpace, machineOf } from "./spaces";
 import { track, type Via } from "./insights";
 import { openPalette } from "./Palette";
 import { paneResultSchema, spawnResultSchema, tabSchema, worktreeOpenedSchema, worktreeSchema } from "./schemas";
@@ -477,8 +477,37 @@ export function copyText(text: string, what = "Path"): void {
   );
 }
 
+/** Finder shows this Mac only, so on a space of another machine the Finder actions copy the path there instead. */
+export const revealLabel = (worktreeId: Id): string => {
+  const machine = machineOf(worktreeId);
+  return machine ? `copy path on ${machine}` : "reveal in finder";
+};
+
+export const editorLabel = (worktreeId: Id, editor: string): string => {
+  const machine = machineOf(worktreeId);
+  return machine ? `open in ${editor} on ${machine}` : `open in ${editor}`;
+};
+
+const pathIn = (root: string, relPath: string): string => (relPath.startsWith("/") ? relPath : relPath ? `${root}/${relPath}` : root);
+
+/** The editor opens a path of another machine in its remote mode. An editor without one gets the path to paste. */
+export function openOnMachine(machine: string, path: string, line: number | null = null): void {
+  rpc("open_on_machine", { machine, path, line }).catch((e) => {
+    navigator.clipboard.writeText(path).catch(() => {});
+    toast({ level: "warning", title: `Copied the path on ${machine}`, detail: errorText(e) });
+  });
+}
+
 export function openExternalFor(worktreeId: Id, target: "finder" | "editor", relPath = ""): void {
-  rpc("open_external", { worktree_id: worktreeId, rel_path: relPath, target }).catch(failToast("Could not open"));
+  const machine = machineOf(worktreeId);
+  if (!machine) {
+    rpc("open_external", { worktree_id: worktreeId, rel_path: relPath, target }).catch(failToast("Could not open"));
+    return;
+  }
+  const root = getState().worktrees.find((w) => w.id === worktreeId)?.path ?? "";
+  const path = pathIn(root, relPath);
+  if (target === "finder") copyText(path, `Path on ${machine}`);
+  else openOnMachine(machine, path);
 }
 
 export function renamePane(paneId: Id): void {
@@ -563,8 +592,7 @@ export function renameTab(tab: Tab): void {
 
 export function openExternal(target: "finder" | "editor", relPath = ""): void {
   const w = currentWorktree();
-  if (!w) return;
-  rpc("open_external", { worktree_id: w.id, rel_path: relPath, target }).catch(failToast("Could not open"));
+  if (w) openExternalFor(w.id, target, relPath);
 }
 
 export const actions: Action[] = [

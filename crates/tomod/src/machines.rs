@@ -425,6 +425,20 @@ fn relay_search(inner: &mut Inner, name: &str, event: Event) {
     let _ = c.tx.send(text);
 }
 
+pub fn open_on_machine(daemon: &Daemon, machine: &str, path: &str, line: Option<u32>) -> Result<Value, RpcError> {
+    let (target, editor) = {
+        let inner = daemon.lock();
+        let r = inner.remotes.get(machine).ok_or_else(|| err(ErrorCode::NotFound, format!("no machine named {machine}")))?;
+        (r.row.target.clone(), inner.config.editor_command.clone())
+    };
+    let name = editor.first().map(|p| p.rsplit('/').next().unwrap_or(p).to_string()).unwrap_or_else(|| "the editor".into());
+    let argv = crate::features::editor::remote_argv(&editor, &target, path, line)
+        .ok_or_else(|| err(ErrorCode::Unsupported, format!("{name} cannot open a file on another machine; VS Code, Cursor and Zed can")))?;
+    let home = dirs::home_dir().unwrap_or_else(|| std::path::PathBuf::from("/"));
+    crate::features::editor::spawn_detached(&argv, &home).map_err(|e| err(ErrorCode::Io, format!("{name} did not start: {e}")))?;
+    Ok(Value::Null)
+}
+
 pub fn broadcast(inner: &mut Inner, method: &str) {
     for r in inner.remotes.values_mut() {
         let Some(line) = r.line.clone() else { continue };

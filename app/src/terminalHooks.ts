@@ -1,9 +1,10 @@
 import type { IBufferRange, ILink, Terminal } from "@xterm/xterm";
+import { machineOf } from "./spaces";
 import { invoke } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { openExternalUrl } from "./actions";
+import { openExternalUrl, openOnMachine } from "./actions";
 import { encodeBase64, rpc } from "./api";
 import { containsPoint, cssPoint, dropText } from "./fileDrop";
 import { candidatePaths, findLinks, type TermLink } from "./links";
@@ -57,12 +58,18 @@ function openInPane(link: FileLink, worktreeId: Id): void {
   void openFile(worktreeId, link.path, link.line ? { line: link.line, col: link.col } : null);
 }
 
-/** A folder opens in Finder, a file that Tomo can show opens in a pane, and any other file opens in the external editor. */
+/**
+ * A folder opens in Finder, a file that Tomo can show opens in a pane, and any other file opens in the external
+ * editor. In a pane of another machine the path is a path there: Tomo shows the file, or the editor opens it in
+ * its remote mode.
+ */
 async function openLink(link: TermLink, paneId: Id): Promise<void> {
   if (link.kind === "url") return openExternalUrl(link.url);
-  if (await invoke<boolean>("open_folder", { path: link.path }).catch(() => false)) return;
+  const machine = machineOf(paneId);
+  if (!machine && (await invoke<boolean>("open_folder", { path: link.path }).catch(() => false))) return;
   const worktreeId = tomoWorktree(link, paneId);
   if (worktreeId) openInPane(link, worktreeId);
+  else if (machine) openOnMachine(machine, link.path, link.line);
   else void openInExternalEditor(link);
 }
 
@@ -77,12 +84,19 @@ function linkMenu(link: TermLink, paneId: Id): MenuItem[] {
     ];
   }
   const worktreeId = tomoWorktree(link, paneId);
+  const machine = machineOf(paneId);
+  const editor = editorName(getState().config?.editor_command);
+  const external: MenuItem[] = machine
+    ? [{ label: `open in ${editor} on ${machine}`, run: () => openOnMachine(machine, link.path, link.line) }]
+    : [
+        { label: `open in ${editor}`, run: () => void openInExternalEditor(link) },
+        { label: "reveal in finder", run: () => void revealItemInDir(link.path).catch(failToast("Could not reveal the file")) },
+      ];
   return [
     ...(worktreeId ? [{ label: "open in Tomo", run: () => openInPane(link, worktreeId) }] : []),
-    { label: `open in ${editorName(getState().config?.editor_command)}`, run: () => void openInExternalEditor(link) },
-    { label: "reveal in finder", run: () => void revealItemInDir(link.path).catch(failToast("Could not reveal the file")) },
+    ...external,
     { separator: true },
-    { label: "copy path", run: () => void copy(link.path) },
+    { label: machine ? `copy path on ${machine}` : "copy path", run: () => void copy(link.path) },
   ];
 }
 
