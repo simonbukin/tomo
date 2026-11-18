@@ -1,19 +1,25 @@
 import { useEffect, useRef } from "react";
 import { AnchoredMenu, type MenuAnchor, type MenuItem } from "./components/ui";
+import { trackedMenu, track } from "./insights";
 import { setState, useStore } from "./store";
 
 let nonce = 0;
 
-/** Opens a context menu at the pointer. Items are built by the caller at open time. */
-export function openMenu(e: { preventDefault: () => void; stopPropagation: () => void; clientX: number; clientY: number }, items: MenuItem[]): void {
+/** Opens a context menu at the pointer. Items are built by the caller at open time. `name` is the menu in insights. */
+export function openMenu(e: { preventDefault: () => void; stopPropagation: () => void; clientX: number; clientY: number }, items: MenuItem[], name: string): void {
   e.preventDefault();
   e.stopPropagation();
-  setState({ menu: { anchor: { x: e.clientX, y: e.clientY }, items, nonce: ++nonce } });
+  show({ x: e.clientX, y: e.clientY }, items, name);
 }
 
 /** Opens a menu below an element, like a dropdown without its own trigger. */
-export function openMenuAt(el: Element, items: MenuItem[]): void {
-  setState({ menu: { anchor: el, items, nonce: ++nonce } });
+export function openMenuAt(el: Element, items: MenuItem[], name: string): void {
+  show(el, items, name);
+}
+
+function show(anchor: MenuAnchor, items: MenuItem[], name: string): void {
+  track("menu.opened", { menu: name });
+  setState({ menu: { anchor, items: trackedMenu(name, items), nonce: ++nonce } });
 }
 
 export function closeMenu(): void {

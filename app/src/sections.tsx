@@ -1,3 +1,4 @@
+import { track } from "./insights";
 import { ChevronDown, Cpu, Folder, GitBranch, Link2, MessagesSquare, Tag } from "lucide-react";
 import type { ReactNode } from "react";
 import { gitMarkers, inspectorSections } from "./addons";
@@ -47,6 +48,7 @@ export function sectionMarkers(s: State, w: Worktree): Record<string, RailMarker
 }
 
 export function toggleSection(id: RightSection, open: boolean): void {
+  track("inspector.section", { section: id, open });
   const folded = getState().ui.collapsedSections ?? [];
   setUi({ collapsedSections: open ? folded.filter((x) => x !== id) : [...new Set([...folded, id])] });
 }

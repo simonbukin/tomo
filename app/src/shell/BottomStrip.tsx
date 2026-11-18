@@ -48,7 +48,7 @@ function HelpControls({ minimal }: { minimal: boolean }) {
   const shortcut = useShortcuts();
   return (
     <div className="bottom-left">
-      <IconButton label="Keyboard shortcuts" shortcut={shortcut("keyboard_shortcuts")} tooltipSide="top" onClick={() => runAction("keyboard_shortcuts")}>
+      <IconButton label="Keyboard shortcuts" shortcut={shortcut("keyboard_shortcuts")} tooltipSide="top" onClick={() => runAction("keyboard_shortcuts", "button")}>
         <CircleHelp className="icon" />
       </IconButton>
       {minimal ? (

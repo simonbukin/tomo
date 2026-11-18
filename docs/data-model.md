@@ -122,18 +122,18 @@ The daemon keeps the newest 200 viewed items.
 The daemon keeps the newest 10 000 rows. It is a log for people, not a
 source of truth; delete it freely. See [activity.md](activity.md).
 
-## insights
+## events
 
 | Column   | Category | Meaning                                                        |
 |----------|----------|----------------------------------------------------------------|
-| `at_ms`  | R        | Time of the use; indexed                                       |
-| `kind`   | R        | `command`, `click`, or `ui` (a change to a view or a setting)  |
-| `name`   | R        | The command id, the setting, or the label of the control       |
-| `detail` | R        | Optional: the surface of a click, such as `right-sidebar`, or the new value of a `ui` change |
+| `at_ms`  | R        | Time of the event; indexed                                     |
+| `name`   | R        | A dotted event, such as `menu.opened`, or `call.<method>`; indexed |
+| `source` | R        | `app`, `cli`, `agent`, or `unknown`                            |
+| `props`  | R        | JSON object of short words, such as `{"menu": "terminal"}`     |
 
-The record of what a person uses, on this Mac only, for `tomo insights`. It
-holds no path, branch, or typed text. The daemon deletes rows that are older
-than 90 days. Safe to delete.
+The product events for `tomo insights`, on this Mac only. They hold no path,
+branch, or typed text. The daemon deletes rows that are older than 90 days.
+Safe to delete. It replaces the `insights` table, which the daemon drops.
 
 ## kv
 

@@ -82,9 +82,11 @@ enum Cmd {
     Action(ActionCmd),
     #[command(about = "Ports that processes in Tomo panes listen on")]
     Runtime { worktree: Option<String> },
-    #[command(about = "What you used in Tomo, and what you never used: local only")]
+    #[command(about = "What was used in Tomo, by whom, and what never was: local only")]
     Insights {
-        #[arg(long, default_value_t = 7)]
+        #[command(subcommand)]
+        cmd: Option<InsightsCmd>,
+        #[arg(long, default_value_t = 7, global = true)]
         days: u64,
     },
     #[command(about = "History of meaningful events, newest first")]
@@ -131,6 +133,19 @@ enum HooksCmd {
         #[arg(short = 'n', long, default_value_t = 20)]
         limit: usize,
     },
+}
+
+#[derive(Subcommand)]
+enum InsightsCmd {
+    #[command(about = "The newest events, newest first")]
+    Events {
+        #[arg(long, help = "Only events whose name matches this glob, such as 'menu.*'")]
+        name: Option<String>,
+        #[arg(long, default_value_t = 50)]
+        limit: u32,
+    },
+    #[command(about = "A read-only SQL query over the events table: at_ms, name, source, props (JSON)")]
+    Sql { query: String },
 }
 
 #[derive(Subcommand)]
@@ -812,10 +827,23 @@ async fn run() -> Result<()> {
             let list: Vec<RuntimeEndpoint> = c.call(Call::RuntimeList { worktree_id }).await?;
             print::runtime(&list, json);
         }
-        Cmd::Insights { days } => {
+        Cmd::Insights { cmd, days } => {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
-            let report: InsightsReport = c.call(Call::InsightsReport { since_ms: now.saturating_sub(days.saturating_mul(24 * 3600 * 1000)) }).await?;
-            print::insights(&report, days, json);
+            let since_ms = now.saturating_sub(days.saturating_mul(24 * 3600 * 1000));
+            match cmd {
+                None => {
+                    let report: InsightsReport = c.call(Call::InsightsReport { since_ms }).await?;
+                    print::insights(&report, days, json);
+                }
+                Some(InsightsCmd::Events { name, limit }) => {
+                    let events: Vec<InsightEvent> = c.call(Call::InsightsEvents { since_ms, name, limit: Some(limit) }).await?;
+                    print::insight_events(&events, json);
+                }
+                Some(InsightsCmd::Sql { query }) => {
+                    let table: InsightsTable = c.call(Call::InsightsSql { sql: query }).await?;
+                    print::insights_table(&table, json);
+                }
+            }
         }
         Cmd::Activity { limit, needs_me, worktree } => {
             let worktree_id = match worktree {

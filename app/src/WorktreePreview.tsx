@@ -54,7 +54,7 @@ function Lines({ w, lines }: { w: Worktree; lines: Line[] }) {
             className={cx("wt-hover-line", !line.sub && i > 0 && "wt-hover-gap", paneId && "wt-hover-live", url && "wt-hover-url")}
             title={url && "click to open"}
             onClick={url ? () => openExternalUrl(url) : undefined}
-            onContextMenu={paneId || url ? (e) => openMenu(e, liveLineMenu(w.id, { url, paneId })) : undefined}
+            onContextMenu={paneId || url ? (e) => openMenu(e, liveLineMenu(w.id, { url, paneId }), "live line") : undefined}
           >
             <LineView line={line} meta />
             {paneId && (

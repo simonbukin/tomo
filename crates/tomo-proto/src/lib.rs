@@ -399,6 +399,18 @@ pub enum Call {
     InsightsReport {
         since_ms: u64,
     },
+    /// The newest events since `since_ms`, newest first. `name` is a glob, such as `menu.*`.
+    InsightsEvents {
+        since_ms: u64,
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        limit: Option<u32>,
+    },
+    /// A read-only SQL query over the `events` table (`at_ms`, `name`, `source`, `props` as JSON).
+    InsightsSql {
+        sql: String,
+    },
     /// Every theme: the built-in ones, then the files in `<data dir>/themes`.
     ThemeList,
     /// Opens `<data dir>/themes` in the configured editor.
@@ -1691,6 +1703,7 @@ mod bindings {
         ActivityQuery::export_all(&cfg).unwrap();
         InsightsReport::export_all(&cfg).unwrap();
         InsightEvent::export_all(&cfg).unwrap();
+        InsightsTable::export_all(&cfg).unwrap();
         ThemeFile::export_all(&cfg).unwrap();
         ModFile::export_all(&cfg).unwrap();
         CoreActivity::export_all(&cfg).unwrap();

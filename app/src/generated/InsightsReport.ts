@@ -6,6 +6,6 @@ import type { InsightCount } from "./InsightCount";
 
 export type InsightsReport = { since_ms: number, first_ms: number | null, counts: Array<InsightCount>, 
 /**
- * Catalog entries (`kind:name`) with no use since `since_ms`.
+ * Catalog entries with no event since `since_ms`: an event name, or `command:<id>` for a command never run.
  */
 unused: Array<string>, };

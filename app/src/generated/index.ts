@@ -51,6 +51,7 @@ export * from "./HookWorktree";
 export * from "./InsightCount";
 export * from "./InsightEvent";
 export * from "./InsightsReport";
+export * from "./InsightsTable";
 export * from "./IntegrationLevel";
 export * from "./IntegrationStatus";
 export * from "./Integrations";

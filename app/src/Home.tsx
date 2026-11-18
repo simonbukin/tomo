@@ -160,7 +160,7 @@ export function Home() {
           <div className="repo-list">
             <div className="repo-list-head"><span /><span>repository</span><span>worktrees</span><span>agents</span><span>apps</span><span>last activity</span></div>
             {repoSummaries(inScope, repos, ctx, apps).map((r) => (
-              <div key={r.repo.id} className="repo-list-row" title={r.repo.path} onClick={() => setUi({ view: "home", home: { ...o, scope: { kind: "repo", repoId: r.repo.id } } })} onContextMenu={(e) => openMenu(e, repoMenu(r.repo))}>
+              <div key={r.repo.id} className="repo-list-row" title={r.repo.path} onClick={() => setUi({ view: "home", home: { ...o, scope: { kind: "repo", repoId: r.repo.id } } })} onContextMenu={(e) => openMenu(e, repoMenu(r.repo), "repo")}>
                 <span className="repo-avatar-cell"><RepoAvatar repo={r.repo} /></span>
                 <span className="name">{r.repo.name}{!r.repo.exists && <span className="faint"> · missing</span>}</span>
                 <span className="num">{r.worktrees}</span>
@@ -255,7 +255,7 @@ function Row({ w }: { w: Worktree }) {
       data-flip={flip}
       className={`wt-list-row${attention ? " row-attention" : ""}${w.exists || archived ? "" : " row-missing"}${archived ? " row-archived" : ""}${busy ? " row-archiving" : ""}`}
       onClick={() => !archived && !busy && openWorktree(w.id)}
-      onContextMenu={(e) => openMenu(e, worktreeMenu(w))}
+      onContextMenu={(e) => openMenu(e, worktreeMenu(w), "worktree")}
       title={w.path}
     >
       <WorktreeMark w={w} />
@@ -309,7 +309,7 @@ export function WorktreeCard({ w, column, flip }: { w: Worktree; column?: string
       data-flip={flip}
       className={`card${flip ? "" : " rise"}${attention ? " card-attention" : ""}${w.exists || archived ? "" : " card-missing"}${archived ? " card-archived" : ""}${busy ? " card-archiving" : ""}${drag.isDragging ? " card-dragging" : ""}`}
       onClick={() => !archived && !busy && openWorktree(w.id)}
-      onContextMenu={(e) => openMenu(e, worktreeMenu(w))}
+      onContextMenu={(e) => openMenu(e, worktreeMenu(w), "worktree")}
       title={[w.path, busy ? "archiving..." : null].filter(Boolean).join("\n")}
     >
       <div className="card-title">

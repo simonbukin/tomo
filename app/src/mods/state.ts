@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { builtins } from "../addons";
 import { rpc } from "../api";
+import { track } from "../insights";
 import { failQuietly, getState, setState, setUi, useStore, type State } from "../store";
 import { dropGoneMods } from "../uiState";
 import { modInspectorSections, modViews } from "./entries";
@@ -13,6 +14,7 @@ export const isOn = (modsOn: Readonly<Record<string, boolean>> | undefined, mod:
 export const enabledMods = (s: State): ModFile[] => s.mods.filter((m) => isOn(s.ui.modsOn, m));
 
 export function setModOn(name: string, on: boolean): void {
+  track("mod.toggled", { mod: name, on });
   const s = getState();
   setState({ ui: { ...s.ui, modsOn: { ...s.ui.modsOn, [name]: on } } });
   rpc("ui_state_set", { state: getState().ui }).catch(failQuietly("ui_state_set"));

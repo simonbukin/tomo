@@ -1,5 +1,4 @@
 use crate::daemon::{Client, Daemon};
-use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -45,7 +44,7 @@ fn is_slow(call: &Call) -> bool {
 async fn handle_conn(daemon: Arc<Daemon>, id: u64, stream: UnixStream) {
     let (rd, mut wr) = stream.into_split();
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
-    daemon.lock().clients.insert(id, Client { tx: tx.clone(), subscribed: false, attached: HashSet::new() });
+    daemon.lock().clients.insert(id, Client::new(tx.clone()));
     let writer = tokio::spawn(async move {
         while let Some(line) = rx.recv().await {
             if wr.write_all(line.as_bytes()).await.is_err() || wr.write_all(b"\n").await.is_err() {

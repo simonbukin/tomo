@@ -23,7 +23,7 @@ export function SidebarToggle({ side, mode }: { side: Side; mode: SidebarMode })
   const id = side === "left" ? "toggle_left_sidebar" : "toggle_right_sidebar";
   const Icon = TOGGLE_ICON[side][mode];
   return (
-    <IconButton label={side === "left" ? "Toggle sidebar" : "Toggle inspector"} shortcut={shortcut(id)} className="side-toggle" data-mode={mode} onClick={() => runAction(id)}>
+    <IconButton label={side === "left" ? "Toggle sidebar" : "Toggle inspector"} shortcut={shortcut(id)} className="side-toggle" data-mode={mode} onClick={() => runAction(id, "button")}>
       <Icon className="icon" />
     </IconButton>
   );
@@ -34,7 +34,7 @@ export function SidebarHead() {
   const shortcut = useShortcuts();
   return (
     <div className="column-head side-head" data-tauri-drag-region>
-      <button type="button" className="top-brand" aria-label="Home" title={shortcut("home") ? `Home · ${shortcut("home")}` : "Home"} onClick={() => runAction("home")}>
+      <button type="button" className="top-brand" aria-label="Home" title={shortcut("home") ? `Home · ${shortcut("home")}` : "Home"} onClick={() => runAction("home", "button")}>
         <Mark size={15} />
         <Wordmark height={13} />
       </button>

@@ -63,7 +63,7 @@ export function SleepView({ paneId, waking, active }: { paneId: Id; waking: bool
       const action = findAction(e, keyBindings(getState()));
       if (action) {
         e.preventDefault();
-        runAction(action);
+        runAction(action, "key");
         return false;
       }
       if (e.metaKey && e.key.toLowerCase() === "c" && term.hasSelection()) {

@@ -26,6 +26,15 @@ pub struct Client {
     pub tx: mpsc::UnboundedSender<String>,
     pub subscribed: bool,
     pub attached: HashSet<Id>,
+    /// Who called, from the hello: `app`, `cli`, or `unknown`, and the pane a CLI runs in.
+    pub source: &'static str,
+    pub pane: Option<Id>,
+}
+
+impl Client {
+    pub fn new(tx: mpsc::UnboundedSender<String>) -> Self {
+        Self { tx, subscribed: false, attached: HashSet::new(), source: "unknown", pane: None }
+    }
 }
 
 pub type WorktreeNamer = fn(&Store, &WorktreeCreate) -> Result<Option<String>, RpcError>;
@@ -2499,9 +2508,25 @@ impl Daemon {
     }
 
     pub async fn handle(self: &Arc<Self>, client_id: u64, call: Call) -> Result<Value, RpcError> {
+        let tracked = tracked_call(&call);
         let result = self.handle_inner(client_id, call).await;
+        if let Some(name) = tracked.filter(|_| result.is_ok()) {
+            self.record_call(client_id, name);
+        }
         self.flush_hooks();
         result
+    }
+
+    /// A call that changed something, as an insights event. A CLI call from an agent's pane counts as the agent's.
+    fn record_call(&self, client_id: u64, name: String) {
+        let inner = self.lock();
+        let Some(client) = inner.clients.get(&client_id) else { return };
+        let agent = client.pane.as_ref().is_some_and(|p| inner.agents.get(p).is_some_and(|a| a.state != AgentState::Exited));
+        let source = if agent { "agent" } else { client.source };
+        let event = tomo_proto::InsightEvent { at_ms: now_ms(), name, source: source.into(), props: Default::default() };
+        if let Err(e) = inner.store.insights_add(&[event], now_ms()) {
+            tracing::warn!("record insights event: {e}");
+        }
     }
 
     async fn handle_inner(self: &Arc<Self>, client_id: u64, call: Call) -> Result<Value, RpcError> {
@@ -2511,6 +2536,9 @@ impl Daemon {
                     return Err(err(ErrorCode::Unsupported, format!("protocol {protocol} unsupported; daemon speaks {PROTOCOL_VERSION}")));
                 }
                 tracing::info!("client {client_id} hello from {client}");
+                if let Some(c) = self.lock().clients.get_mut(&client_id) {
+                    (c.source, c.pane) = client_identity(&client);
+                }
                 ok(Hello { protocol: PROTOCOL_VERSION, version: VERSION.into(), daemon_pid: std::process::id(), session_id: self.session_id.clone() })
             }
             Call::Status => {
@@ -2858,6 +2886,18 @@ impl Daemon {
                     inner.store.kv_get(INSIGHTS_CATALOG).map_err(internal)?.and_then(|c| serde_json::from_str(&c).ok()).unwrap_or_default();
                 ok(inner.store.insights_report(since_ms, &catalog).map_err(internal)?)
             }
+            Call::InsightsEvents { since_ms, name, limit } => {
+                let inner = self.lock();
+                ok(inner.store.insights_events(since_ms, name.as_deref(), limit.unwrap_or(100).min(10_000)).map_err(internal)?)
+            }
+            Call::InsightsSql { sql } => {
+                let db = self.paths.db.clone();
+                let table = tokio::task::spawn_blocking(move || crate::store::insights_sql(&db, &sql))
+                    .await
+                    .map_err(|e| internal(e.into()))?
+                    .map_err(|e| err(ErrorCode::BadRequest, format!("{e:#}")))?;
+                ok(table)
+            }
             Call::CheckpointCreate(spec) => self.checkpoint_create(spec).await,
             Call::CheckpointResolve { id } => self.checkpoint_resolve(id).await,
             Call::EditorOpen { worktree_id, path, line, col, tab_id } => self.editor_open(worktree_id, path, line, col, tab_id),
@@ -2880,6 +2920,78 @@ impl Daemon {
 }
 
 const INSIGHTS_CATALOG: &str = "insights.catalog";
+
+/// The event name of a call worth counting: `call.<method>`. Reads (a method that ends in `_list`, `_status`, or
+/// `_get`, which also covers the addons' reads), polls, hooks, and calls that a client sends many times a second
+/// (resize, attach, UI state) are left out, so the events say what a person or an agent did.
+fn tracked_call(call: &Call) -> Option<String> {
+    let noise = matches!(
+        call,
+        Call::Hello { .. }
+            | Call::Status { .. }
+            | Call::Subscribe { .. }
+            | Call::ConfigGet { .. }
+            | Call::ConfigCheck { .. }
+            | Call::IntegrationsStatus { .. }
+            | Call::HookLog { .. }
+            | Call::RepoList { .. }
+            | Call::WorktreeList { .. }
+            | Call::WorktreeResolve { .. }
+            | Call::MetadataGet { .. }
+            | Call::PaneList { .. }
+            | Call::PaneResize { .. }
+            | Call::PaneAttach { .. }
+            | Call::PaneDetach { .. }
+            | Call::PaneSnapshot { .. }
+            | Call::PaneScreen { .. }
+            | Call::PaneTail { .. }
+            | Call::AgentSeen { .. }
+            | Call::AgentList { .. }
+            | Call::AgentHook { .. }
+            | Call::AgentReport { .. }
+            | Call::Ps { .. }
+            | Call::AttentionList { .. }
+            | Call::AttentionNext { .. }
+            | Call::GitSummary { .. }
+            | Call::BranchList { .. }
+            | Call::FsList { .. }
+            | Call::FsRecent { .. }
+            | Call::FsRead { .. }
+            | Call::PathsExist { .. }
+            | Call::UiStateGet { .. }
+            | Call::UiStateSet { .. }
+            | Call::SessionList { .. }
+            | Call::ActivityList { .. }
+            | Call::InsightsTrack { .. }
+            | Call::InsightsReport { .. }
+            | Call::InsightsEvents { .. }
+            | Call::InsightsSql { .. }
+            | Call::ThemeList { .. }
+            | Call::ModList { .. }
+            | Call::DiagnosticsList { .. }
+            | Call::SystemStats { .. }
+            | Call::EditorCursor { .. }
+            | Call::LayoutResize { .. }
+    );
+    if noise {
+        return None;
+    }
+    let value = serde_json::to_value(call).ok()?;
+    let method = value.get("method")?.as_str()?;
+    let read = ["_list", "_status", "_get"].iter().any(|suffix| method.ends_with(suffix));
+    (!read).then(|| format!("call.{method}"))
+}
+
+/// `tomo-app/<version>` is the app; `tomo-cli/<version> pane=<id>` is the CLI, run in that pane.
+fn client_identity(hello: &str) -> (&'static str, Option<Id>) {
+    let source = match hello.split('/').next() {
+        Some("tomo-app") => "app",
+        Some("tomo-cli") => "cli",
+        _ => "unknown",
+    };
+    let pane = hello.split_whitespace().find_map(|w| w.strip_prefix("pane=")).filter(|p| !p.is_empty()).map(str::to_string);
+    (source, pane)
+}
 
 /// Long enough that a match in a replay is the same output, short enough to stay in the holder's ring.
 const SCREEN_TAIL_BYTES: usize = 4096;
@@ -3431,6 +3543,59 @@ pub(crate) mod tests {
         wait_for(|| (unsafe { libc::kill(child, 0) } != 0).then_some(())).await;
         daemon.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn insights_record_calls_that_change_things_with_who_called() {
+        let (dir, repo) = repo_fixture("insights-calls");
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.handle_inner(0, Call::RepoAdd { path: repo.clone() }).await.unwrap();
+        let worktree_id = daemon.lock().worktrees.keys().next().unwrap().clone();
+        let (tx, _rx) = mpsc::unbounded_channel();
+        [1, 2, 3].iter().for_each(|id| {
+            daemon.lock().clients.insert(*id, Client::new(tx.clone()));
+        });
+        let hello = |client: &str| Call::Hello { protocol: PROTOCOL_VERSION, client: client.into() };
+        daemon.handle(1, hello("tomo-app/1.0")).await.unwrap();
+        daemon.handle(2, hello("tomo-cli/1.0 pane=")).await.unwrap();
+        daemon.handle(3, hello("tomo-cli/1.0 pane=p-agent")).await.unwrap();
+        daemon.lock().agents.insert(
+            "p-agent".into(),
+            AgentPresence {
+                pane_id: "p-agent".into(),
+                worktree_id: worktree_id.clone(),
+                kind: AgentKind::Claude,
+                state: AgentState::Working,
+                session_ref: None,
+                authority: Authority::Lifecycle,
+                updated_at_ms: 0,
+                pid: None,
+                estimated: false,
+                seen: false,
+                subagents: vec![],
+                sleep: None,
+                activity: None,
+            },
+        );
+        let tab = |title: &str| Call::TabCreate { worktree_id: worktree_id.clone(), title: Some(title.into()) };
+        daemon.handle(1, tab("a")).await.unwrap();
+        daemon.handle(2, tab("b")).await.unwrap();
+        daemon.handle(3, tab("c")).await.unwrap();
+        daemon.handle(1, Call::Status).await.unwrap();
+        let events = daemon.lock().store.insights_events(0, None, 50).unwrap();
+        let seen: Vec<(String, String)> = events.iter().rev().map(|e| (e.name.clone(), e.source.clone())).collect();
+        let expect = |source: &str| ("call.tab_create".to_string(), source.to_string());
+        assert_eq!(seen, [expect("app"), expect("cli"), expect("agent")], "a read such as status is not recorded");
+        daemon.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_hello_names_the_client_and_its_pane() {
+        assert_eq!(client_identity("tomo-app/0.1.0"), ("app", None));
+        assert_eq!(client_identity("tomo-cli/0.1.0 pane=abc"), ("cli", Some("abc".to_string())));
+        assert_eq!(client_identity("tomo-cli/0.1.0 pane="), ("cli", None));
+        assert_eq!(client_identity("something"), ("unknown", None));
     }
 
     #[cfg(feature = "ghostty")]

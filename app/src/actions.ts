@@ -1,4 +1,4 @@
-import { commandEvent, track } from "./insights";
+import { track, type Via } from "./insights";
 import { openPalette } from "./Palette";
 import { paneResultSchema, spawnResultSchema, tabSchema, worktreeOpenedSchema, worktreeSchema } from "./schemas";
 import { builtins } from "./addons";
@@ -670,8 +670,8 @@ export function allActions({ withUnoffered = false } = {}): Action[] {
     .map((a) => (a.group ? a : { ...a, group: COMMAND_GROUPS[a.id] }));
 }
 
-export function runAction(id: string): void {
-  track([commandEvent(id, Date.now())]);
+export function runAction(id: string, via: Via = "other"): void {
+  track("command.ran", { command: id, via });
   const a = builtins.flatMap((addon) => addon.shortcuts?.(getState()) ?? []).find((x) => x.id === id) ?? allActions().find((x) => x.id === id);
   if (!a) return;
   if (a.whenWorktree && !currentWorktree()) {

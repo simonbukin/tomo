@@ -79,7 +79,7 @@ export function Sidebar() {
     ...LENSES.map((l) => ({ label: LENS_LABEL[l], checked: ui.lens === l, run: () => setUi({ lens: l }) })),
     { separator: true },
     { label: "add repository...", run: () => setState({ dialog: { kind: "add-repo" } }) },
-    { label: "refresh", run: () => runAction("refresh") },
+    { label: "refresh", run: () => runAction("refresh", "menu") },
   ];
   const sortMenu = (): MenuItem[] => [
     ...SORTS.map((s) => ({ label: s === "manual" ? "manual (drag rows)" : s, checked: ui.sidebarSort === s, run: () => setUi({ sidebarSort: s }) })),
@@ -113,7 +113,7 @@ export function Sidebar() {
             <DropdownMenuTrigger render={<IconButton label={`Sort: ${ui.sidebarSort}`} />}><ArrowDownUp className="icon" /></DropdownMenuTrigger>
             <DropdownMenuContent align="end"><MenuItems items={sortMenu} /></DropdownMenuContent>
           </DropdownMenu>
-          <IconButton label="New worktree" shortcut={shortcut("create_worktree")} onClick={() => runAction("create_worktree")}><Plus className="icon" /></IconButton>
+          <IconButton label="New worktree" shortcut={shortcut("create_worktree")} onClick={() => runAction("create_worktree", "button")}><Plus className="icon" /></IconButton>
         </span>
       </div>
       <div className="sidebar-scroll" ref={listRef}>
@@ -181,7 +181,7 @@ function Group({ group, active, sortable = false }: { group: LensGroup; active: 
         {...drag.attributes}
         {...drag.listeners}
         onClick={() => (repo?.id ? openRepoHome(repo.id) : toggle())}
-        onContextMenu={(e) => repo?.id && openMenu(e, repoMenu(repo))}
+        onContextMenu={(e) => repo?.id && openMenu(e, repoMenu(repo), "repo")}
       >
         <span className="repo-toggle" onClick={(e) => { e.stopPropagation(); toggle(); }}>{collapsed ? <ChevronRight className="icon chevron" /> : <ChevronDown className="icon chevron" />}</span>
         {repo && <RepoAvatar repo={repo} />}
@@ -250,7 +250,7 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId
         onClick={(e) => { if (!selectRow(e, w, siblings) && !archived && !busy) openWorktree(w.id); }}
         onContextMenu={(e) => {
           const sel = getState().selection;
-          openMenu(e, sel.size > 1 && sel.has(w.id) ? bulkMenu([...sel]) : worktreeMenu(w));
+          openMenu(e, sel.size > 1 && sel.has(w.id) ? bulkMenu([...sel]) : worktreeMenu(w), sel.size > 1 && sel.has(w.id) ? "worktrees" : "worktree");
         }}
       >
         <span className="wt-mcell"><RowMark w={w} input={input} groups={groups} /></span>

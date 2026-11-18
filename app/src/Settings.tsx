@@ -8,6 +8,7 @@ import { rpc, rpcParsed } from "./api";
 import { openConfigFile, setConfig } from "./commands/settings";
 import { Button, IconButton, SkeletonRows } from "./components/ui";
 import { INSIGHTS_EMPTY } from "./emptyStates";
+import { track } from "./insights";
 import { EmptyState } from "./states";
 import { describeBinding } from "./keys";
 import { bindingFromEvent, SETTINGS_SECTIONS, splitList, type SettingsSection } from "./settingsModel";
@@ -21,13 +22,17 @@ import type { Config, ConfigIssue, InsightsReport, IntegrationStatus, ThemeFile 
 export function Settings() {
   const [active, setActive] = useState<SettingsSection>("appearance");
   const config = useStore((s) => s.config);
+  const open = (section: SettingsSection) => {
+    track("settings.section", { section });
+    setActive(section);
+  };
   return (
     <div className="settings-page">
       <ConfigFile config={config} />
       <div className="settings">
         <nav className="settings-nav" aria-label="Settings sections">
           {SETTINGS_SECTIONS.map((s) => (
-            <button key={s} className="settings-tab" aria-current={active === s ? "page" : undefined} onClick={() => setActive(s)}>
+            <button key={s} className="settings-tab" aria-current={active === s ? "page" : undefined} onClick={() => open(s)}>
               {s}
             </button>
           ))}
@@ -159,6 +164,10 @@ function ThemeCard({ theme, selected, focusable, onPick }: { theme: ThemeFile; s
 }
 
 function ThemePicker({ label, themes, value, onPick }: { label: string; themes: ThemeFile[]; value: string; onPick: (name: string) => void }) {
+  const pick = (name: string) => {
+    track("theme.picked", { theme: name });
+    onPick(name);
+  };
   const move = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!step || themes.length === 0) return;
@@ -166,13 +175,13 @@ function ThemePicker({ label, themes, value, onPick }: { label: string; themes: 
     const at = Math.max(0, themes.findIndex((t) => t.name === value));
     const next = themes[(at + step + themes.length) % themes.length];
     const group = e.currentTarget;
-    onPick(next.name);
+    pick(next.name);
     group.querySelector<HTMLElement>(`[data-theme-name="${next.name}"]`)?.focus();
   };
   return (
     <div className="theme-grid" role="radiogroup" aria-label={label} onKeyDown={move}>
       {themes.map((t, i) => (
-        <ThemeCard key={t.name} theme={t} selected={t.name === value} focusable={i === Math.max(0, themes.findIndex((x) => x.name === value))} onPick={() => onPick(t.name)} />
+        <ThemeCard key={t.name} theme={t} selected={t.name === value} focusable={i === Math.max(0, themes.findIndex((x) => x.name === value))} onPick={() => pick(t.name)} />
       ))}
     </div>
   );
@@ -357,16 +366,16 @@ function InsightsSection() {
   return (
     <div className="settings-stack">
       <p className="settings-note">
-        What you used in the last {INSIGHT_DAYS} days, recorded on this Mac only. Tomo records a command, a setting, or a control's label, never a path, a branch, or what you type. <code>tomo insights</code> prints the same.
+        What was used in the last {INSIGHT_DAYS} days, by you, the CLI, or an agent, recorded on this Mac only. Tomo records named events such as a menu that opened or a command that ran, never a path, a branch, or what you type. Ask an agent, or run <code>tomo insights</code>.
       </p>
       {total === 0 ? (
         <EmptyState title={INSIGHTS_EMPTY.title} detail={INSIGHTS_EMPTY.detail} />
       ) : (
         <div className="insight-list">
           {top.map((c) => (
-            <div key={`${c.kind}:${c.name}:${c.detail ?? ""}`} className="insight-row">
-              <span className="insight-kind">{c.kind}</span>
-              <span className="insight-name">{c.name}{c.detail && <span className="faint"> · {c.detail}</span>}</span>
+            <div key={c.name} className="insight-row">
+              <span className="insight-kind">{Object.keys(c.by_source).join(" ")}</span>
+              <span className="insight-name">{c.name}</span>
               <span className="insight-bar"><span style={{ width: `${(c.count / most) * 100}%` }} /></span>
               <span className="insight-count num">{c.count}</span>
             </div>

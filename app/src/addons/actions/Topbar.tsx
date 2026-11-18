@@ -36,7 +36,7 @@ export function ActionButtons({ worktree: w }: TopbarProps) {
     const hint = [a.command, crash, a.shortcut ? describeBinding(a.shortcut) : null, set?.from_repo ? "from the repository" : null].filter(Boolean).join(" · ");
     return (
       <Tooltip key={a.id} content={live ? `${hint} · ${state}` : hint}>
-        <Button variant="ghost" size="sm" className="action-btn" onClick={() => runWorktreeAction(w.id, a.id)} onContextMenu={(e) => live && openMenu(e, adopted ? adoptedActionItems(w.id, a.id) : runningActionItems(w.id, a.id))}>
+        <Button variant="ghost" size="sm" className="action-btn" onClick={() => runWorktreeAction(w.id, a.id)} onContextMenu={(e) => live && openMenu(e, adopted ? adoptedActionItems(w.id, a.id) : runningActionItems(w.id, a.id), "action")}>
           {(live || crash) && <StateMark mark={live ? "working" : "failed"} hidden />}
           {a.label}
           {sourceMarks().map(({ id, Mark }) => (

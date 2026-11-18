@@ -36,7 +36,7 @@ export function RuntimePopover({ worktree: w }: TopbarProps) {
       <PopoverContent align="end">
         <PopoverTitle>ports</PopoverTitle>
         {byRank(endpoints).map((e) => (
-          <div key={e.id} className="runtime-row" onContextMenu={(ev) => openMenu(ev, endpointMenu(w.id, e))}>
+          <div key={e.id} className="runtime-row" onContextMenu={(ev) => openMenu(ev, endpointMenu(w.id, e), "endpoint")}>
             <span className="runtime-label">{endpointLabel(e)}</span>
             <span className="mono">:{e.port}</span>
             <span className={servesPage(e) ? "mono" : "mono muted"}>{endpointSummary(e)}</span>

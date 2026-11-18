@@ -110,7 +110,7 @@ function TabItem({ tab: t, arrived, closable, editing, setEditing, commit }: { t
         if (!editing) activateTab(t.id);
       }}
       onDoubleClick={() => (t.pinned ? renameTab(t) : setEditing({ id: t.id, value: t.title }))}
-      onContextMenu={(e) => openMenu(e, tabMenu(t, () => (t.pinned ? renameTab(t) : setEditing({ id: t.id, value: t.title }))))}
+      onContextMenu={(e) => openMenu(e, tabMenu(t, () => (t.pinned ? renameTab(t) : setEditing({ id: t.id, value: t.title }))), "tab")}
     >
       {agent ? (
         <AgentMark agent={agent} small={t.pinned} className={t.pinned ? "tab-pin-mark" : undefined} />

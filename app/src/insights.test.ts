@@ -1,66 +1,36 @@
-import { describe, expect, it } from "vitest";
-import { clickEvent, commandEvent, privateNames, uiEvents } from "./insights";
+import { describe, expect, it, vi } from "vitest";
+import { insightEvent, trackedMenu, uiEvents } from "./insights";
 import { defaultUi } from "./uiState";
+import type { MenuItem } from "./components/ui";
 
-describe("uiEvents", () => {
-  it("names each changed setting with its short value", () => {
-    const next = { ...defaultUi, view: "settings", rightMode: "closed" as const, home: { ...defaultUi.home, group: "repo" as const } };
-    expect(uiEvents(defaultUi, next, 5)).toEqual([
-      { at_ms: 5, kind: "ui", name: "view", detail: "settings" },
-      { at_ms: 5, kind: "ui", name: "rightMode", detail: "closed" },
-      { at_ms: 5, kind: "ui", name: "home.group", detail: "repo" },
+describe("insight events", () => {
+  it("keep short words as props and drop a path or a long text", () => {
+    const e = insightEvent("command.ran", { command: "new_tab", via: "/Users/me/code" }, 5);
+    expect(e).toEqual({ at_ms: 5, name: "command.ran", source: "app", props: { command: "new_tab" } });
+    expect(insightEvent("mod.toggled", { mod: "clock", on: false }, 1).props).toEqual({ mod: "clock", on: false });
+  });
+
+  it("name a view change and each setting change, never an id", () => {
+    const next = { ...defaultUi, view: "settings", rightMode: "closed" as const, activeWorktreeId: "w9", home: { ...defaultUi.home, group: "repo" as const } };
+    expect(uiEvents(defaultUi, next, 5).map((e) => [e.name, e.props])).toEqual([
+      ["view.opened", { view: "settings" }],
+      ["ui.changed", { key: "rightMode", value: "closed" }],
+      ["ui.changed", { key: "home.group", value: "repo" }],
     ]);
   });
-
-  it("leaves out ids, widths, and anything that looks like a path", () => {
-    const next = { ...defaultUi, activeWorktreeId: "abc123", leftWidth: 300, rightSection: "/Users/me/x" };
-    expect(uiEvents(defaultUi, next, 5)).toEqual([]);
-  });
 });
 
-describe("clickEvent", () => {
-  const build = (html: string) => {
-    document.body.innerHTML = html;
-    return document.body.querySelector("[data-hit]")!;
-  };
-
-  it("names a control by its label and the surface it sits in", () => {
-    const hit = build(`<aside class="rightbar"><button aria-label="Open in Zed · ⌘E"><span data-hit>icon</span></button></aside>`);
-    expect(clickEvent(hit, 1)).toEqual({ at_ms: 1, kind: "click", name: "Open in Zed", detail: "right-sidebar" });
+describe("a tracked menu", () => {
+  it("still runs each item, and keeps separators and submenus", () => {
+    const copy = vi.fn();
+    const zed = vi.fn();
+    const items: MenuItem[] = [{ label: "Copy", run: copy }, { separator: true }, { label: "Open in", submenu: [{ label: "Zed", run: zed }] }];
+    const tracked = trackedMenu("terminal", items);
+    const [first, sep, open] = tracked as [Extract<MenuItem, { label: string }>, MenuItem, Extract<MenuItem, { label: string }>];
+    first.run?.();
+    open.submenu?.[0] && (open.submenu[0] as { run?: () => void }).run?.();
+    expect(copy).toHaveBeenCalledOnce();
+    expect(zed).toHaveBeenCalledOnce();
+    expect(sep).toEqual({ separator: true });
   });
-
-  it("never uses the text of a control, which can be a branch or a path", () => {
-    const hit = build(`<nav class="sidebar"><button data-hit>feat/secret-branch</button></nav>`);
-    expect(clickEvent(hit, 1)).toBeNull();
-  });
-
-  it("drops a label or title that holds a path or a name of the person's work", () => {
-    const card = build(`<div class="home"><div role="button" title="/Users/me/code/app" data-hit></div></div>`);
-    expect(clickEvent(card, 1)).toBeNull();
-    const rail = build(`<nav class="rail"><button aria-label="Retry-Queue" data-hit></button></nav>`);
-    expect(clickEvent(rail, 1, ["retry-queue"])).toBeNull();
-    expect(clickEvent(rail, 1, ["other"])?.name).toBe("Retry-Queue");
-  });
-
-  it("collects the names of repos, worktrees, branches, paths, and tabs, in lower case", () => {
-    const names = privateNames({
-      repos: [{ name: "Acme", path: "/code/acme" }],
-      worktrees: [{ name: "retry", path: "/code/acme-retry", branch: "ENG-12-retry" }],
-      tabs: { w: [{ title: "logs" }, { title: "ab" }] },
-    } as never);
-    expect(names.sort()).toEqual(["/code/acme", "/code/acme-retry", "acme", "eng-12-retry", "logs", "retry"]);
-  });
-
-  it("ignores clicks outside any control", () => {
-    expect(clickEvent(build(`<div class="home"><p data-hit>text</p></div>`), 1)).toBeNull();
-  });
-
-  it("puts a menu above the region under it", () => {
-    const hit = build(`<div class="sidebar"><div class="menu-popup"><div role="menuitem" title="Archive" data-hit></div></div></div>`);
-    expect(clickEvent(hit, 1)?.detail).toBe("menu");
-  });
-});
-
-it("a command is its id", () => {
-  expect(commandEvent("new_tab", 3)).toEqual({ at_ms: 3, kind: "command", name: "new_tab", detail: null });
 });

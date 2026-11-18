@@ -379,14 +379,33 @@ command.
 
 ```bash
 tomo insights [--days 7] [--json]
+tomo insights events [--name 'menu.*'] [--limit 50] [--days 7] [--json]
+tomo insights sql "SELECT name, COUNT(*) FROM events GROUP BY 1 ORDER BY 2 DESC" [--json]
 ```
 
-What you used in Tomo: each command, setting, and control, with a count, then
-the commands and settings that you did not use in the period. The app records
-uses in the daemon's database on this machine. Nothing leaves the machine.
-The app records a command id, a setting with a short value, or a control's
-label with the region it sits in. It never records a path, a branch, or text
-that you type. Tomo deletes uses that are older than 90 days.
+Product events, kept in the daemon's database on this machine. Nothing leaves
+the machine. Each event has a time, a `name`, a `source` (`app`, `cli`,
+`agent`), and `props`: short words such as `via: "palette"`. An event never
+holds a path, a branch, or text that you type. Tomo deletes events that are
+older than 90 days.
+
+- The daemon records each call that changes something as `call.<method>`,
+  such as `call.pane_swap` or `call.worktree_open`. A call from the CLI in a
+  pane whose agent is live has the source `agent`. Reads, polls, hooks, and
+  resizes are not recorded.
+- The app records what never reaches the daemon: `view.opened {view}`,
+  `ui.changed {key, value}`, `command.ran {command, via}` where `via` is
+  `key`, `palette`, `menu`, `button`, or `mod`, `menu.opened {menu}`,
+  `menu.chose {menu, item}`, `palette.opened`, `settings.section {section}`,
+  `inspector.section {section, open}`, `theme.picked {theme}`, and
+  `mod.toggled {mod, on}`.
+
+`tomo insights` prints each event with its count by source, then the app
+events and commands that did not happen in the period. `events` prints the
+newest events; `--name` takes a glob. `sql` runs one read-only query on its
+own connection, stops it after 3 s, and prints at most 1000 rows. The table is
+`events (at_ms, name, source, props)`; `props` is JSON, so use
+`json_extract(props, '$.via')`.
 
 ### runtime
 
