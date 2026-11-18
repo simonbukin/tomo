@@ -1,4 +1,4 @@
-import type { IDisposable, Terminal } from "@xterm/xterm";
+import type { IDisposable, IMarker, Terminal } from "@xterm/xterm";
 import { deadline, initialEcho, key, output, overlay, tick, type EchoState, type OverlayCell, type Screen } from "./predictiveEcho";
 
 export type EchoLayer = { key: (data: string) => void; output: () => void; dispose: () => void };
@@ -6,16 +6,20 @@ export type EchoLayer = { key: (data: string) => void; output: () => void; dispo
 /** `active` is read on every key and output, so a change of the setting or of the round trip applies at once. */
 export type EchoSource = () => { on: boolean; rttMs: number | undefined };
 
-function readScreen(term: Terminal): Screen {
+/**
+ * A row of the model is a buffer row plus `shift`. When the scrollback is full, xterm.js trims the top lines and a
+ * buffer row then points at another line; the shift keeps the row of the epoch on its line.
+ */
+function readScreen(term: Terminal, shift: number): Screen {
   const buffer = term.buffer.active;
   const cols = term.cols;
   return {
     alt: buffer.type === "alternate",
-    row: buffer.baseY + buffer.cursorY,
+    row: buffer.baseY + buffer.cursorY + shift,
     col: buffer.cursorX,
     cols,
     lineAt: (row) => {
-      const line = buffer.getLine(row);
+      const line = buffer.getLine(row - shift);
       return Array.from({ length: cols }, (_, c) => line?.getCell(c)?.getChars() || " ");
     },
   };
@@ -46,6 +50,27 @@ export function attachEchoLayer(term: Terminal, source: EchoSource): EchoLayer {
   let state: EchoState = initialEcho;
   let drawn: IDisposable[] = [];
   let timer = 0;
+  let anchor: { marker: IMarker; row: number } | null = null;
+
+  const shift = () => (anchor ? anchor.row - anchor.marker.line : 0);
+  const screenNow = () => readScreen(term, shift());
+
+  const unanchor = () => {
+    const old = anchor;
+    anchor = null;
+    old?.marker.dispose();
+  };
+
+  const anchorEpoch = (screen: Screen) => {
+    const row = state.epoch?.row;
+    if (row === undefined) return unanchor();
+    if (anchor?.row === row) return;
+    unanchor();
+    const marker = term.registerMarker(row - screen.row);
+    if (!marker) return reset();
+    anchor = { marker, row };
+    marker.onDispose(() => anchor?.marker === marker && reset());
+  };
 
   const clear = () => {
     drawn.forEach((d) => d.dispose());
@@ -71,6 +96,7 @@ export function attachEchoLayer(term: Terminal, source: EchoSource): EchoLayer {
   const settle = (next: EchoState, screen: Screen, rttMs: number | undefined, redraw = false) => {
     const changed = next !== state;
     state = next;
+    if (changed) anchorEpoch(screen);
     if (changed || redraw) draw(screen);
     window.clearTimeout(timer);
     const due = deadline(state, rttMs);
@@ -79,10 +105,10 @@ export function attachEchoLayer(term: Terminal, source: EchoSource): EchoLayer {
 
   const expire = () => {
     const { rttMs } = source();
-    settle(tick(state, Date.now(), rttMs), readScreen(term), rttMs);
+    settle(tick(state, Date.now(), rttMs), screenNow(), rttMs);
   };
 
-  const reset = () => settle(initialEcho, readScreen(term), undefined);
+  const reset = () => settle(initialEcho, screenNow(), undefined);
 
   const resized = term.onResize(reset);
 
@@ -90,18 +116,19 @@ export function attachEchoLayer(term: Terminal, source: EchoSource): EchoLayer {
     key: (data) => {
       const { on, rttMs } = source();
       if (!on) return state === initialEcho ? undefined : reset();
-      const screen = readScreen(term);
+      const screen = screenNow();
       settle(key(state, data, screen, Date.now()), screen, rttMs);
     },
     output: () => {
       if (state.epoch === null) return;
       const { rttMs } = source();
-      const screen = readScreen(term);
+      const screen = screenNow();
       settle(output(state, screen), screen, rttMs, drawn.length > 0);
     },
     dispose: () => {
       window.clearTimeout(timer);
       resized.dispose();
+      unanchor();
       clear();
     },
   };

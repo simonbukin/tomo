@@ -17,7 +17,8 @@ export type Screen = {
   lineAt: (row: number) => readonly string[];
 };
 
-type Guess = { at: number; col: number; end: number; line: readonly string[] };
+/** `reach` is the column after the last cell that the epoch typed or freed: the overlay never draws past it. */
+type Guess = { at: number; col: number; end: number; reach: number; line: readonly string[] };
 
 type Epoch = {
   id: number;
@@ -60,15 +61,17 @@ export function classify(data: string): Key {
   return { kind: "other", enter: /[\r\n\x03]/.test(data) };
 }
 
-type Edit = { col: number; end: number; line: readonly string[] };
+type Edit = Omit<Guess, "at">;
 
 function edit(key: Key, base: Edit, start: number, cols: number): Edit | null {
-  const { col, end, line } = base;
+  const { col, end, reach, line } = base;
   switch (key.kind) {
     case "char":
-      return end < cols - 1 ? { col: col + 1, end: end + 1, line: [...line.slice(0, col), key.ch, ...line.slice(col, cols - 1)] } : null;
+      return end < cols - 1
+        ? { col: col + 1, end: end + 1, reach: Math.max(reach, end + 1), line: [...line.slice(0, col), key.ch, ...line.slice(col, end), ...line.slice(end + 1)] }
+        : null;
     case "back":
-      return col > start ? { col: col - 1, end: end - 1, line: [...line.slice(0, col - 1), ...line.slice(col), " "] } : null;
+      return col > start ? { col: col - 1, end: end - 1, reach, line: [...line.slice(0, col - 1), ...line.slice(col, end), " ", ...line.slice(end)] } : null;
     case "left":
       return col > start ? { ...base, col: col - 1 } : null;
     case "right":
@@ -90,7 +93,6 @@ function openEpoch(state: EchoState, screen: Screen): { state: EchoState; epoch:
   const current = state.epoch;
   if (current && (current.guesses.length > 0 || current.row === screen.row)) return { state, epoch: current };
   const rebased = { row: screen.row, start: screen.col, end: screen.col, open: true, guesses: [] };
-  if (current) return { state, epoch: { ...current, ...rebased } };
   return { state: { ...state, nextId: state.nextId + 1 }, epoch: { id: state.nextId, ...rebased } };
 }
 
@@ -102,7 +104,8 @@ export function key(state: EchoState, data: string, screen: Screen, now: number)
   if (state.muted || (state.epoch && !state.epoch.open)) return state;
   const { state: next, epoch } = openEpoch(state, screen);
   const last = epoch.guesses.at(-1);
-  const base = last ?? { col: screen.col, end: Math.max(epoch.end, screen.col), line: screen.lineAt(epoch.row) };
+  const end = Math.max(epoch.end, screen.col);
+  const base = last ?? { col: screen.col, end, reach: end, line: screen.lineAt(epoch.row) };
   const guess = edit(k, base, epoch.start, screen.cols);
   if (!guess) return closed(next, false);
   return { ...next, epoch: { ...epoch, end: guess.end, guesses: [...epoch.guesses, { ...guess, at: now }] } };
@@ -145,7 +148,7 @@ export function deadline(state: EchoState, rttMs: number | undefined): number | 
 }
 
 /**
- * The cells to draw over the terminal: each guessed cell that differs from the screen, the cell under the real
+ * The cells to draw over the terminal: each guessed cell up to `reach` that differs from the screen, the cell under the real
  * cursor (to hide it), and the cell of the guessed cursor. Null while the epoch is tentative or has no guess.
  */
 export function overlay(state: EchoState, screen: Screen): Overlay | null {
@@ -153,7 +156,7 @@ export function overlay(state: EchoState, screen: Screen): Overlay | null {
   const last = epoch?.guesses.at(-1);
   if (!epoch || !last || epoch.id > state.confirmed || screen.alt) return null;
   const real = screen.lineAt(epoch.row);
-  const changed = last.line.flatMap((ch, col) => (col >= epoch.start && ch !== real[col] ? [col] : []));
+  const changed = last.line.flatMap((ch, col) => (col >= epoch.start && col < last.reach && ch !== real[col] ? [col] : []));
   const realCursor = screen.row === epoch.row ? [screen.col] : [];
   const cols = [...new Set([...changed, ...realCursor, last.col])].filter((c) => c < screen.cols).sort((a, b) => a - b);
   const cells = cols.map((col) => ({ col, ch: last.line[col] ?? " ", guess: changed.includes(col), cursor: col === last.col, hidesCursor: realCursor.includes(col) }));

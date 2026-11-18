@@ -243,6 +243,50 @@ describe("predictive echo", () => {
     expect(o?.cells.every((c) => c.col >= 3)).toBe(true);
   });
 
+  it("keeps a new row tentative after the program echoed every key of the row before, with no Enter", () => {
+    const f0 = fake("Continue? ");
+    const s0 = typed(["y"], f0);
+    const f1 = echo(f0, "y");
+    const s1 = output(s0, screenOf(f1));
+    const prompt = echo(f1, "\r\nPassword: ");
+    const s2 = output(s1, screenOf(prompt));
+    const s3 = typed(["h", "u"], prompt, s2, 100);
+    expect(overlay(s3, screenOf(prompt))).toBeNull();
+    expect(s3.epoch?.id).toBeGreaterThan(s3.confirmed);
+  });
+
+  it("keeps the confirmed epoch when the next key is on the same row", () => {
+    const { state, screen } = warm();
+    const s = typed(["c"], screen, state);
+    expect(s.epoch?.id).toBe(state.epoch?.id);
+    expect(text(s, screen)).toEqual({ line: "$ ec", cursor: 4 });
+  });
+
+  it("does not touch the cells right of the typed text, such as a right prompt", () => {
+    const warmed = warm();
+    const screen = { ...warmed.screen, rows: [[..."$ e".padEnd(COLS - 2, " "), "r", "p"]] };
+    const s = typed(["c", "h", "\x1b[D", "\x1b[D", "x", "\x7f"], screen, warmed.state);
+    const o = overlay(s, screenOf(screen));
+    expect(o?.cells.map((c) => c.col)).toEqual([3, 4]);
+    expect(text(s, screen)).toEqual({ line: "$ ech".padEnd(COLS - 2, " ") + "rp", cursor: 3 });
+  });
+
+  it("does not blank a completion that comes after the typed text with its echo", () => {
+    const { state, screen } = warm();
+    const s = typed(["c", "\t"], screen, state);
+    const completed = echo(screen, "cho ");
+    const o = overlay(s, screenOf(completed));
+    expect(o?.cells.filter((c) => c.guess)).toEqual([]);
+  });
+
+  it("blanks the cell that a backspace frees, after its key was echoed", () => {
+    const { state, screen } = warm();
+    const s1 = output(typed(["c"], screen, state), screenOf(echo(screen, "c")));
+    const f = echo(screen, "c");
+    const s2 = key(s1, "\x7f", screenOf(f), 50);
+    expect(text(s2, f)).toEqual({ line: "$ e", cursor: 3 });
+  });
+
   it("never changes the data: a key returns a new state and leaves the old one as it was", () => {
     const { state, screen } = warm();
     const before = JSON.stringify(state);
