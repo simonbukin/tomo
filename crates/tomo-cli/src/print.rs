@@ -231,7 +231,6 @@ pub fn runtime(list: &[RuntimeEndpoint], json: bool) {
     }
 }
 
-/// Text rows as a person reads them: one per line, without the blank rows below the last one.
 pub fn lines(rows: &[String], json: bool) {
     if json {
         return emit_json(&rows);

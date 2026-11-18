@@ -64,7 +64,6 @@ export function sectionOf(name: string): ComponentType<{ worktree: Worktree }> {
 
 const COUNT_SETTLE_MS = 400;
 
-/** Keeps the sidebar numbers of mod pages that count something. */
 export function useModCounts(): void {
   const watched = useStore((s) => [s.worktrees, s.agents, s.attention, s.modMeta, s.mods] as const);
   const [, setDone] = useState(0);

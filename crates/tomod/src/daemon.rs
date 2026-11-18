@@ -1013,9 +1013,9 @@ impl Daemon {
         if let Some(pty) = inner.panes.get(pane_id).and_then(|p| p.pty.clone()).filter(|_| !signals.replies.is_empty()) {
             let _ = pty.write(&signals.replies);
         }
-        let reported = inner.agents.get(pane_id).is_some_and(|a| a.authority == Authority::Lifecycle);
-        if let Some(worktree_id) = inner.panes.get(pane_id).map(|p| p.row.worktree_id.clone()).filter(|_| !reported) {
-            for notice in signals.notices {
+        if let Some(notice) = signals.notices.into_iter().last().filter(|_| !inner.agents.contains_key(pane_id)) {
+            let waiting = inner.store.attention_list().unwrap_or_default().iter().any(|a| a.viewed_at_ms.is_none() && a.pane_id.as_deref() == Some(pane_id));
+            if let Some(worktree_id) = inner.panes.get(pane_id).map(|p| p.row.worktree_id.clone()).filter(|_| !waiting) {
                 Self::add_attention(inner, &worktree_id, Some(pane_id), AttentionLevel::Attention, notice);
             }
         }
@@ -1468,6 +1468,7 @@ impl Daemon {
             }
         }
         self.end_orphan_holders(&inner);
+        self.remove_unused_screens();
         if let Err(e) = inner.store.attention_resolve_orphans(now_ms()) {
             tracing::warn!("resolve attention of closed panes: {e}");
         }
@@ -1527,7 +1528,7 @@ impl Daemon {
         for (id, pane) in &inner.panes {
             if let Some(saved) = pane.screen.as_ref().and_then(|s| s.save()) {
                 let _ = std::fs::write(self.paths.scrollback_dir.join(format!("{id}.screen")), saved);
-                let _ = std::fs::write(self.paths.scrollback_dir.join(format!("{id}.tail")), pane.scrollback.tail(SCREEN_TAIL_BYTES));
+                let _ = std::fs::write(self.paths.scrollback_dir.join(format!("{id}.tail")), pane.scrollback.last_bytes(SCREEN_TAIL_BYTES));
             }
             self.persist_scrollback(&inner, id);
         }
@@ -1724,7 +1725,8 @@ impl Daemon {
             for pane_id in panes {
                 Self::set_stop_intent(inner, &pane_id);
                 if let Some(pid) = inner.panes.get(&pane_id).and_then(|p| p.pty.as_ref()).map(|p| p.pid) {
-                    Self::kill_descendants(inner, pid);
+                    let rows = inner.procs.refresh(&[], false);
+                    procs::kill_descendants_now(&rows, pid);
                 }
                 Self::remove_pane(inner, &pane_id);
             }
@@ -2881,8 +2883,6 @@ const INSIGHTS_CATALOG: &str = "insights.catalog";
 /// Long enough that a match in a replay is the same output, short enough to stay in the holder's ring.
 const SCREEN_TAIL_BYTES: usize = 4096;
 
-/// Where a saved screen ends in a holder's replay: just after the last place the saved tail appears. `None` when the
-/// tail is missing from the replay or empty, so the screen cannot be trusted to match.
 fn resume_point(replay: &[u8], tail: &[u8]) -> Option<usize> {
     if tail.is_empty() || tail.len() > replay.len() {
         return None;
@@ -2891,6 +2891,17 @@ fn resume_point(replay: &[u8], tail: &[u8]) -> Option<usize> {
 }
 
 impl Daemon {
+    fn remove_unused_screens(&self) {
+        let Ok(entries) = std::fs::read_dir(&self.paths.scrollback_dir) else { return };
+        entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|ext| ext == "screen" || ext == "tail"))
+            .for_each(|p| {
+                let _ = std::fs::remove_file(p);
+            });
+    }
+
     /// The screen and tail that the previous daemon saved for a pane, read once: a later reattach must not reuse them.
     fn take_saved_screen(&self, pane_id: &str) -> Option<(Vec<u8>, Vec<u8>)> {
         let [screen, tail] = ["screen", "tail"].map(|ext| self.paths.scrollback_dir.join(format!("{pane_id}.{ext}")));
@@ -3297,6 +3308,25 @@ pub(crate) mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn a_saved_screen_that_no_pane_takes_is_deleted_at_restore() {
+        let (dir, _repo) = repo_fixture("stale-screen");
+        let scrollback_dir = Paths::new(dir.join("data")).scrollback_dir;
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.shutdown();
+        let stale = ["gone.screen", "gone.tail"].map(|f| scrollback_dir.join(f));
+        std::fs::create_dir_all(&scrollback_dir).unwrap();
+        stale.iter().for_each(|f| std::fs::write(f, b"old").unwrap());
+        let kept = scrollback_dir.join("gone.bin");
+        std::fs::write(&kept, b"old").unwrap();
+        let again = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        again.restore().unwrap();
+        assert!(stale.iter().all(|f| !f.exists()), "the screen and tail are deleted");
+        assert!(kept.exists(), "the scrollback file stays");
+        again.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn a_stored_browser_pane_is_removed_at_restore() {
         let (dir, repo) = repo_fixture("browser-restore");
         let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
@@ -3409,11 +3439,22 @@ pub(crate) mod tests {
         let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
         daemon.handle_inner(0, Call::RepoAdd { path: repo.clone() }).await.unwrap();
         let worktree_id = daemon.lock().worktrees.keys().next().unwrap().clone();
-        let command = Some(vec!["/bin/sh".into(), "-c".into(), r"printf '\033]777;notify;Deploy;staging is up\007'; sleep 30".into()]);
-        let spec = PaneCreate { worktree_id: Some(worktree_id), tab_id: None, cwd: None, command, title: None };
-        let created: PaneResult = serde_json::from_value(daemon.handle_inner(0, Call::PaneCreate(spec)).await.unwrap()).unwrap();
-        let item = wait_for(|| daemon.lock().store.attention_list().ok()?.into_iter().find(|a| a.pane_id.as_deref() == Some(created.pane.id.as_str()))).await;
+        let pane = |script: &str| {
+            let command = Some(vec!["/bin/sh".into(), "-c".into(), format!("sleep 0.5; {script}; echo all-sent; sleep 30")]);
+            let spec = PaneCreate { worktree_id: Some(worktree_id.clone()), tab_id: None, cwd: None, command, title: None };
+            let daemon = daemon.clone();
+            async move { serde_json::from_value::<PaneResult>(daemon.handle_inner(0, Call::PaneCreate(spec)).await.unwrap()).unwrap().pane.id }
+        };
+        let items_of = |pane_id: &str| daemon.lock().store.attention_list().unwrap().into_iter().filter(|a| a.pane_id.as_deref() == Some(pane_id)).collect::<Vec<_>>();
+        let sent = |pane_id: &str| daemon.lock().panes[pane_id].screen.as_ref().is_some_and(|s| s.rows().iter().any(|r| r.contains("all-sent")));
+
+        let deploy = pane(r"printf '\033]777;notify;Deploy;staging is up\007'").await;
+        let item = wait_for(|| items_of(&deploy).into_iter().next()).await;
         assert_eq!((item.message.as_str(), item.level), ("Deploy: staging is up", AttentionLevel::Attention));
+
+        let flood = pane(r"i=0; while [ $i -lt 50 ]; do printf '\033]9;step %s\007' $i; i=$((i+1)); done").await;
+        wait_for(|| sent(&flood).then_some(())).await;
+        assert_eq!(items_of(&flood).len(), 1, "a pane has one unseen notification at most");
         daemon.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
     }

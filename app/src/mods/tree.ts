@@ -17,6 +17,7 @@ export type ModNode =
 const TONES: readonly Tone[] = ["muted", "faint", "accent", "working", "waiting", "danger", "success"];
 const MAX_DEPTH = 12;
 const MAX_CHILDREN = 200;
+const MAX_NODES = 2000;
 
 const record = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const str = (v: unknown, max = 500): string | undefined => (typeof v === "string" ? v.slice(0, max) : typeof v === "number" ? String(v) : undefined);
@@ -36,11 +37,11 @@ function click(o: Record<string, unknown>): Click | null {
   return null;
 }
 
-/** A safe tree from whatever a mod returned: unknown types and fields go, sizes are capped, a URL must be http. */
-export function parseNode(value: unknown, depth = 0): ModNode | null {
+export function parseNode(value: unknown, depth = 0, budget = { left: MAX_NODES }): ModNode | null {
+  if (budget.left-- <= 0) return null;
   const o = record(value);
   const children = (): ModNode[] =>
-    depth >= MAX_DEPTH ? [] : (Array.isArray(o.children) ? o.children : []).slice(0, MAX_CHILDREN).flatMap((c) => parseNode(c, depth + 1) ?? []);
+    depth >= MAX_DEPTH ? [] : (Array.isArray(o.children) ? o.children : []).slice(0, MAX_CHILDREN).flatMap((c) => parseNode(c, depth + 1, budget) ?? []);
   switch (o.type) {
     case "text": {
       const text = str(o.text);
@@ -71,7 +72,6 @@ export interface ModWorktree {
   open: boolean;
   state: string | null;
   git: { files: number; added: number; removed: number; ahead: number | null; behind: number | null; conflicts: number } | null;
-  /** Fields that addons add, such as `servers`. */
   [field: string]: unknown;
 }
 

@@ -884,7 +884,7 @@ async fn run() -> Result<()> {
         }
         Cmd::Insights { days } => {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
-            let report: InsightsReport = c.call(Call::InsightsReport { since_ms: now.saturating_sub(days * 24 * 3600 * 1000) }).await?;
+            let report: InsightsReport = c.call(Call::InsightsReport { since_ms: now.saturating_sub(days.saturating_mul(24 * 3600 * 1000)) }).await?;
             print::insights(&report, days, json);
         }
         Cmd::Activity { limit, needs_me, worktree } => {

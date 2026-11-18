@@ -4,7 +4,7 @@ import { addonViews, builtins } from "./addons";
 import { onConnection, onFrame, rpc, rpcParsed, startEventPump } from "./api";
 import { snapshotSchema } from "./schemas";
 import { allActions, applyZoom, runAction } from "./actions";
-import { setCatalog, startInsights, UI_CATALOG } from "./insights";
+import { privateNames, setCatalog, startInsights, UI_CATALOG } from "./insights";
 import { fetchMods } from "./mods/state";
 import { useModCounts } from "./mods/slots";
 import { zoomKey } from "./appearance";
@@ -107,7 +107,7 @@ function Shell() {
       }
     });
     startEventPump();
-    const stopInsights = startInsights();
+    const stopInsights = startInsights(() => privateNames(getState()));
     setCatalog([...allActions({ withUnoffered: true }).map((a) => `command:${a.id}`), ...UI_CATALOG]);
     return () => {
       offFrame();

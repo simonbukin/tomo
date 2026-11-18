@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clickEvent, commandEvent, uiEvents } from "./insights";
+import { clickEvent, commandEvent, privateNames, uiEvents } from "./insights";
 import { defaultUi } from "./uiState";
 
 describe("uiEvents", () => {
@@ -32,6 +32,23 @@ describe("clickEvent", () => {
   it("never uses the text of a control, which can be a branch or a path", () => {
     const hit = build(`<nav class="sidebar"><button data-hit>feat/secret-branch</button></nav>`);
     expect(clickEvent(hit, 1)).toBeNull();
+  });
+
+  it("drops a label or title that holds a path or a name of the person's work", () => {
+    const card = build(`<div class="home"><div role="button" title="/Users/me/code/app" data-hit></div></div>`);
+    expect(clickEvent(card, 1)).toBeNull();
+    const rail = build(`<nav class="rail"><button aria-label="Retry-Queue" data-hit></button></nav>`);
+    expect(clickEvent(rail, 1, ["retry-queue"])).toBeNull();
+    expect(clickEvent(rail, 1, ["other"])?.name).toBe("Retry-Queue");
+  });
+
+  it("collects the names of repos, worktrees, branches, paths, and tabs, in lower case", () => {
+    const names = privateNames({
+      repos: [{ name: "Acme", path: "/code/acme" }],
+      worktrees: [{ name: "retry", path: "/code/acme-retry", branch: "ENG-12-retry" }],
+      tabs: { w: [{ title: "logs" }, { title: "ab" }] },
+    } as never);
+    expect(names.sort()).toEqual(["/code/acme", "/code/acme-retry", "acme", "eng-12-retry", "logs", "retry"]);
   });
 
   it("ignores clicks outside any control", () => {

@@ -1,4 +1,5 @@
 import { rpc } from "./api";
+import type { State } from "./store";
 import type { InsightEvent } from "./generated";
 import type { UiState } from "./types";
 
@@ -44,12 +45,25 @@ export function uiEvents(prev: UiState, next: UiState, at_ms: number): InsightEv
   return [...top, ...home];
 }
 
-/** A control's name for a click: its accessible label or title, never its text, which can be a branch or a path. */
-export function clickEvent(target: Element, at_ms: number): InsightEvent | null {
+export function privateNames(s: Pick<State, "repos" | "worktrees" | "tabs">): string[] {
+  const names = [
+    ...s.repos.flatMap((r) => [r.name, r.path]),
+    ...s.worktrees.flatMap((w) => [w.name, w.path, w.branch ?? ""]),
+    ...Object.values(s.tabs).flatMap((tabs) => tabs.map((t) => t.title)),
+  ];
+  return [...new Set(names.map((n) => n.toLowerCase()).filter((n) => n.length >= 3))];
+}
+
+const isPrivate = (name: string, secrets: readonly string[]): boolean => {
+  const lower = name.toLowerCase();
+  return /[/\\~]/.test(name) || secrets.some((secret) => lower.includes(secret));
+};
+
+export function clickEvent(target: Element, at_ms: number, secrets: readonly string[] = []): InsightEvent | null {
   const control = target.closest(CONTROLS);
   if (!control) return null;
   const name = (control.getAttribute("data-insight") ?? control.getAttribute("aria-label") ?? control.getAttribute("title") ?? "").split(" · ")[0].trim();
-  if (!name || name.length > 60) return null;
+  if (!name || name.length > 60 || isPrivate(name, secrets)) return null;
   const surface = SURFACES.find(([selector]) => control.closest(selector))?.[1] ?? "other";
   return { at_ms, kind: "click", name, detail: surface };
 }
@@ -72,6 +86,8 @@ function flush(): void {
   catalog = null;
   rpc("insights_track", { events, catalog: sent }).catch(() => {
     queue = [...events, ...queue].slice(-2000);
+    catalog ??= sent;
+    timer ??= window.setTimeout(flush, FLUSH_MS);
   });
 }
 
@@ -81,15 +97,14 @@ export function track(events: InsightEvent[]): void {
   timer ??= window.setTimeout(flush, FLUSH_MS);
 }
 
-/** Everything there is to use, so that a report can name what nobody used. */
 export function setCatalog(entries: string[]): void {
   catalog = [...new Set(entries)].sort();
   timer ??= window.setTimeout(flush, FLUSH_MS);
 }
 
-export function startInsights(): () => void {
+export function startInsights(secrets: () => readonly string[]): () => void {
   const onClick = (e: MouseEvent) => {
-    const event = e.target instanceof Element ? clickEvent(e.target, Date.now()) : null;
+    const event = e.target instanceof Element ? clickEvent(e.target, Date.now(), secrets()) : null;
     if (event) track([event]);
   };
   const onHide = () => document.visibilityState === "hidden" && flush();

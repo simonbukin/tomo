@@ -23,7 +23,7 @@ view and the file edit the same values.
 
 ```toml
 [theme]
-name = "system"      # system | slab-dark | slab-light
+name = "system"      # system, or the name of a theme (see Built-in themes)
 light = "slab-light" # used when name = "system" and macOS is light
 dark = "slab-dark"   # used when name = "system" and macOS is dark
 
@@ -61,11 +61,29 @@ the accent and `bg`. The accent presets (`murasaki`, `sora`, `sakura`,
 
 ## Built-in themes
 
-| Name         | Scheme | Notes                                  |
-|--------------|--------|----------------------------------------|
-| `slab-light` | light  | ink on a warm grey ground              |
-| `slab-dark`  | dark   | light ink on a near-black ground       |
-| `system`     | either | follows the macOS appearance live, with `light` and `dark` |
+A theme is one CSS file. The daemon has eight built in, and reads more from
+the themes folder, `themes/` in the data dir. `Open themes folder` in
+Settings opens it. The `README.md` there tells how to write a theme. A file
+in the folder with a built-in name replaces that built-in.
+
+| Name | Scheme | Look |
+|---|---|---|
+| `slab-dark` | dark | the default: light ink on a near-black ground, square, selection inverts |
+| `slab-light` | light | dark ink on a warm grey ground, square, selection inverts |
+| `graphite` | dark | cool grey, rounded panes as cards on a darker ground, tinted selection |
+| `porcelain` | light | white panes on a cool ground, rounded, tinted selection |
+| `moss` | dark | green-grey, rounded panes as cards, tinted selection |
+| `dusk` | dark | blue-violet colors on the slab shape |
+| `sand` | light | warm paper colors on the slab shape |
+| `contrast` | dark | black and white with a yellow accent, for high contrast |
+
+`system` follows the macOS appearance live, with `light` and `dark`.
+
+A theme file sets the 14 color tokens on `:root`, the 16 terminal colors
+(`--ansi-0` to `--ansi-15`, all or none), and any other rule for the shape
+of the app. Settings shows each theme as a swatch. The daemon watches the
+folder, so a saved change shows at once. `crates/tomod/themes/` holds the
+built-in files; `crates/tomod/src/themes.rs` lists them.
 
 ## Bad values
 
@@ -94,8 +112,8 @@ overrides. `applyTheme` sets the variables and
 palette.
 
 Feature CSS reads these tokens and writes no color, no typeface, and no
-duration of its own. A theme change therefore reaches every surface, and
-`[theme]` stays the one theming surface. `app/src/WorktreeRow.css` is the
+duration of its own. A theme change therefore reaches every surface. The colors under `[theme]`
+win over the theme file. `app/src/WorktreeRow.css` is the
 example that a unit test enforces. See [ui.md](ui.md).
 
 `app/src/styles/tokens.css` holds the slab values for the first paint

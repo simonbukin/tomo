@@ -36,6 +36,7 @@ describe("resolveTheme", () => {
 
   it("uses an explicit theme whatever the OS says", () => {
     expect(resolveTheme(config({ name: "slab-light" }), true).id).toBe("slab-light");
+    expect(resolveTheme(config({ name: "slab-light" }), true, []).id).toBe("slab-light");
   });
 
   it("falls back to slab for unknown names and ignores malformed colors", () => {

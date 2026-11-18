@@ -20,7 +20,6 @@ const BUILTIN: [(&str, &str); 8] = [
 
 const GUIDE: &str = include_str!("../themes/README.md");
 
-/// The value of `/* key: value */` in the header comment of a theme.
 fn header(css: &str, key: &str) -> Option<String> {
     let comment = css.trim_start().strip_prefix("/*")?.split("*/").next()?;
     comment.split(['\n', '·']).find_map(|part| {
@@ -35,13 +34,16 @@ fn theme(file: user_files::UserFile) -> ThemeFile {
     ThemeFile { name: file.name, label, scheme, css: file.text, builtin: file.builtin }
 }
 
-/// Every theme, built-in first. A file of the person's own with a built-in name replaces that built-in.
 pub fn list(dir: &Path) -> Vec<ThemeFile> {
     user_files::list(dir, "css", &BUILTIN).into_iter().map(theme).collect()
 }
 
 pub fn names(dir: &Path) -> Vec<String> {
     list(dir).into_iter().map(|t| t.name).collect()
+}
+
+pub fn builtin_names() -> Vec<String> {
+    BUILTIN.iter().map(|(name, _)| name.to_string()).collect()
 }
 
 /// Sends every theme to the clients when a file in the themes folder changes, then checks the config again: the

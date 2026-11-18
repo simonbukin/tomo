@@ -7,6 +7,8 @@ export function homeEmpty(repoCount: number, activeCount: number, visibleCount: 
   return null;
 }
 
+export const INSIGHTS_EMPTY = { title: "nothing used yet", detail: "Use Tomo for a while, then look again." };
+
 export type ActivityFilter = "all" | "needs_me" | "worktree";
 
 const ACTIVITY_EMPTY: Record<ActivityFilter, string> = {

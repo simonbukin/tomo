@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { openExternalUrl, openWorktree, runAction } from "../actions";
+import { Button } from "../components/ui";
 import type { ModFile } from "../types";
 import { act } from "./runtime";
 import { inputNow } from "./state";
@@ -43,8 +44,8 @@ export function ModTree({ node, mod, worktreeId, rerender }: { node: ModNode; mo
     case "button": {
       const click = node.click;
       return (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           className={`mod-button${node.mono ? " mono" : ""}${node.children.length ? " mod-button-row" : ""}`}
           style={toned(node.tone)}
           title={node.hint}
@@ -54,7 +55,7 @@ export function ModTree({ node, mod, worktreeId, rerender }: { node: ModNode; mo
         >
           {node.label}
           {node.children.map(child)}
-        </button>
+        </Button>
       );
     }
     case "mark":

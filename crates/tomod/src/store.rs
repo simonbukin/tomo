@@ -151,7 +151,6 @@ CREATE TABLE IF NOT EXISTS insights (
 CREATE INDEX IF NOT EXISTS insights_at ON insights(at_ms);
 "#;
 
-/// Uses older than this leave the insights table, so it stays small.
 const INSIGHTS_KEEP_MS: u64 = 90 * 24 * 3600 * 1000;
 
 const META_SELECT: &str =

@@ -53,7 +53,6 @@ export interface ResolvedTheme {
 
 const declaration = /--([a-z0-9-]+)\s*:\s*(#[0-9a-f]{3}(?:[0-9a-f]{3})?)\s*;/gi;
 
-/** The color tokens and terminal colors that a theme's CSS declares, read without a DOM. */
 export function themeTokens(css: string): { palette: Partial<Palette>; ansi: string[] } {
   const found = new Map([...css.matchAll(declaration)].map((m) => [m[1].toLowerCase(), m[2]] as const));
   const palette = Object.fromEntries(TOKENS.flatMap((t) => (found.has(cssVar(t).slice(2)) ? [[t, found.get(cssVar(t).slice(2))!]] : [])));
@@ -61,12 +60,12 @@ export function themeTokens(css: string): { palette: Partial<Palette>; ansi: str
   return { palette, ansi: ansi.every(Boolean) ? (ansi as string[]) : [] };
 }
 
-/** The theme to paint for this `[theme]` config, OS appearance, and theme list. An unknown name falls back to slab. */
 export function resolveTheme(config: ThemeConfig | null | undefined, osDark: boolean, themes: readonly ThemeFile[] = FALLBACK_THEMES): ResolvedTheme {
   const c = config ?? defaultThemeConfig;
   const picked = c.name === "system" ? (osDark ? c.dark : c.light) : c.name;
   const fallback = osDark ? "slab-dark" : "slab-light";
-  const file = themes.find((t) => t.name === picked) ?? FALLBACK_THEMES.find((t) => t.name === fallback)!;
+  const named = (list: readonly ThemeFile[], name: string) => list.find((t) => t.name === name);
+  const file = named(themes, picked) ?? named(FALLBACK_THEMES, picked) ?? named(FALLBACK_THEMES, fallback)!;
   const scheme: Scheme = file.scheme === "light" ? "light" : "dark";
   const base = THEMES[scheme === "light" ? "slab-light" : "slab-dark"].palette;
   const { palette: declared, ansi } = themeTokens(file.css);

@@ -151,7 +151,7 @@ struct Shared {
 
 /// Input that waits for a program that does not read. Past it, the holder drops new input: the frame loop must
 /// stay free to read a resize, a signal, or a close.
-const INPUT_QUEUE_LIMIT: usize = 16 << 20;
+pub(crate) const INPUT_QUEUE_LIMIT: usize = 16 << 20;
 
 impl Shared {
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {

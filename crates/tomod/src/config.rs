@@ -302,16 +302,14 @@ pub fn load(path: &Path) -> Result<Config> {
     load_checked(path).map(|(cfg, _)| cfg)
 }
 
-/// The folder of a person's own themes, next to config.toml.
 pub fn themes_dir(config: &Path) -> PathBuf {
     config.parent().map(|d| d.join("themes")).unwrap_or_else(|| PathBuf::from("themes"))
 }
 
 pub fn parse(text: &str) -> (Config, Vec<ConfigIssue>) {
-    parse_with(text, &crate::themes::names(Path::new("")))
+    parse_with(text, &crate::themes::builtin_names())
 }
 
-/// `themes` names every theme the config may pick.
 pub fn parse_with(text: &str, themes: &[String]) -> (Config, Vec<ConfigIssue>) {
     match toml::from_str::<FileConfig>(text) {
         Ok(file) => merge(file, themes),

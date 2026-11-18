@@ -30,3 +30,22 @@ describe("the insights section", () => {
     expect(screen.getByText(/zoom_pane/).textContent).toContain("lens");
   });
 });
+
+describe("the theme picker", () => {
+  it("moves the selection and the focus with the arrow keys", async () => {
+    const theme = (name: string) => ({ name, label: name, scheme: "dark", css: "", builtin: true });
+    setState({
+      config: { theme: { name: "slab-dark", light: "slab-light", dark: "slab-dark", colors: {} }, terminal: {}, keybindings: {} } as never,
+      themes: [theme("slab-dark"), theme("graphite"), theme("moss")],
+    });
+    render(<Settings />);
+    fireEvent.click(screen.getByRole("button", { name: "appearance" }));
+    const group = screen.getByRole("radiogroup", { name: "Theme" });
+    const current = group.querySelector<HTMLElement>('[data-theme-name="slab-dark"]')!;
+    expect(current.tabIndex).toBe(0);
+    current.focus();
+    fireEvent.keyDown(current, { key: "ArrowRight" });
+    expect(document.activeElement?.getAttribute("data-theme-name")).toBe("graphite");
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("config_set", expect.objectContaining({ key: "theme.name", value: "graphite" })));
+  });
+});

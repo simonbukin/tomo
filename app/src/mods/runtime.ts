@@ -12,9 +12,10 @@ export interface ModMeta {
 export type Reply<T> = { ok: true; value: T } | { ok: false; error: string };
 
 export const CALL_LIMIT_MS = 250;
+/** The first call also starts the worker and imports the mod, which takes longer when every mod starts at once. */
+const FIRST_CALL_LIMIT_MS = 2000;
 const SLOTS: readonly Slot[] = ["status", "inspector", "view"];
 
-/** The worker around a mod: it imports the mod from a blob URL and answers one call at a time. */
 const HOST = `
 let mod = null, loadError = null;
 const loaded = import(self.name).then((m) => { mod = m.default ?? null; if (!mod) loadError = "the module has no default export"; }, (e) => { loadError = String(e && e.message || e); });
@@ -41,22 +42,26 @@ export function parseMeta(value: unknown, name: string): ModMeta {
   return { slot, title, refreshMs, counts: o.counts === true };
 }
 
+type Life = { worker: Worker } | { stopped: string; at: number };
+
 interface Running {
   source: string;
-  worker: Worker | null;
+  life: Life;
   urls: string[];
   next: number;
   waiting: Map<number, (reply: Reply<unknown>) => void>;
-  stopped: string | null;
 }
 
 const running = new Map<string, Running>();
+
+/** A stopped mod starts again after this, so one slow moment, such as a busy app start, does not end it for good. */
+export const RETRY_MS = 30_000;
 
 function start(name: string, source: string): Running {
   const modUrl = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
   const hostUrl = URL.createObjectURL(new Blob([HOST], { type: "text/javascript" }));
   const worker = new Worker(hostUrl, { type: "module", name: modUrl });
-  const r: Running = { source, worker, urls: [modUrl, hostUrl], next: 1, waiting: new Map(), stopped: null };
+  const r: Running = { source, life: { worker }, urls: [modUrl, hostUrl], next: 1, waiting: new Map() };
   worker.onmessage = ({ data }) => {
     const done = r.waiting.get(data.id);
     r.waiting.delete(data.id);
@@ -68,38 +73,37 @@ function start(name: string, source: string): Running {
 }
 
 function stop(r: Running, why: string): void {
-  r.worker?.terminate();
-  r.worker = null;
-  r.stopped = why;
+  if ("worker" in r.life) r.life.worker.terminate();
+  r.life = { stopped: why, at: Date.now() };
   r.urls.forEach((u) => URL.revokeObjectURL(u));
   r.waiting.forEach((done) => done({ ok: false, error: why }));
   r.waiting.clear();
 }
 
-/** The worker for this source: a changed source starts a fresh one, which also clears the mod's own state. */
 function worker(name: string, source: string): Running {
   const r = running.get(name);
-  if (r && r.source === source) return r;
+  if (r && r.source === source && !("stopped" in r.life && Date.now() - r.life.at >= RETRY_MS)) return r;
   if (r) stop(r, "replaced");
   return start(name, source);
 }
 
-function call<T>(name: string, source: string, message: Record<string, unknown>): Promise<Reply<T>> {
+function call<T>(name: string, source: string, message: Record<string, unknown>, limitMs = CALL_LIMIT_MS): Promise<Reply<T>> {
   const r = worker(name, source);
-  if (!r.worker) return Promise.resolve({ ok: false, error: r.stopped ?? "stopped" });
+  if ("stopped" in r.life) return Promise.resolve({ ok: false, error: r.life.stopped });
+  const live = r.life.worker;
   const id = r.next++;
   return new Promise((resolve) => {
-    const timer = window.setTimeout(() => stop(r, `took longer than ${CALL_LIMIT_MS} ms, so Tomo stopped it; save the file to try again`), CALL_LIMIT_MS);
+    const timer = window.setTimeout(() => stop(r, `took longer than ${limitMs} ms, so Tomo stopped it and tries again in ${RETRY_MS / 1000} s`), limitMs);
     r.waiting.set(id, (reply) => {
       window.clearTimeout(timer);
       resolve(reply as Reply<T>);
     });
-    r.worker!.postMessage({ id, ...message });
+    live.postMessage({ id, ...message });
   });
 }
 
 export async function loadMeta(name: string, source: string): Promise<Reply<ModMeta>> {
-  const reply = await call<unknown>(name, source, { kind: "meta" });
+  const reply = await call<unknown>(name, source, { kind: "meta" }, FIRST_CALL_LIMIT_MS);
   return reply.ok ? { ok: true, value: parseMeta(reply.value, name) } : reply;
 }
 
@@ -114,7 +118,6 @@ export const count = (name: string, source: string, input: ModInput): Promise<Re
 
 export const act = (name: string, source: string, action: string, input: ModInput): Promise<Reply<null>> => call<null>(name, source, { kind: "action", action, input });
 
-/** Stops the workers of mods that are gone or turned off. */
 export function keepOnly(names: readonly string[]): void {
   [...running.entries()].filter(([name]) => !names.includes(name)).forEach(([name, r]) => {
     stop(r, "off");

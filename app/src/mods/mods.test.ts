@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getState } from "../store";
 import { parseMeta } from "./runtime";
 import { isOn } from "./state";
-import { modInput, parseNode } from "./tree";
+import { modInput, parseNode, type ModNode } from "./tree";
 
 describe("parseNode", () => {
   it("keeps the fields a node type knows and drops the rest", () => {
@@ -32,6 +32,12 @@ describe("parseNode", () => {
     const depth = (n: unknown): number => (n && typeof n === "object" && "children" in n ? 1 + Math.max(0, ...(n.children as unknown[]).map(depth)) : 0);
     expect(depth(parseNode(deep))).toBeLessThanOrEqual(13);
   });
+
+  it("caps the whole tree at 2000 nodes, however wide each level is", () => {
+    const wide = (d: number): unknown => ({ type: "col", children: d === 0 ? [] : Array.from({ length: 200 }, () => wide(d - 1)) });
+    const count = (n: ModNode | null): number => (n === null ? 0 : 1 + ("children" in n ? n.children.reduce((sum, c) => sum + count(c), 0) : 0));
+    expect(count(parseNode(wide(3)))).toBe(2000);
+  });
 });
 
 describe("parseMeta", () => {
@@ -43,11 +49,10 @@ describe("parseMeta", () => {
 
 describe("isOn", () => {
   it("turns your own mods on and the built-in examples off, until you set a switch", () => {
-    const ui = (modsOn: Record<string, boolean>) => ({ ui: { ...getState().ui, modsOn } });
-    expect(isOn(ui({}), { name: "mine", builtin: false })).toBe(true);
-    expect(isOn(ui({}), { name: "clock", builtin: true })).toBe(false);
-    expect(isOn(ui({ clock: true, mine: false }), { name: "clock", builtin: true })).toBe(true);
-    expect(isOn(ui({ clock: true, mine: false }), { name: "mine", builtin: false })).toBe(false);
+    expect(isOn({}, { name: "mine", builtin: false })).toBe(true);
+    expect(isOn({}, { name: "clock", builtin: true })).toBe(false);
+    expect(isOn({ clock: true, mine: false }, { name: "clock", builtin: true })).toBe(true);
+    expect(isOn({ clock: true, mine: false }, { name: "mine", builtin: false })).toBe(false);
   });
 });
 

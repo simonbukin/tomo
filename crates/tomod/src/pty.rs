@@ -42,11 +42,6 @@ impl Scrollback {
         [self.screen_and_modes(), self.bytes.clone()].concat()
     }
 
-    /// The last `n` bytes of output, to find the place in a holder's replay where a saved screen ends.
-    pub fn tail(&self, n: usize) -> &[u8] {
-        &self.bytes[self.bytes.len().saturating_sub(n)..]
-    }
-
     pub fn screen_and_modes(&self) -> Vec<u8> {
         [self.screen(), &self.modes.restore()].concat()
     }
@@ -248,8 +243,9 @@ pub struct PtySession {
     detached: Arc<std::sync::atomic::AtomicBool>,
 }
 
-/// Input that waits for a pane that does not read. Below the holder's own limit, so the holder keeps reading frames.
+/// Input that waits for a pane that does not read. Below the holder's own limit, so the holder still reads frames.
 const INPUT_QUEUE_LIMIT: usize = 8 << 20;
+const _: () = assert!(INPUT_QUEUE_LIMIT < crate::holder::INPUT_QUEUE_LIMIT);
 
 /// Starts a holder for `spec` and waits until it listens. Tests run the same server in a thread,
 /// because a test binary cannot serve as `tomod pty-holder`.
