@@ -93,6 +93,24 @@ pub enum Call {
     },
     Status,
     Subscribe,
+    /// Sends `call` to the daemon of another machine, and gives back its answer with the ids of that machine.
+    On {
+        machine: String,
+        call: Box<Call>,
+    },
+    MachineList,
+    /// Adds a machine that this daemon reaches over SSH. `target` is what `ssh` takes, such as `me@studio`.
+    MachineAdd {
+        name: String,
+        target: String,
+    },
+    MachineRemove {
+        name: String,
+    },
+    /// Dials the machine now, and does not wait for the end of its backoff.
+    MachineDial {
+        name: String,
+    },
     ConfigGet,
     ConfigCheck,
     /// Edits one dotted key in config.toml in place and keeps comments. A null `value` removes the key.
@@ -710,6 +728,9 @@ pub enum Event {
         worktree_id: Id,
         path: String,
     },
+    MachinesChanged {
+        machines: Vec<Machine>,
+    },
     /// Hits of one source for one `search` call. Sent only to the client that searched. Each frame of a source
     /// holds all its hits so far, best first; `done` marks the last frame of that source.
     SearchResults {
@@ -797,12 +818,58 @@ pub struct SystemStats {
     pub top_worktree: Option<WorktreeResources>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct Machine {
+    pub name: String,
+    pub target: String,
+    pub state: MachineState,
+    /// Why the last line failed, or why the machine waits.
+    pub problem: Option<String>,
+    /// The host name and the Tomo version that the machine gave in its hello.
+    pub host_name: Option<String>,
+    pub version: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum MachineState {
+    Connecting,
+    Connected,
+    NeedsLogin,
+    NeedsUpdate,
+    Unreachable,
+}
+
+pub const MACHINE_SEP: char = '/';
+
+/// A shell command that runs `tomo <args>` on another machine over SSH. sshd gives the command to the login shell
+/// of the user, which can be fish; so the outer command is plain `exec /bin/sh -c '…'`, and only sh parses the
+/// rest. The login shell finds `tomo` (a non-login command has a short PATH), `tail` skips a banner that a profile
+/// prints, and the folder of `scripts/install.sh` is the fallback.
+pub fn remote_tomo_command(args: &str) -> String {
+    format!(r#"exec /bin/sh -c 'T=$("${{SHELL:-/bin/sh}}" -lc "command -v tomo" 2>/dev/null | tail -n 1); T="${{T:-$HOME/.local/bin/tomo}}"; {args}'"#)
+}
+
+pub fn machine_of(id: &str) -> Option<&str> {
+    id.split_once(MACHINE_SEP).map(|(m, _)| m)
+}
+
+pub fn valid_machine_name(name: &str) -> bool {
+    (1..=32).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') && !name.starts_with('-')
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct Hello {
     pub protocol: u32,
     pub version: String,
     pub daemon_pid: u32,
     pub session_id: Id,
+    /// Permanent for the data folder of the daemon. Empty from a daemon older than machines.
+    #[serde(default)]
+    pub machine_id: String,
+    /// The host name of the machine that runs the daemon.
+    #[serde(default)]
+    pub machine_name: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -1603,6 +1670,8 @@ pub struct CoreSnapshot {
     pub agents: Vec<AgentPresence>,
     pub attention: Vec<AttentionItem>,
     pub resources: Vec<WorktreeResources>,
+    #[serde(default)]
+    pub machines: Vec<Machine>,
     #[ts(type = "unknown")]
     pub ui_state: Value,
 }
@@ -1759,6 +1828,7 @@ mod bindings {
         AgentReport::export_all(&cfg).unwrap();
         RpcError::export_all(&cfg).unwrap();
         Hello::export_all(&cfg).unwrap();
+        Machine::export_all(&cfg).unwrap();
         ArchiveResult::export_all(&cfg).unwrap();
         AgentSession::export_all(&cfg).unwrap();
         DropPlace::export_all(&cfg).unwrap();

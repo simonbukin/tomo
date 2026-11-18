@@ -30,6 +30,7 @@ import { opensShortcutHelp } from "./shortcuts";
 import { Sidebar } from "./Sidebar";
 import {activeTab, applyFrame, applySnapshot, failQuietly, getState, keyBindings, setState, useStore} from "./store";
 import { TabBar } from "./Tabs";
+import { MachineBanner } from "./MachineHead";
 import { LayoutDnd } from "./LayoutDnd";
 import { focusTerminal } from "./terminals";
 import { CheckpointBanner } from "./WorktreeHeader";
@@ -198,6 +199,7 @@ function Shell() {
         {loaded && !showWorktree && !addonView && !CoreCenter && <Home />}
         {loaded && showWorktree && (
           <LayoutDnd>
+            <MachineBanner worktreeId={worktree.id} />
             <CheckpointBanner worktree={worktree} />
             <TabBar worktreeId={worktree.id} />
             {tab ? <LayoutStack active={tab} /> : <div className="center-empty muted">Opening...</div>}

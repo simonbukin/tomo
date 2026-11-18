@@ -325,7 +325,9 @@ export const helloSchema = z.object({
     protocol: z.number(),
     version: z.string(),
     daemon_pid: z.number(),
-    session_id: z.string()
+    session_id: z.string(),
+    machine_id: z.string(),
+    machine_name: z.string()
 });
 
 export const hookAgentSchema = z.object({
@@ -438,6 +440,8 @@ export const linearLinkSchema = z.object({
 export const linearViewerSchema = z.object({
     name: z.string()
 });
+
+export const machineStateSchema = z.union([z.literal("connecting"), z.literal("connected"), z.literal("needs_login"), z.literal("needs_update"), z.literal("unreachable")]);
 
 export const mainSyncSchema = z.union([z.object({
         "kind": z.literal("up_to_date")
@@ -618,6 +622,15 @@ export const statusSchema = z.object({
     integrations: integrationsSchema
 });
 
+export const machineSchema = z.object({
+    name: z.string(),
+    target: z.string(),
+    state: machineStateSchema,
+    problem: z.string().nullable(),
+    host_name: z.string().nullable(),
+    version: z.string().nullable()
+});
+
 export const spaceKindSchema = z.union([z.literal("worktree"), z.literal("loose")]);
 
 export const spawnResultSchema = z.object({
@@ -795,6 +808,7 @@ export const snapshotSchema = z.object({
     agents: z.array(agentPresenceSchema),
     attention: z.array(attentionItemSchema),
     resources: z.array(worktreeResourcesSchema),
+    machines: z.array(machineSchema),
     ui_state: z.unknown()
 });
 
@@ -989,6 +1003,11 @@ export const eventSchema = z.union([z.object({
         "data": z.object({
             worktree_id: z.string(),
             path: z.string()
+        })
+    }), z.object({
+        "event": z.literal("machines_changed"),
+        "data": z.object({
+            machines: z.array(machineSchema)
         })
     }), z.object({
         "event": z.literal("search_results"),

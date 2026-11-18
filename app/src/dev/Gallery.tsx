@@ -134,6 +134,17 @@ const SCENES: Scene[] = [
  */
 const CRASH = { id: "crash-storybook", worktree_id: "storybook", pane_id: "storybook-action", level: "attention", message: "storybook exited with code 1", created_at_ms: Date.now(), viewed_at_ms: null, kind: "crash", url: null, agent_kind: null, resolved_at_ms: null } as const;
 
+const STUDIO_REPO: Repo = { id: "studio/r1", path: "/Users/you/code/api", name: "api", exists: true, remote_url: null };
+const REMOTE_SPACES = [
+  wt("studio/api-auth", { repo_id: STUDIO_REPO.id, name: "auth-rework", branch: "you/auth-rework", tab_count: 2 }),
+  wt("studio/scratch", { repo_id: "", kind: "loose", name: "scratch", path: "/Users/you/scratch", git: null, branch: null }),
+  wt("attic/notes", { repo_id: "", kind: "loose", name: "notes", path: "/home/you/notes", git: null, branch: null }),
+];
+const MACHINES = [
+  { name: "studio", target: "you@studio", state: "connected", problem: null, host_name: "Studio", version: "0.1.0" },
+  { name: "attic", target: "you@attic", state: "unreachable", problem: "ssh: connect to host attic port 22: Operation timed out", host_name: null, version: null },
+] as const;
+
 function seed(): void {
   const board = rowBoard(Date.now());
   const worktrees = SCENES.map((s) => s.worktree);
@@ -143,8 +154,9 @@ function seed(): void {
     ...getState(),
     loaded: true,
     connected: true,
-    repos: [REPO, BOARD_REPO],
-    worktrees: [...worktrees, ...board.worktrees],
+    repos: [REPO, BOARD_REPO, STUDIO_REPO],
+    worktrees: [...worktrees, ...board.worktrees, ...REMOTE_SPACES],
+    machines: MACHINES.map((m) => ({ ...m })),
     agents: Object.fromEntries(agents.map((a) => [a.pane_id, a])),
     attention: [CRASH, ...board.attention],
     panes: Object.fromEntries(panes.map((p) => [p.id, p])),
@@ -287,6 +299,9 @@ export function Gallery() {
             {mode}
           </button>
         ))}
+        <button type="button" className="seg" data-new-space="studio" onClick={() => setState({ dialog: { kind: "new-space", mode: "loose", machine: "studio" } })}>
+          loose on studio
+        </button>
       </div>
       <Dialogs />
       <h2 className="gallery-head">right inspector</h2>

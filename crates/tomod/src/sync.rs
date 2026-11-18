@@ -184,7 +184,7 @@ mod tests {
     }
 
     async fn daemon_on(dir: &Path, main: &Path) -> (Arc<Daemon>, Id) {
-        let seams = crate::daemon::Seams { worktree_namer: None, worktree_created: vec![], worktree_rebound: vec![], worktree_files: vec![], pane_exited: vec![], process_polled: vec![], hook_events: vec![] };
+        let seams = crate::daemon::Seams { worktree_namer: None, worktree_created: vec![], worktree_rebound: vec![], worktree_files: vec![], pane_exited: vec![], process_polled: vec![], hook_events: vec![], mirror_event: None };
         let daemon = Daemon::new(Paths::new(dir.join("data")), seams, Box::new(())).unwrap();
         daemon.handle(0, Call::RepoAdd { path: main.to_path_buf() }).await.unwrap();
         let repo_id = daemon.lock().repos[0].id.clone();

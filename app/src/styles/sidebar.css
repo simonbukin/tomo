@@ -32,6 +32,11 @@
 .repo-head .faint { font-family: var(--mono); font-size: var(--fs-1); }
 .repo-avatar { flex: none; }
 
+.machine-head { gap: var(--sp-2); padding: 0 0 0 var(--inset); box-shadow: inset 0 -1px 0 var(--line), inset 0 1px 0 var(--line); background: var(--bg-1); font-weight: 400; }
+.machine-name { font-family: var(--mono); font-size: var(--fs-1); font-weight: 700; color: var(--fg); }
+.machine-head .faint { font-family: var(--mono); font-size: var(--fs-1); }
+.machine-head:not([data-state="connected"]) .machine-name { color: var(--fg-3); }
+
 /* The layout of a worktree row lives in app/src/WorktreeRow.css. What stays
    here is what another component also uses, or what the row shares with the rails. */
 .tag { color: var(--fg-3); font-family: var(--mono); font-size: var(--fs-1); }

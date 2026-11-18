@@ -152,6 +152,8 @@ pub struct Inner {
     pub recent_tabs: HashMap<Id, Vec<Id>>,
     /// The repositories that `sync` works on now.
     pub main_syncing: HashSet<Id>,
+    pub remotes: std::collections::BTreeMap<String, crate::machines::Remote>,
+    pub machine_generation: u64,
     /// The in-memory state of the addons of this daemon, under the same lock as Core state. Core never looks inside; the composition root fills it.
     pub addons: Box<dyn std::any::Any + Send>,
 }
@@ -172,6 +174,9 @@ pub struct Seams {
     pub process_polled: Vec<fn(&Arc<Daemon>)>,
     /// Hook events that addons fire, beside Core's `HOOK_EVENTS`. A hook in config.toml may name any of them.
     pub hook_events: Vec<&'static str>,
+    /// Keeps the addon part of another machine's state, from an event that Core does not know. False drops the
+    /// event: it is about that machine as a whole, not about one of its spaces. See `remote.rs`.
+    pub mirror_event: Option<fn(&mut Value, &Event) -> bool>,
 }
 
 #[derive(Clone, Copy)]
@@ -199,6 +204,7 @@ pub struct CreatedWorktree {
 pub struct Daemon {
     pub paths: Paths,
     pub session_id: Id,
+    pub machine_id: Id,
     pub started_at_ms: u64,
     pub tomo_bin: PathBuf,
     pub inner: Mutex<Inner>,
@@ -304,6 +310,7 @@ impl Daemon {
         let config = config::load(&paths.config)?;
         let daemon = Arc::new(Daemon {
             session_id: new_id(),
+            machine_id: crate::machines::machine_id(&paths.data_dir)?,
             started_at_ms: now_ms(),
             tomo_bin: locate_tomo_bin(),
             inner: Mutex::new(Inner {
@@ -332,6 +339,8 @@ impl Daemon {
                 main_synced_ms: HashMap::new(),
                 recent_tabs: HashMap::new(),
                 main_syncing: HashSet::new(),
+                remotes: Default::default(),
+                machine_generation: 0,
                 addons,
             }),
             stop: tokio::sync::Notify::new(),
@@ -361,10 +370,12 @@ impl Daemon {
             }
         }
         inner.seq += 1;
+        let merged = crate::machines::merged(inner, &event).map(|event| Frame::Event { seq: inner.seq, event });
         let frame = Frame::Event { seq: inner.seq, event };
         let Ok(text) = serde_json::to_string(&frame) else { return };
+        let merged = merged.and_then(|f| serde_json::to_string(&f).ok()).unwrap_or_else(|| text.clone());
         for client in inner.clients.values().filter(|c| c.subscribed) {
-            let _ = client.tx.send(text.clone());
+            let _ = client.tx.send(if client.source == crate::machines::PEER { text.clone() } else { merged.clone() });
         }
     }
 
@@ -1951,6 +1962,7 @@ impl Daemon {
             agents: inner.agents.values().cloned().collect(),
             attention,
             resources: inner.resources.clone(),
+            machines: vec![],
             ui_state,
         })
     }
@@ -2624,7 +2636,14 @@ impl Daemon {
                 if let Some(c) = self.lock().clients.get_mut(&client_id) {
                     (c.source, c.pane) = client_identity(&client);
                 }
-                ok(Hello { protocol: PROTOCOL_VERSION, version: VERSION.into(), daemon_pid: std::process::id(), session_id: self.session_id.clone() })
+                ok(Hello {
+                    protocol: PROTOCOL_VERSION,
+                    version: VERSION.into(),
+                    daemon_pid: std::process::id(),
+                    session_id: self.session_id.clone(),
+                    machine_id: self.machine_id.clone(),
+                    machine_name: crate::machines::host_name(),
+                })
             }
             Call::Status => {
                 let inner = self.lock();
@@ -3078,6 +3097,7 @@ fn client_identity(hello: &str) -> (&'static str, Option<Id>) {
     let source = match hello.split('/').next() {
         Some("tomo-app") => "app",
         Some("tomo-cli") => "cli",
+        Some("tomo-peer") => crate::machines::PEER,
         _ => "unknown",
     };
     let pane = hello.split_whitespace().find_map(|w| w.strip_prefix("pane=")).filter(|p| !p.is_empty()).map(str::to_string);
@@ -3404,7 +3424,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn no_seams() -> Seams {
-        Seams { worktree_namer: None, worktree_created: vec![], worktree_rebound: vec![], worktree_files: vec![], pane_exited: vec![], process_polled: vec![], hook_events: vec![] }
+        Seams { worktree_namer: None, worktree_created: vec![], worktree_rebound: vec![], worktree_files: vec![], pane_exited: vec![], process_polled: vec![], hook_events: vec![], mirror_event: None }
     }
 
     fn repo_fixture(name: &str) -> (PathBuf, PathBuf) {

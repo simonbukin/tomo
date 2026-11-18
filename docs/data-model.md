@@ -160,6 +160,10 @@ Safe to delete. It replaces the `insights` table, which the daemon drops.
 |------------|----------|----------------------------------------------|
 | `ui_state` | R        | JSON: view, active worktree, sidebar widths and open state, collapsed and hidden repos, sidebar order, Home options, appearance. The GUI checks every field on load; see [state-and-recovery.md](state-and-recovery.md) |
 | `insights.catalog` | R | JSON: every command and view that the app has, so that `tomo insights` can list what was not used |
+| `machines` | A | JSON: the other machines, each with its name, its SSH target, and the id that it gave at its first hello. See [machines.md](machines.md) |
+
+The file `<data dir>/machine-id` holds the permanent id of this data folder (category A). Another machine that adds
+this one keeps that id, and refuses a daemon with another id at the same address.
 
 ## Worktree identity
 

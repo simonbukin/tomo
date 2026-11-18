@@ -62,6 +62,8 @@ export * from "./LinearLink";
 export * from "./LinearState";
 export * from "./LinearStatus";
 export * from "./LinearViewer";
+export * from "./Machine";
+export * from "./MachineState";
 export * from "./MainSync";
 export * from "./MetadataPatch";
 export * from "./ModFile";

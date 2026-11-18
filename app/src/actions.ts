@@ -11,7 +11,7 @@ import { RpcFailure, rpc, rpcParsed } from "./api";
 import { isDirty } from "./editor/sessions";
 import {activeTab, agentsOf, clearSelection, errorText, failQuietly, failToast, getState, needsMe, paneIds, setRowError, setState, setUi, showStatus, splitsAllowed, toast, visibleRepos, type State} from "./store";
 import { focusTerminal, neighbor } from "./terminals";
-import type { AgentKind, CheckpointMode, Id, SidebarSort, SplitDirection, Tab, Worktree } from "./types";
+import type { AgentKind, CheckpointMode, Id, Machine, SidebarSort, SplitDirection, Tab, Worktree } from "./types";
 
 const byId = (id: Id) => getState().worktrees.find((w) => w.id === id) ?? null;
 
@@ -199,7 +199,7 @@ export function cycleTab(delta: number): void {
 export function sidebarSpaces(s: State): Worktree[] {
   const active = s.ui.view === "worktree" ? s.ui.activeWorktreeId : null;
   const repos = visibleRepos(s);
-  const groups = lensGroups(s.worktrees.filter((w) => isOpenSpace(w, active)), s.ui.lens, { repos, agents: Object.values(s.agents), attention: s.attention }, { repos, sort: s.ui.sidebarSort, manualOrder: s.ui.manualOrder, repoOrder: s.ui.repoOrder, pinned: s.ui.pinned });
+  const groups = lensGroups(s.worktrees.filter((w) => isOpenSpace(w, active)), s.ui.lens, { repos, agents: Object.values(s.agents), attention: s.attention }, { repos, sort: s.ui.sidebarSort, manualOrder: s.ui.manualOrder, repoOrder: s.ui.repoOrder, pinned: s.ui.pinned, machines: s.machines.map((m) => m.name) });
   return [...new Map(groups.flatMap((g) => g.items).map((w) => [w.id, w])).values()];
 }
 
@@ -723,4 +723,30 @@ export function worktreeAgentSummary(worktreeId: Id): string {
   return agentsOf(getState(), worktreeId)
     .map((a) => `${a.kind} ${a.state}`)
     .join(", ");
+}
+
+export const machineErrorKey = (name: string): Id => `machine:${name}`;
+
+const machineFailed = (name: string, op: string) => (e: unknown) => setRowError(machineErrorKey(name), { op, message: errorText(e) });
+
+export function dialMachine(name: string): void {
+  setRowError(machineErrorKey(name), null);
+  rpc("machine_dial", { name }).catch(machineFailed(name, "dial"));
+}
+
+export function removeMachine(m: Machine): void {
+  setState({
+    dialog: {
+      kind: "confirm",
+      title: `Remove ${m.name}?`,
+      body: `Its spaces leave the sidebar. Its terminals and agents stay alive on ${m.name}, and come back when you add it again.`,
+      confirmLabel: "Remove",
+      destructive: true,
+      onConfirm: () => void rpc("machine_remove", { name: m.name }).catch(machineFailed(m.name, "remove")),
+    },
+  });
+}
+
+export async function addMachine(name: string, target: string): Promise<void> {
+  await rpc("machine_add", { name: name.trim(), target: target.trim() });
 }

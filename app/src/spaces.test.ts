@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avatarHue, avatarLetter, closedSpaces, isOpenSpace, spaceStatus, tabLabel } from "./spaces";
+import { avatarHue, avatarLetter, closedSpaces, isLooseGroup, isOpenSpace, looseGroup, machineOf, spaceStatus, tabLabel } from "./spaces";
 import { aWorktree as worktree } from "./test-fixtures";
 
 describe("open spaces", () => {
@@ -58,5 +58,18 @@ describe("the status of the space on screen", () => {
     const w = worktree({ id: "w", branch: "feat/x", git: null });
     expect(spaceStatus(w, [agent("w", "working"), agent("w", "exited"), agent("other", "idle")])).toEqual({ branch: "feat/x", agents: 1 });
     expect(spaceStatus(worktree({ id: "s", branch: null, git: null, kind: "loose" }), [])).toEqual({ branch: null, agents: 0 });
+  });
+});
+
+describe("machines", () => {
+  it("an id names its machine before the slash; a bare id is this Mac", () => {
+    expect(machineOf("studio/83e9")).toBe("studio");
+    expect(machineOf("83e9")).toBeNull();
+  });
+
+  it("each machine has its own group of loose spaces", () => {
+    expect(looseGroup(null)).not.toBe(looseGroup("studio"));
+    expect([looseGroup(null), looseGroup("studio")].every(isLooseGroup)).toBe(true);
+    expect(isLooseGroup("r1")).toBe(false);
   });
 });

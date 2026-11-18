@@ -1,5 +1,6 @@
 import { SpaceAvatar } from "./SpaceAvatar";
-import { isOpenSpace, LOOSE_GROUP } from "./spaces";
+import { isLooseGroup, isOpenSpace, looseGroup, machineOf } from "./spaces";
+import { MachineHead } from "./MachineHead";
 import { AppWindow, ArrowDownUp, Bot, ChevronDown, ChevronRight, Ellipsis, History, House, Layers, Pin, Plus, Star, type LucideIcon } from "lucide-react";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { restrictToFirstScrollableAncestor, restrictToVerticalAxis } from "@dnd-kit/modifiers";
@@ -9,7 +10,7 @@ import { addonApps, addonViews, repoAvatar } from "./addons";
 import type { GlobalView } from "./addons/types";
 import { LENSES, LENS_LABEL, lensGroups, PINNED_GROUP, type LensGroup } from "./lenses";
 import { rosterSize } from "./agentRoster";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { dotClass } from "./glyphs";
 import { useFlip } from "./useFlip";
 import { SidebarHead } from "./shell/TopStrip";
@@ -45,7 +46,9 @@ export function Sidebar() {
   const shown = worktrees.filter((w) => isOpenSpace(w, active));
   const manual = ui.sidebarSort === "manual";
   const draggable = ui.lens === "repo";
-  const groups = lensGroups(shown, ui.lens, ctx, { repos, sort: ui.sidebarSort, manualOrder: ui.manualOrder, repoOrder: ui.repoOrder, pinned: ui.pinned });
+  const machines = useStore((s) => s.machines);
+  const machineNames = useMemo(() => machines.map((m) => m.name), [machines]);
+  const groups = lensGroups(shown, ui.lens, ctx, { repos, sort: ui.sidebarSort, manualOrder: ui.manualOrder, repoOrder: ui.repoOrder, pinned: ui.pinned, machines: machineNames });
   const lensed = groups.filter((g) => g.key !== PINNED_GROUP);
   const listRef = useRef<HTMLDivElement>(null);
   const [dropped, setDropped] = useState(false);
@@ -125,9 +128,18 @@ export function Sidebar() {
         )}
         <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis, restrictToFirstScrollableAncestor]} onDragEnd={onDragEnd}>
           <SortableContext items={lensed.map((g) => repoKey(g.key))} strategy={verticalListSortingStrategy}>
-            {groups.map((g) => (
+            {groups.filter((g) => !g.machine).map((g) => (
               <Group key={g.key} group={g} active={active} sortable={draggable && g.key !== PINNED_GROUP} />
             ))}
+            {ui.lens === "repo" &&
+              machines.map((m) => (
+                <Fragment key={`machine:${m.name}`}>
+                  <MachineHead machine={m} />
+                  {groups.filter((g) => g.machine === m.name).map((g) => (
+                    <Group key={g.key} group={g} active={active} sortable={draggable} />
+                  ))}
+                </Fragment>
+              ))}
           </SortableContext>
         </DndContext>
         {groups.every((g) => g.items.length === 0) && (
@@ -191,12 +203,12 @@ function Group({ group, active, sortable = false }: { group: LensGroup; active: 
         {collapsed && <span className="faint">{items.length}</span>}
         {collapsed && attention && <span className={dotClass("needs")} />}
         <RevealButton
-          label={group.key === LOOSE_GROUP ? "new space" : "new worktree"}
-          name={group.key === LOOSE_GROUP ? "New space" : `New worktree in ${group.label}`}
+          label={isLooseGroup(group.key) ? "new space" : "new worktree"}
+          name={isLooseGroup(group.key) ? "New space" : `New worktree in ${group.label}`}
           className="repo-add"
           onClick={(e) => {
             e.stopPropagation();
-            setState({ dialog: group.key === LOOSE_GROUP ? { kind: "new-space", mode: "loose" } : { kind: "create-worktree", ...group.prefill } });
+            setState({ dialog: isLooseGroup(group.key) ? { kind: "new-space", mode: "loose", machine: group.machine ?? null } : { kind: "create-worktree", ...group.prefill } });
           }}
         >
           <Plus className="icon" />
@@ -241,7 +253,7 @@ function selectRow(e: React.MouseEvent, w: Worktree, siblings: Worktree[]): bool
 }
 
 export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId }: { w: Worktree; active: boolean; siblings?: Worktree[]; sortable?: boolean; sortId?: string }) {
-  const drag = useSortable({ id: sortId ?? w.id, data: { kind: "worktree", id: w.id, repoId: w.kind === "loose" ? LOOSE_GROUP : w.repo_id } satisfies DragData, disabled: !sortable || w.is_main || !!w.archived_at_ms });
+  const drag = useSortable({ id: sortId ?? w.id, data: { kind: "worktree", id: w.id, repoId: w.kind === "loose" ? looseGroup(machineOf(w.id)) : w.repo_id } satisfies DragData, disabled: !sortable || w.is_main || !!w.archived_at_ms });
   const selected = useStore((s) => s.selection.has(w.id));
   const input = useRowInput(w);
   const groups = rowGroups(input);

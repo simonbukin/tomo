@@ -1,7 +1,7 @@
 import { branchSchema, configIssueSchema, hookRunSchema, repoSchema, worktreeSchema } from "./schemas";
 import { z, type ZodType } from "zod";
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { worktreeNameField } from "./addons";
 import { rpcParsed } from "./api";
 import { openWorktree, parseTags } from "./actions";
@@ -10,6 +10,7 @@ import { IntegrationStatusList } from "./Settings";
 import { DiagnosticsDialog } from "./shell/Diagnostics";
 import { NewSpace } from "./NewSpace";
 import { InlineError } from "./states";
+import { machineOf } from "./spaces";
 import { setState, useStore, type Dialog as DialogSpec } from "./store";
 import type { Branch, MetadataPatch, Repo, Worktree, WorktreePrefill } from "./types";
 
@@ -30,7 +31,7 @@ export function Dialogs() {
       <DialogContent>
         {shown.kind === "add-repo" && <AddRepo close={close} />}
         {shown.kind === "create-worktree" && <CreateWorktree close={close} prefill={shown} />}
-        {shown.kind === "new-space" && <NewSpace close={close} mode={shown.mode} />}
+        {shown.kind === "new-space" && <NewSpace close={close} mode={shown.mode} machine={shown.machine ?? null} />}
         {shown.kind === "prompt" && <Prompt close={close} title={shown.title} initial={shown.initial} placeholder={shown.placeholder} onSubmit={shown.onSubmit} />}
         {shown.kind === "integrations" && <IntegrationsDialog close={close} />}
         {shown.kind === "config-check" && <ConfigCheckDialog close={close} />}
@@ -117,9 +118,10 @@ export function defaultRepoId(repos: readonly Repo[], worktrees: readonly Worktr
   return [...repos].sort((a, b) => live(b.id) - live(a.id))[0]?.id ?? "";
 }
 
-export function CreateWorktree({ close, prefill, titled = true }: { close: () => void; prefill: WorktreePrefill; titled?: boolean }) {
-  const repos = useStore((s) => s.repos);
-  const fallbackRepo = useStore((s) => defaultRepoId(s.repos, s.worktrees, s.ui.activeWorktreeId));
+export function CreateWorktree({ close, prefill, titled = true, machine }: { close: () => void; prefill: WorktreePrefill; titled?: boolean; machine?: string | null }) {
+  const allRepos = useStore((s) => s.repos);
+  const repos = useMemo(() => (machine === undefined ? allRepos : allRepos.filter((r) => machineOf(r.id) === machine)), [allRepos, machine]);
+  const fallbackRepo = useStore((s) => defaultRepoId(repos, s.worktrees, s.ui.activeWorktreeId));
   const [repo, setRepo] = useState(prefill.repoId ?? fallbackRepo);
   const [tags, setTags] = useState((prefill.tags ?? []).join(", "));
   const [branch, setBranch] = useState("");
