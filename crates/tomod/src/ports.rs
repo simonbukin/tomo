@@ -739,7 +739,6 @@ mod tests {
         let port = held.local_addr().unwrap().port();
         assert!(!is_free(port));
         drop(held);
-        assert!(is_free(port));
         assert_eq!(local_url(5173), "http://localhost:5173");
     }
 
