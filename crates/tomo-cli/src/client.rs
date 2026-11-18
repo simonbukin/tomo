@@ -28,7 +28,24 @@ pub fn daemon_binary() -> PathBuf {
     PathBuf::from("tomod")
 }
 
+/// On a Linux machine with the user service of `docs/machines.md`, systemd starts the daemon, so that it restarts
+/// after a stop and its panes live in the service. Only for the default data folder: a test folder gets its own daemon.
+#[cfg(target_os = "linux")]
+fn start_service() -> bool {
+    let default = std::env::var_os("TOMO_DATA_DIR").is_none() && std::env::var_os("TOMO_SOCKET").is_none();
+    let unit = dirs::config_dir().map(|d| d.join("systemd/user/tomod.service")).is_some_and(|u| u.exists());
+    default && unit && std::process::Command::new("systemctl").args(["--user", "start", "tomod.service"]).status().is_ok_and(|s| s.success())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn start_service() -> bool {
+    false
+}
+
 pub fn start_daemon() -> Result<()> {
+    if start_service() {
+        return Ok(());
+    }
     let bin = daemon_binary();
     let log = std::fs::OpenOptions::new().create(true).append(true).open(data_dir().join("tomod.log"));
     let stderr = log.map(std::process::Stdio::from).unwrap_or_else(|_| std::process::Stdio::null());

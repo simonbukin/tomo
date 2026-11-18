@@ -23,6 +23,55 @@ pub fn default_data_dir() -> PathBuf {
     dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("tomo")
 }
 
+pub fn default_shell() -> String {
+    std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or_else(shell_without_env)
+}
+
+/// launchd gives a Mac app no `$SHELL`. zsh is the default shell of macOS.
+#[cfg(target_os = "macos")]
+fn shell_without_env() -> String {
+    "/bin/zsh".into()
+}
+
+/// The login shell of the user in the password database. A Linux server can have no zsh.
+#[cfg(not(target_os = "macos"))]
+fn shell_without_env() -> String {
+    usable_shell(password_shell(), runnable)
+}
+
+/// The shell of the user in the password database. `getpwuid_r` fills a buffer of this function, so another thread
+/// that reads the database cannot change the answer.
+#[cfg(not(target_os = "macos"))]
+fn password_shell() -> Option<String> {
+    let mut size = 4096;
+    loop {
+        let mut buf: Vec<libc::c_char> = vec![0; size];
+        let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+        let mut found: *mut libc::passwd = std::ptr::null_mut();
+        let rc = unsafe { libc::getpwuid_r(libc::getuid(), &mut entry, buf.as_mut_ptr(), buf.len(), &mut found) };
+        match rc {
+            libc::ERANGE if size < 1 << 20 => size *= 4,
+            0 if !found.is_null() && !entry.pw_shell.is_null() => {
+                return Some(unsafe { std::ffi::CStr::from_ptr(entry.pw_shell) }.to_string_lossy().into_owned());
+            }
+            _ => return None,
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn runnable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+/// `/bin/sh` replaces a shell that is missing, cannot run, or refuses a login (`nologin`, `false`).
+#[cfg(any(not(target_os = "macos"), test))]
+fn usable_shell(shell: Option<String>, runnable: impl Fn(&Path) -> bool) -> String {
+    let refuses = |s: &str| matches!(Path::new(s).file_name().and_then(|n| n.to_str()), Some("nologin" | "false"));
+    shell.filter(|s| !s.is_empty() && !refuses(s) && runnable(Path::new(s))).unwrap_or_else(|| "/bin/sh".into())
+}
+
 pub fn socket_path_for(data_dir: &Path) -> PathBuf {
     if let Ok(p) = std::env::var("TOMO_SOCKET") {
         return PathBuf::from(p);
@@ -339,7 +388,7 @@ fn merge(file: FileConfig, themes: &[String]) -> (Config, Vec<ConfigIssue>) {
     let (theme, theme_issues) = parse_theme(file.theme.as_ref(), themes);
     let (font_family, font_size, vt_engine, terminal_issues) = parse_terminal(file.terminal.as_ref(), file.font_family, file.font_size);
     let cfg = Config {
-        shell: file.shell.or_else(|| std::env::var("SHELL").ok()).unwrap_or_else(|| "/bin/zsh".into()),
+        shell: file.shell.unwrap_or_else(default_shell),
         editor_command: file.editor_command.unwrap_or_else(|| vec!["zed".into(), "{path}".into()]),
         worktree_parent_dir: file.worktree_parent_dir.map(|p| expand_tilde(&p)),
         branch_prefix: file.branch_prefix.unwrap_or_default(),
@@ -633,6 +682,24 @@ pub fn check(cfg: &Config, addon_events: &[&str]) -> Vec<ConfigIssue> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_login_shell_that_refuses_or_cannot_run_becomes_sh() {
+        let shell = |s: Option<&str>, ok: bool| usable_shell(s.map(str::to_string), |_| ok);
+        assert_eq!(shell(Some("/usr/bin/zsh"), true), "/usr/bin/zsh");
+        assert_eq!(shell(Some("/usr/sbin/nologin"), true), "/bin/sh");
+        assert_eq!(shell(Some("/bin/false"), true), "/bin/sh");
+        assert_eq!(shell(Some("/usr/bin/fish"), false), "/bin/sh", "a shell that is missing or not executable");
+        assert_eq!(shell(Some(""), true), "/bin/sh");
+        assert_eq!(shell(None, true), "/bin/sh");
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn the_password_database_gives_a_shell_that_runs() {
+        assert!(password_shell().is_some());
+        assert!(runnable(Path::new(&shell_without_env())));
+    }
 
     fn issue_keys(issues: &[ConfigIssue]) -> Vec<&str> {
         issues.iter().map(|i| i.key.as_str()).collect()

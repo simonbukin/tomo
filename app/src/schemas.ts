@@ -619,7 +619,8 @@ export const statusSchema = z.object({
     live_panes: z.number(),
     agents: z.number(),
     clients: z.number(),
-    integrations: integrationsSchema
+    integrations: integrationsSchema,
+    home: z.string().optional()
 });
 
 export const machineSchema = z.object({

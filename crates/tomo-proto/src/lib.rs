@@ -855,18 +855,22 @@ pub const MACHINE_SEP: char = '/';
 
 /// A shell command that runs `tomo <args>` on another machine over SSH, with `$T` as the path of `tomo` there.
 ///
-/// sshd gives the command to the login shell of the user, which can be fish, so the outer command is plain
-/// `exec /bin/sh -c '…'` and only sh parses the rest. A non-login command has a short PATH, so sh asks the login
-/// shell (`-lc`), then an interactive login shell (`-ilc`, for a PATH in `.zshrc` or `.bashrc`), where `tomo` is.
-/// Each probe reads stdin from /dev/null, writes to a file and not a pipe, and stops after 5 s, so a profile that
-/// waits, or a child of it that lives on, cannot hold the dial. The stop is SIGKILL: an interactive shell ignores
-/// SIGTERM. Only a
-/// line that starts with `/` counts: a profile can print a banner, and `command -v` can print an alias. The folder
-/// of `scripts/install.sh` is the last choice.
+/// sshd gives the command to the login shell of the user, which can be fish. So the outer command is plain
+/// `exec /bin/sh -c '…'`, and only sh parses the rest. A non-login command has a short PATH. So sh asks the login
+/// shell (`-lc`) where `tomo` is, then an interactive login shell (`-ilc`, for a PATH in `.zshrc` or `.bashrc`).
+/// Each probe reads stdin from /dev/null and writes to a file, not a pipe. It stops after 5 s, so a profile that
+/// waits, or a child of it that stays alive, cannot hold the dial. The stop is SIGKILL: an interactive shell
+/// ignores SIGTERM. Only a line that starts with `/` counts: a profile can print a banner, and `command -v` can
+/// print an alias. The folder of `scripts/install.sh` is the last choice.
+///
+/// The stop kills the probe and all its descendants, which `tree` finds with POSIX `ps` and `awk`. A process group
+/// is not possible: dash turns off `set -m` when it has no terminal, and `ssh -T` gives none. The probe stops the
+/// timer when it ends, so the timer cannot kill a process that got the same pid later.
 pub fn remote_tomo_command(args: &str) -> String {
-    let probe = r#"probe() { f=$(mktemp) || return; ( "${SHELL:-/bin/sh}" "$1" "command -v tomo" </dev/null >"$f" 2>/dev/null & p=$!; ( sleep 5; kill -9 $p ) >/dev/null 2>&1 & wait $p ); grep "^/" "$f" | tail -n 1; rm -f "$f"; }"#;
+    let tree = r#"tree() { ps -A -o pid= -o ppid= 2>/dev/null | awk -v r="$1" "{ k[\$2] = k[\$2] \" \" \$1 } END { q = r; while (q != \"\") { n = split(q, a, \" \"); q = \"\"; for (i = 1; i <= n; i++) { print a[i]; q = q k[a[i]] } } }"; }"#;
+    let probe = r#"probe() { f=$(mktemp) || return; ( "${SHELL:-/bin/sh}" "$1" "command -v tomo" </dev/null >"$f" 2>/dev/null & p=$!; ( sleep 5; kill -STOP $(tree $p); kill -9 $(tree $p) ) >/dev/null 2>&1 & k=$!; wait $p; kill $(tree $k) 2>/dev/null ); grep "^/" "$f" | tail -n 1; rm -f "$f"; }"#;
     let pick = r#"T=$(probe -lc); [ -x "$T" ] || T=$(probe -ilc); [ -x "$T" ] || T="$HOME/.local/bin/tomo""#;
-    format!("exec /bin/sh -c '{probe}; {pick}; {args}'")
+    format!("exec /bin/sh -c '{tree}; {probe}; {pick}; {args}'")
 }
 
 pub fn machine_of(id: &str) -> Option<&str> {
@@ -907,6 +911,11 @@ pub struct Status {
     pub agents: usize,
     pub clients: usize,
     pub integrations: Integrations,
+    /// The home folder of the user that runs the daemon. A file link `~/…` in a pane of that machine starts there.
+    /// Absent from an older daemon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub home: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
@@ -1961,6 +1970,15 @@ mod remote_command_tests {
         home
     }
 
+    /// A machine without this shell skips the case: Ubuntu has no zsh by default.
+    fn missing(shell: &str) -> bool {
+        let gone = !Path::new(shell).exists();
+        if gone {
+            eprintln!("skip: {shell} does not exist on this machine");
+        }
+        gone
+    }
+
     /// Runs the command as sshd does: the login shell of the user with `-c`.
     fn run(login: &str, shell_var: Option<&str>, home: &Path) -> String {
         let mut cmd = Command::new(login);
@@ -1978,12 +1996,18 @@ mod remote_command_tests {
 
     #[test]
     fn a_login_profile_gives_the_path() {
+        if missing("/bin/zsh") {
+            return;
+        }
         let h = home("zprofile", &[(".zprofile", "export PATH=\"$BIN:$PATH\"\n"), (".zshrc", "")]);
         assert_eq!(run("/bin/zsh", Some("/bin/zsh"), &h), found(&h));
     }
 
     #[test]
     fn a_path_in_zshrc_only_is_found_by_the_interactive_probe() {
+        if missing("/bin/zsh") {
+            return;
+        }
         let h = home("zshrc", &[(".zshrc", "export PATH=\"$BIN:$PATH\"\n")]);
         assert_eq!(run("/bin/zsh", Some("/bin/zsh"), &h), found(&h));
     }
@@ -1991,14 +2015,21 @@ mod remote_command_tests {
     #[test]
     fn a_banner_an_error_and_an_alias_do_not_count() {
         let profile = "echo Welcome to the box\necho oops >&2\nexport PATH=\"$BIN:$PATH\"\n";
-        let h = home("banner", &[(".zprofile", profile), (".zshrc", "alias tomo=/nope\necho rc banner\n")]);
-        assert_eq!(run("/bin/zsh", Some("/bin/zsh"), &h), found(&h));
-        let h = home("bash", &[(".bash_profile", profile)]);
-        assert_eq!(run("/bin/bash", Some("/bin/bash"), &h), found(&h));
+        if !missing("/bin/zsh") {
+            let h = home("banner", &[(".zprofile", profile), (".zshrc", "alias tomo=/nope\necho rc banner\n")]);
+            assert_eq!(run("/bin/zsh", Some("/bin/zsh"), &h), found(&h));
+        }
+        if !missing("/bin/bash") {
+            let h = home("bash", &[(".bash_profile", profile)]);
+            assert_eq!(run("/bin/bash", Some("/bin/bash"), &h), found(&h));
+        }
     }
 
     #[test]
     fn a_profile_that_reads_stdin_does_not_wait() {
+        if missing("/bin/zsh") {
+            return;
+        }
         let h = home("stdin", &[(".zprofile", "read answer\nexport PATH=\"$BIN:$PATH\"\n"), (".zshrc", "")]);
         assert_eq!(run("/bin/zsh", Some("/bin/zsh"), &h), found(&h));
     }
@@ -2009,6 +2040,19 @@ mod remote_command_tests {
         let path = "PATH=\"$BIN:$PATH\"; export PATH\n";
         let h = home("noshell", &[(".profile", path), (".zprofile", path), (".bash_profile", path), (".zshrc", "")]);
         assert_eq!(run("/bin/sh", None, &h), found(&h));
+    }
+
+    #[test]
+    fn a_profile_that_hangs_leaves_no_process_behind() {
+        let marker = format!("tomo-hang-{}", std::process::id());
+        let path = "PATH=\"$BIN:$PATH\"; export PATH\n";
+        let h = home("hang", &[(".profile", &format!("{path}{marker} 100\n"))]);
+        std::os::unix::fs::symlink(Command::new("/bin/sh").args(["-c", "command -v sleep"]).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap(), h.join("bin").join(&marker)).unwrap();
+        std::fs::create_dir_all(h.join(".local/bin")).unwrap();
+        std::fs::rename(h.join("bin/tomo"), h.join(".local/bin/tomo")).unwrap();
+        assert_eq!(run("/bin/sh", Some("/bin/sh"), &h), format!("tomo at {}", h.join(".local/bin/tomo").display()));
+        let left = Command::new("pgrep").args(["-f", &marker]).output().unwrap();
+        assert!(left.stdout.is_empty(), "left: {}", String::from_utf8_lossy(&left.stdout));
     }
 
     #[test]

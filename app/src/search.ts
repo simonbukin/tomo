@@ -19,7 +19,7 @@ interface SearchFrame {
 
 /**
  * The daemon results of the query on screen, from this Mac and from every machine that the daemon searched. It
- * sends `search` after the typing pauses, keeps only the frames of the newest query, and sends an empty query
+ * sends `search` when the person stops to type, keeps only the frames of the newest query, and sends an empty query
  * when the palette opens (to fill the daemon caches) and when it closes (to cancel).
  */
 export function useSearch(open: boolean, scope: Scope, text: string, worktreeId: Id | null, limit: number): Results {

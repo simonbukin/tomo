@@ -158,10 +158,10 @@ export function Sidebar() {
   );
 }
 
-/** One place to go. The id is the view id, so the row and its command agree. */
 const openIn = (groups: LensGroup[], machine: string | undefined): number =>
   groups.filter((g) => g.machine === machine && g.key !== PINNED_GROUP).reduce((n, g) => n + g.items.length, 0);
 
+/** One place to go. The id is the view id, so the row and its command agree. */
 function Destination({ id, label, icon: Icon, count = 0, current, shortcut }: { id: string; label: string; icon: LucideIcon; count?: number; current: boolean; shortcut?: string }) {
   return (
     <button type="button" className="side-row" aria-current={current ? "page" : undefined} title={shortcut ? `${label} · ${shortcut}` : label} onClick={() => setUi({ view: id })}>

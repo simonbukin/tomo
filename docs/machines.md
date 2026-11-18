@@ -28,7 +28,9 @@ A machine name has 1 to 32 lowercase letters, digits or dashes.
 - A search goes to this daemon and to every machine that is connected, each with its own query id on the line.
   The hits of a machine come back to the client that searched, with the machine in `machine`, in the key and in
   the ids. The answer to `search` names the machines that got it, so the app knows which results to wait for. A
-  machine that is down is left out at once.
+  machine that is down: the search skips it at once. When the search of a machine ends without its last results
+  (an error, the end of the line, or a newer search on the same line), this daemon sends the last results, empty,
+  so the app does not wait.
 - A machine answers a peer (`tomo-peer` in the hello) with its own things only. Two Macs that add each other do not
   echo.
 - The settings, themes, mods, insights, reviews and system stats of a machine stay on that machine.
@@ -61,9 +63,11 @@ Finder and the editor run on this Mac. A file of another machine is on that mach
 
 - "Reveal in Finder" becomes "copy path on <machine>". The path is the path there, ready for a terminal there.
 - "Open in <editor>" opens the file in the remote mode of the editor (`open_on_machine`): VS Code, Cursor,
-  Windsurf and VSCodium get `--remote ssh-remote+<target>`; Zed gets `ssh://<target><path>`. The editor uses
+  Windsurf and VSCodium get `--remote ssh-remote+<target>`; Zed gets `ssh://<target><path>`, with each segment of
+  the path percent-encoded. The editor uses
   the same SSH target as the line. Another editor gets a warning, and the path goes to the clipboard.
-- A file link in a terminal of that machine opens in Tomo when the file is in the space: Tomo reads it there
+- A file link in a terminal of that machine is a path there. Tomo checks that the file exists on that machine, and
+  `~/` is the home folder there. The link opens in Tomo when the file is in the space: Tomo reads it there
   through `fs_read`. Another file opens in the editor as above. The link menu has no "reveal in Finder".
 - The file viewer, the editor pane, search hits and the Files list work as on this Mac, through the line.
 
@@ -74,7 +78,94 @@ Finder and the editor run on this Mac. A file of another machine is on that mach
 - One hop only: the machines of a machine do not show.
 - The other machine runs `/bin/sh`, and finds `tomo` through the login shell of the user (`-lc`, then `-ilc` for a
   PATH in `.zshrc` or `.bashrc`). A banner, an alias, a profile that reads stdin or hangs (5 s for each probe) do
-  not stop the dial; `~/.local/bin/tomo` is the last choice. zsh, bash and sh are tested; fish is not.
+  not stop the dial; `~/.local/bin/tomo` is the last choice. The tests cover zsh, bash and sh, but not fish.
+
+## Linux
+
+A Linux machine runs `tomod` and `tomo`, without the app. Tomo builds and runs on Ubuntu 24.04, on x86_64 and on
+aarch64. A Mac reaches it as a machine, the same as another Mac.
+
+### Build on the Linux machine
+
+```bash
+sudo apt install build-essential git curl xz-utils lsof
+curl -sSf https://sh.rustup.rs | sh
+. "$HOME/.cargo/env"
+mkdir -p ~/.local/opt ~/.local/bin
+curl -sSfL "https://ziglang.org/download/0.17.0/zig-$(uname -m)-linux-0.17.0.tar.xz" | tar -xJ -C ~/.local/opt
+export PATH="$HOME/.local/opt/zig-$(uname -m)-linux-0.17.0:$PATH"
+cargo build --release -p tomod -p tomo-cli
+install -m 755 target/release/tomo target/release/tomod ~/.local/bin/
+```
+
+The `ghostty` feature needs zig 0.17. To build without zig, add `--no-default-features --features rio`.
+
+### Build on a Mac for an x86_64 server
+
+Build in an Ubuntu 24.04 aarch64 container, and cross-compile to x86_64. Do not build in an amd64 container on Apple
+silicon: Rosetta cannot run the x86_64 zig ("rosetta error: bss_size overflow"). The container needs these parts, in
+addition to the parts above:
+
+```bash
+apt install gcc-x86-64-linux-gnu libc6-dev-amd64-cross
+rustup target add x86_64-unknown-linux-gnu
+export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=x86_64-linux-gnu-gcc
+export CC_x86_64_unknown_linux_gnu=x86_64-linux-gnu-gcc AR_x86_64_unknown_linux_gnu=x86_64-linux-gnu-ar
+cargo build --release --target x86_64-unknown-linux-gnu -p tomod -p tomo-cli
+```
+
+The binaries are in `target/x86_64-unknown-linux-gnu/release/`. They need glibc 2.39 or newer, which Ubuntu 24.04
+has. Copy them to `~/.local/bin` on the server.
+
+### Start the daemon at boot
+
+A systemd user service starts `tomod` at boot. Put this unit in `~/.config/systemd/user/tomod.service`:
+
+```ini
+[Unit]
+Description=Tomo daemon
+
+[Service]
+ExecStart=%h/.local/bin/tomod
+Restart=always
+RestartSec=1
+RestartPreventExitStatus=3
+KillMode=process
+
+[Install]
+WantedBy=default.target
+```
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now tomod
+loginctl enable-linger "$USER"     # start the user services at boot, before a login
+journalctl --user -u tomod         # the log of the daemon
+```
+
+- `KillMode=process` makes a stop end only `tomod`. The pane holders stay in the service, and the next `tomod`
+  attaches them again. Without it, every stop and restart of the service ends all panes.
+- To change the binaries from a Mac: `tomo machine update <name> --from <folder with the Linux build>`. It copies
+  them, stops the daemon there, and systemd starts the new one after 1 s. The panes stay alive in their holders.
+- systemd starts the daemon again after any stop. When `tomo` or `tomo connect` finds no daemon and the unit exists,
+  it asks systemd to start it, so the daemon always runs in the service.
+- A daemon that finds another daemon on the same data folder exits with code 3. The unit does not restart on that
+  code, so the two cannot start each other in a loop.
+- The data is in `~/.local/share/tomo` (`$XDG_DATA_HOME/tomo` when you set that variable). The socket is
+  `tomod.sock` in that folder.
+- A pane gets the shell in `$SHELL`. When systemd gives no `$SHELL`, Tomo uses the login shell of the user from
+  the password database.
+
+### What does not work on Linux
+
+- There is no app. Use a Mac as the client.
+- "Reveal in Finder" gives an `unsupported` error: a server has no file manager.
+- "Open in editor" runs `editor_command` on the server. When that editor does not start, Tomo tries `xdg-open`. A
+  server without a desktop has neither, so the call gives an error or a warning.
+- The system stats have CPU and memory, but no GPU figures. Tomo reads the GPU with `ioreg`, which only macOS has.
+- Runtime ports need `lsof`.
+- `tomo machine update` from a Mac refuses a Linux machine, because the OS is not the same. Copy the binaries by
+  hand.
 
 ## Tests
 

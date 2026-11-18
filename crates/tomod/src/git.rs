@@ -496,7 +496,7 @@ mod tests {
     }
 
     fn repo_with_worktrees(name: &str, worktrees: &[&str]) -> PathBuf {
-        let dir = PathBuf::from(format!("/private/tmp/tomo-git-test-{name}-{}", std::process::id()));
+        let dir = std::fs::canonicalize("/tmp").unwrap().join(format!("tomo-git-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         run_git(&dir, &["init", "-q", "repo"]);
@@ -581,7 +581,7 @@ mod tests {
 
     #[tokio::test]
     async fn sweep_deletes_only_tomo_trash() {
-        let dir = PathBuf::from(format!("/private/tmp/tomo-git-test-sweep-{}", std::process::id()));
+        let dir = std::fs::canonicalize("/tmp").unwrap().join(format!("tomo-git-test-sweep-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join(".kashiba.tomo-trash-1/apps")).unwrap();
         std::fs::create_dir_all(dir.join("kashiba")).unwrap();

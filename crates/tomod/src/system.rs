@@ -1,4 +1,5 @@
 use crate::daemon::Daemon;
+#[cfg(any(target_os = "macos", test))]
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,6 +16,7 @@ pub struct Gpu {
     pub vram_total_bytes: Option<u64>,
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn performance_statistics(line: &str) -> Option<HashMap<&str, u64>> {
     let body = line.split_once("\"PerformanceStatistics\" = {")?.1.rsplit_once('}')?.0;
     Some(
@@ -30,6 +32,7 @@ fn performance_statistics(line: &str) -> Option<HashMap<&str, u64>> {
 /// Reads `ioreg -r -d 1 -w 0 -c IOAccelerator`. Apple silicon reports only
 /// `Device Utilization %` (unified memory, so no VRAM). Discrete AMD and Intel
 /// drivers also report `vramUsedBytes` and `vramFreeBytes`.
+#[cfg(any(target_os = "macos", test))]
 pub fn parse_ioreg(text: &str) -> Gpu {
     let stats: Vec<HashMap<&str, u64>> = text.lines().filter_map(performance_statistics).collect();
     let percent = stats.iter().filter_map(|s| s.get("Device Utilization %").copied()).max().map(|p| p.min(100) as f32);

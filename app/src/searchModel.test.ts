@@ -47,6 +47,16 @@ describe("groupsFor", () => {
     expect(commands.more).toBe(2);
   });
 
+  it("caps the merged hits of several machines at the limit and counts the rest", () => {
+    const byOrigin = {
+      [LOCAL]: { file: { hits: [hit("f1", "a.ts"), hit("f2", "b.ts")], total: 2, done: true } },
+      studio: { file: { hits: [hit("studio/f1", "a.ts"), hit("studio/f2", "b.ts")], total: 3, done: true } },
+    };
+    const file = groupsFor([], mergeOrigins(byOrigin, [LOCAL, "studio"]), "x", [], 3, toEntry).find((g) => g.id === "file")!;
+    expect(file.entries.map((x) => x.key)).toEqual(["f1", "f2", "studio/f1"]);
+    expect(file.more).toBe(2);
+  });
+
   it("keeps a daemon source that has not answered yet, so its header shows that it searches", () => {
     const groups = groupsFor([], { session: { hits: [], total: 0, done: false } }, "x", [], 5, toEntry);
     expect(groups.map((g) => [g.id, g.pending, g.entries.length])).toEqual([["session", true, 0]]);

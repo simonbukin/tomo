@@ -89,7 +89,7 @@ pub fn open_path(daemon: &Daemon, path: &Path) -> Result<(), RpcError> {
             .map(|(program, args)| Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().is_ok())
             .unwrap_or(false)
     };
-    let fallback: Vec<String> = ["open"].into_iter().chain((!path.is_dir()).then_some("-t")).map(String::from).chain([path.to_string_lossy().into_owned()]).collect();
+    let fallback = crate::desktop::default_app(path, !path.is_dir());
     if spawn(&argv) || spawn(&fallback) {
         Ok(())
     } else {

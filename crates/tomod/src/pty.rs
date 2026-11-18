@@ -472,7 +472,7 @@ mod tests {
     }
 
     fn socket(name: &str) -> std::path::PathBuf {
-        std::path::PathBuf::from(format!("/private/tmp/tomo-pty-test-{}-{name}.sock", std::process::id()))
+        std::fs::canonicalize("/tmp").unwrap().join(format!("tomo-pty-test-{}-{name}.sock", std::process::id()))
     }
 
     fn text_until(replay: Vec<u8>, rx: &std::sync::mpsc::Receiver<Vec<u8>>, needle: &str) -> String {

@@ -34,7 +34,7 @@ const newSpaceOn = (name: string | null) => setState({ dialog: { kind: "new-spac
 /** The collapse key of a machine section in `collapsedRepos`. `null` is this Mac. */
 export const machineSectionKey = (name: string | null): string => `machine:${name ?? ""}`;
 
-/** The head of the spaces of one machine. `machine` is `null` for this Mac, which shows a head only beside others. */
+/** `machine` is `null` for this Mac. */
 export function MachineHead({ machine: m, open }: { machine: Machine | null; open: number }) {
   const key = machineSectionKey(m?.name ?? null);
   const collapsed = useStore((s) => s.ui.collapsedRepos.includes(key));
@@ -53,7 +53,23 @@ export function MachineHead({ machine: m, open }: { machine: Machine | null; ope
     );
   const connected = !m || m.state === "connected";
   return (
-    <div className="section-label machine-head" title={m ? machineTitle(m) : undefined} onClick={toggle} onContextMenu={menu} data-state={m?.state ?? "here"} data-down={connected ? undefined : ""}>
+    <div
+      className="section-label machine-head"
+      role="button"
+      tabIndex={0}
+      aria-expanded={!collapsed}
+      title={m ? machineTitle(m) : undefined}
+      onClick={toggle}
+      onKeyDown={(e) => {
+        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          toggle();
+        }
+      }}
+      onContextMenu={menu}
+      data-state={m?.state ?? "here"}
+      data-down={connected ? undefined : ""}
+    >
       <span className="repo-toggle">{collapsed ? <ChevronRight className="icon chevron" /> : <ChevronDown className="icon chevron" />}</span>
       {m && <span className={dotClass(DOT[m.state])} aria-label={STATE_TEXT[m.state]} />}
       <span className="machine-name">{m?.name ?? "this Mac"}</span>
@@ -76,7 +92,6 @@ export function MachineHead({ machine: m, open }: { machine: Machine | null; ope
   );
 }
 
-/** A connected machine with no open space: one quiet row that makes a space there. */
 export function MachineEmpty({ machine: m }: { machine: Machine }) {
   if (m.state !== "connected") return null;
   return (
