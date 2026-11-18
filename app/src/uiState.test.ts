@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultUi, dropGoneMods, sanitizeUi } from "./uiState";
+import { defaultUi, sanitizeUi } from "./uiState";
 import type { UiState } from "./types";
 
 describe("sanitizeUi", () => {
@@ -94,16 +94,9 @@ describe("sanitizeUi", () => {
   });
 });
 
-describe("a mod page across a restart", () => {
-  it("keeps a mod view and section at load, before the mods are known", () => {
-    const ui = sanitizeUi({ view: "mod-agent-board", rightSection: "mod-git-pulse" }, []);
-    expect([ui.view, ui.rightSection]).toEqual(["mod-agent-board", "mod-git-pulse"]);
-  });
-
-  it("drops them once the mods load without them, and keeps the ones still there", () => {
-    const ui = { ...defaultUi, view: "mod-gone", rightSection: "mod-git-pulse" } as UiState;
-    expect(dropGoneMods(ui, ["mod-agent-board"], ["mod-git-pulse"])).toEqual({ view: "home" });
-    expect(dropGoneMods({ ...ui, view: "mod-agent-board" }, ["mod-agent-board"], ["mod-git-pulse"])).toEqual({});
-    expect(dropGoneMods({ ...ui, view: "home", rightSection: "mod-x" }, [], [])).toEqual({ rightSection: null });
+describe("a saved state from the time of mods", () => {
+  it("loads, and drops the mod switches, a mod page, and a mod section", () => {
+    const ui = sanitizeUi({ view: "mod-agent-board", rightSection: "mod-git-pulse", modsOn: { clock: true } }, []);
+    expect([ui.view, ui.rightSection, "modsOn" in ui]).toEqual(["home", null, false]);
   });
 });

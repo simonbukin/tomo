@@ -446,10 +446,9 @@ older than 90 days.
   typing, focus, search, and resizes are not recorded.
 - The app records what never reaches the daemon: `view.opened {view}`,
   `ui.changed {key, value}`, `command.ran {command, via}` where `via` is
-  `key`, `palette`, `menu`, `button`, or `mod`, `menu.opened {menu}`,
+  `key`, `palette`, `menu`, or `button`, `menu.opened {menu}`,
   `menu.chose {menu, item}`, `palette.opened`, `settings.section {section}`,
-  `inspector.section {section, open}`, `theme.picked {theme}`, and
-  `mod.toggled {mod, on}`.
+  `inspector.section {section, open}`, and `theme.picked {theme}`.
 
 `tomo insights` prints each event with its count by source, then the app
 events and commands that did not happen in the period. `events` prints the

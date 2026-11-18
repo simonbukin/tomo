@@ -10,11 +10,11 @@ vi.mock("../../api", async (importOriginal) => ({ ...(await importOriginal<typeo
 
 const { WorktreeHeader, CheckpointBanner } = await import("../../WorktreeHeader");
 const { overflowMenu } = await import("../../menus");
-const { paletteEntries, worktreeChildren } = await import("../../Palette");
+const { paletteEntries, worktreeChildren } = await import("../../paletteSources");
 const { WorktreeLines } = await import("../../WorktreeLines");
 const { WorktreePreview } = await import("../../WorktreePreview");
 const { activityView } = await import("../../activityKinds");
-const store = await import("../../store");
+const store = { ...(await import("../../store")), ...(await import("../../daemonSync")) };
 const { byRank, endpointSummary, primaryEndpoint, servesPage } = await import("./model");
 
 const worktree = { id: "w1", name: "aogashima", repo_id: "r1", path: "/src/aogashima", branch: "feat/x", head: "abc1234", detached: false, exists: true, archived_at_ms: null, archiving: false, is_main: false, git: null, metadata: { state: null, tags: [], project: null, display_name: null } } as unknown as Worktree;

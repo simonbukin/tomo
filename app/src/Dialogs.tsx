@@ -4,7 +4,7 @@ import { open as pickFolder } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { worktreeNameField } from "./addons";
 import { rpcParsed } from "./api";
-import { openWorktree, parseTags } from "./actions";
+import { openWorktree } from "./actions";
 import { Button, Combobox, ConfirmDialog, Dialog, DialogActions, DialogContent, DialogTitle, SkeletonRows } from "./components/ui";
 import { IntegrationStatusList } from "./Settings";
 import { DiagnosticsDialog } from "./shell/Diagnostics";
@@ -12,7 +12,8 @@ import { NewSpace } from "./NewSpace";
 import { InlineError } from "./states";
 import { machineOf } from "./spaces";
 import { setState, useStore, type Dialog as DialogSpec } from "./store";
-import type { Branch, MetadataPatch, Repo, Worktree, WorktreePrefill } from "./types";
+import type { Branch, WorktreePrefill } from "./types";
+import { createMetadata, defaultRepoId } from "./createWorktree";
 
 /** Store-driven dialogs. The shell (portal, focus trap, Escape, focus return) comes from the Dialog primitive. */
 export function Dialogs() {
@@ -103,19 +104,6 @@ function AddRepo({ close }: { close: () => void }) {
       </DialogActions>
     </>
   );
-}
-
-export function createMetadata(tags: string): MetadataPatch | undefined {
-  const tagList = parseTags(tags);
-  return tagList.length > 0 ? { tags: tagList } : undefined;
-}
-
-/** The repository a new worktree starts in without a prefill: the open worktree's, else the one with the most live worktrees. */
-export function defaultRepoId(repos: readonly Repo[], worktrees: readonly Worktree[], activeWorktreeId: string | null): string {
-  const active = worktrees.find((w) => w.id === activeWorktreeId)?.repo_id;
-  if (active && repos.some((r) => r.id === active)) return active;
-  const live = (id: string) => worktrees.filter((w) => w.repo_id === id && !w.archived_at_ms).length;
-  return [...repos].sort((a, b) => live(b.id) - live(a.id))[0]?.id ?? "";
 }
 
 export function CreateWorktree({ close, prefill, titled = true, machine }: { close: () => void; prefill: WorktreePrefill; titled?: boolean; machine?: string | null }) {

@@ -14,7 +14,6 @@ import { stripMetrics, systemDetail } from "./bottomModel";
 import { HealthArea } from "./Diagnostics";
 import { HoverPopover } from "./HoverPopover";
 import { StatusSlot } from "./StatusSlot";
-import { ModStatusItems } from "../mods/slots";
 import { spaceStatus } from "../spaces";
 
 /**
@@ -29,7 +28,6 @@ export function BottomStrip({ left }: { left: SidebarMode }) {
         <div className="bottom-items">
           <SpaceStatus />
           {builtins.map(({ id, bottomItem: Item }) => Item && <Item key={id} />)}
-          <ModStatusItems />
         </div>
         <div className="bottom-status">
           <StatusSlot />

@@ -7,7 +7,8 @@ import { crosshairCursor, drawSelection, dropCursor, EditorView, highlightActive
 import { tags as t } from "@lezer/highlight";
 import { onFrame, rpc, RpcFailure, rpcParsed } from "../api";
 import { findAction } from "../keys";
-import { errorText, failQuietly, getState, keyBindings, setState, toast } from "../store";
+import { errorText, failQuietly, getState, setState, toast } from "../store";
+import { keyBindings } from "../bindings";
 import { registerTerminal } from "../terminals";
 import { fileTextSchema, fileWrittenSchema } from "../schemas";
 import type { EditorTarget, Frame, Id } from "../types";

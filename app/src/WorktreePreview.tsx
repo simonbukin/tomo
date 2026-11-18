@@ -6,12 +6,13 @@ import { cx } from "./components/ui";
 import { LinkList } from "./LinkList";
 import { linkGroups } from "./linkGroups";
 import { liveLineMenu } from "./menus";
-import { openMenu } from "./MenuHost";
+import { openMenu } from "./contextMenu";
 import { durationLabel } from "./previewModel";
 import { aboutDetails, gitDetails, homePath, hoverAgentLines, hoverAppLines, problemLines, rowGroups, type Detail, type Line } from "./rowModel";
 import { useStore } from "./store";
 import type { Worktree } from "./types";
-import { LineView, RowMark, useRowInput } from "./WorktreeLines";
+import { LineView, RowMark } from "./WorktreeLines";
+import { useRowInput } from "./rowInput";
 import "./styles/previews.css";
 
 function Details({ rows }: { rows: Detail[] }) {

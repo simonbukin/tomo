@@ -67,7 +67,7 @@ export function NewSpace({ close, mode: initial = "loose", machine: initialMachi
   );
 }
 
-export async function startSpace(id: string, agent: AgentKind | null, task: string): Promise<void> {
+async function startSpace(id: string, agent: AgentKind | null, task: string): Promise<void> {
   if (agent) {
     await rpc("agent_spawn", { kind: agent, worktree_id: id, cwd: null, tab_id: null, split_from: null, resume: null, new_tab: true, extra_args: task.trim() ? [task.trim()] : [] });
   }

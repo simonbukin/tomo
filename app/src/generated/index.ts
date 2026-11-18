@@ -61,7 +61,6 @@ export * from "./Machine";
 export * from "./MachineState";
 export * from "./MainSync";
 export * from "./MetadataPatch";
-export * from "./ModFile";
 export * from "./NoticeLevel";
 export * from "./NotificationSettings";
 export * from "./Ownership";

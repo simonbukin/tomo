@@ -1,27 +1,18 @@
 import { useRef, useSyncExternalStore } from "react";
-import { z } from "zod";
-import { rpc, rpcParsed } from "./api";
-import { configIssueSchema } from "./schemas";
-import { mergeActivity, needsMeItems } from "./activityModel";
-import { announceAttention } from "./attention";
-import { attentionToastKey } from "./notifyRoute";
-import { addonViews, builtins, inspectorSections } from "./addons";
-import { defaultUi, sanitizeUi } from "./uiState";
+import { rpc } from "./api";
+import { needsMeItems } from "./activityModel";
+import { defaultUi } from "./uiState";
 import { record, uiEvents } from "./insights";
-import type { ModMeta, Reply } from "./mods/runtime";
 import type { Diagnostic, DiagnosticLevel,
   ActivityEvent,
   AgentPresence,
   AttentionItem,
   Config,
   ThemeFile,
-  ModFile,
-  Frame,
   Id,
   Machine,
   Pane,
   Repo,
-  Snapshot,
   Status,
   SystemStats,
   Tab,
@@ -38,9 +29,6 @@ export interface State {
   loaded: boolean;
   config: Config | null;
   themes: ThemeFile[];
-  mods: ModFile[];
-  modMeta: Record<string, Reply<ModMeta>>;
-  modCounts: Record<string, number>;
   repos: Repo[];
   worktrees: Worktree[];
   tabs: Record<Id, Tab[]>;
@@ -96,9 +84,6 @@ let state: State = {
   loaded: false,
   config: null,
   themes: [],
-  mods: [],
-  modMeta: {},
-  modCounts: {},
   repos: [],
   worktrees: [],
   tabs: {},
@@ -182,44 +167,6 @@ export function setUi(patch: Partial<UiState>): void {
   }, 300);
 }
 
-function groupTabs(tabs: Tab[]): Record<Id, Tab[]> {
-  const out: Record<Id, Tab[]> = {};
-  for (const t of tabs) (out[t.worktree_id] ??= []).push(t);
-  for (const list of Object.values(out)) list.sort((a, b) => a.position - b.position);
-  return out;
-}
-
-export function applySnapshot(snap: Snapshot): void {
-  const ui = sanitizeUi(snap.ui_state, snap.worktrees.map((w) => w.id), addonViews().map((v) => v.id), inspectorSections().map((s) => s.id));
-  builtins.forEach((a) => a.onSnapshot?.(snap));
-  setState({
-    loaded: true,
-    config: snap.config,
-    repos: snap.repos,
-    worktrees: snap.worktrees,
-    tabs: groupTabs(snap.tabs),
-    panes: Object.fromEntries(snap.panes.map((p) => [p.id, p])),
-    agents: Object.fromEntries(snap.agents.map((a) => [a.pane_id, a])),
-    attention: snap.attention,
-    resources: Object.fromEntries(snap.resources.map((r) => [r.worktree_id, r])),
-    machines: snap.machines ?? [],
-    daemonStatus: snap.status,
-    ui,
-  });
-  checkHealthOnce();
-}
-
-function checkHealthOnce(): void {
-  if (state.healthChecked) return;
-  setState({ healthChecked: true });
-  rpcParsed("config_check", z.array(configIssueSchema))
-    .then((issues) => {
-      const errors = issues.filter((i) => i.level === "error");
-      if (errors.length) toast({ key: "config", level: "warning", title: "Config problem", detail: `${errors[0].key}: ${errors[0].message}${errors.length > 1 ? ` (+${errors.length - 1} more)` : ""}`, actions: [{ label: "Check", run: () => setState({ dialog: { kind: "config-check" } }) }] });
-    })
-    .catch(failQuietly("config_check"));
-}
-
 export function setZoom(tabId: Id, paneId: Id | null): void {
   setState((s) => {
     const zoomed = { ...s.zoomed };
@@ -227,138 +174,6 @@ export function setZoom(tabId: Id, paneId: Id | null): void {
     else delete zoomed[tabId];
     return { zoomed };
   });
-}
-
-export function applyFrame(frame: Frame): void {
-  builtins.forEach((a) => a.onFrame?.(frame));
-  const d = frame.data as never;
-  switch (frame.event) {
-    case "repos_changed":
-      setState({ repos: (d as { repos: Repo[] }).repos });
-      break;
-    case "worktrees_changed":
-      setState({ worktrees: (d as { worktrees: Worktree[] }).worktrees });
-      break;
-    case "machines_changed":
-      setState({ machines: (d as { machines: Machine[] }).machines });
-      break;
-    case "worktree_archiving": {
-      const { worktree_id } = d as { worktree_id: Id };
-      setState((s) => ({ worktrees: s.worktrees.map((w) => (w.id === worktree_id ? { ...w, archiving: true } : w)) }));
-      break;
-    }
-    case "zoom_request": {
-      const { tab_id, pane_id } = d as { tab_id: Id; pane_id: Id | null };
-      setZoom(tab_id, pane_id);
-      break;
-    }
-    case "config_changed":
-      setState({ config: (d as { config: Config }).config });
-      break;
-    case "themes_changed":
-      setState({ themes: (d as { themes: ThemeFile[] }).themes });
-      break;
-    case "mods_changed":
-      setState({ mods: (d as { mods: ModFile[] }).mods });
-      void import("./mods/state").then((m) => m.syncMods());
-      break;
-    case "hook_ran":
-      break;
-    case "metadata_changed": {
-      const { worktree_id, metadata } = d as { worktree_id: Id; metadata: Worktree["metadata"] };
-      setState((s) => ({ worktrees: s.worktrees.map((w) => (w.id === worktree_id ? { ...w, metadata } : w)) }));
-      break;
-    }
-    case "tabs_changed": {
-      const { worktree_id, tabs } = d as { worktree_id: Id; tabs: Tab[] };
-      setState((s) => {
-        const next = { ...s.tabs };
-        if (tabs.length) next[worktree_id] = tabs;
-        else delete next[worktree_id];
-        const live = new Set(Object.values(next).flat().flatMap((t) => paneIds(t.layout)));
-        const panes = Object.fromEntries(Object.entries(s.panes).filter(([id, p]) => p.worktree_id !== worktree_id || live.has(id)));
-        const agents = Object.fromEntries(Object.entries(s.agents).filter(([id]) => panes[id]));
-        const zoomed = Object.fromEntries(Object.entries(s.zoomed).filter(([, paneId]) => live.has(paneId)));
-        return { tabs: next, panes, agents, zoomed };
-      });
-      break;
-    }
-    case "pane_changed": {
-      const { pane } = d as { pane: Pane };
-      setState((s) => ({ panes: { ...s.panes, [pane.id]: pane } }));
-      break;
-    }
-    case "pane_exited": {
-      const { pane_id, exit_code } = d as { pane_id: Id; exit_code: number | null };
-      setState((s) => (s.panes[pane_id] ? { panes: { ...s.panes, [pane_id]: { ...s.panes[pane_id], live: false, exit_code } } } : {}));
-      break;
-    }
-    case "agent_changed": {
-      const { agent } = d as { agent: AgentPresence };
-      setState((s) => ({
-        agents: { ...s.agents, [agent.pane_id]: agent },
-        panes: s.panes[agent.pane_id] ? { ...s.panes, [agent.pane_id]: { ...s.panes[agent.pane_id], agent } } : s.panes,
-      }));
-      break;
-    }
-    case "agent_removed": {
-      const { pane_id } = d as { pane_id: Id };
-      setState((s) => {
-        const agents = { ...s.agents };
-        delete agents[pane_id];
-        return { agents };
-      });
-      break;
-    }
-    case "attention_added": {
-      const { item } = d as { item: AttentionItem };
-      setState((s) => ({ attention: [...s.attention.filter((a) => a.id !== item.id), item] }));
-      void announceAttention(item);
-      break;
-    }
-    case "attention_resolved": {
-      const { id } = d as { id: Id };
-      setState((s) => ({ attention: s.attention.filter((a) => a.id !== id) }));
-      dismissToastKey(attentionToastKey(id));
-      break;
-    }
-    case "activity_added":
-      setState((s) => ({ activity: mergeActivity(s.activity, [(d as { event: ActivityEvent }).event]) }));
-      break;
-    case "attention_viewed": {
-      const { id } = d as { id: Id };
-      setState((s) => ({ attention: s.attention.map((a) => (a.id === id ? { ...a, viewed_at_ms: Date.now() } : a)) }));
-      break;
-    }
-    case "attention_cleared":
-      setState((s) => ({ attention: [], toasts: s.toasts.filter((t) => !t.key?.startsWith(attentionToastKey(""))) }));
-      break;
-    case "resources":
-      setState({ resources: Object.fromEntries((d as { worktrees: WorktreeResources[] }).worktrees.map((r) => [r.worktree_id, r])) });
-      break;
-    case "focus_request": {
-      const req = d as { worktree_id: Id; tab_id: Id; pane_id: Id };
-      setState((s) => ({
-        focusRequest: { ...req, nonce: (s.focusRequest?.nonce ?? 0) + 1 },
-        attention: s.attention.map((a) => (a.pane_id === req.pane_id && !a.viewed_at_ms ? { ...a, viewed_at_ms: Date.now() } : a)),
-      }));
-      setUi({ view: "worktree", activeWorktreeId: req.worktree_id });
-      break;
-    }
-    case "notice": {
-      const n = d as { level: ToastLevel; message: string };
-      toast({ level: n.level, title: n.message });
-      break;
-    }
-    case "diagnostic": {
-      const { diagnostic } = d as { diagnostic: Diagnostic };
-      setState((s) => ({ diagnostics: [...s.diagnostics, diagnostic].slice(-DIAGNOSTICS_KEPT) }));
-      break;
-    }
-    case "system_stats":
-      setState({ system: (d as { stats: SystemStats }).stats });
-      break;
-  }
 }
 
 export function paneIds(node: import("./types").LayoutNode): Id[] {
@@ -369,11 +184,6 @@ export function activeTab(s: State, worktreeId: Id | null): Tab | null {
   if (!worktreeId) return null;
   const tabs = s.tabs[worktreeId] ?? [];
   return tabs.find((t) => t.is_active) ?? tabs[0] ?? null;
-}
-
-export function keyBindings(s: State): Record<string, string> {
-  const bound = builtins.flatMap((a) => a.shortcuts?.(s) ?? []).map((c) => [c.id, c.binding]);
-  return { ...(s.config?.keybindings ?? {}), ...Object.fromEntries(bound) };
 }
 
 export function needsMe(s: State): AttentionItem[] {
@@ -429,7 +239,7 @@ export const MAX_TOASTS = 3;
 
 export type DaemonHealth = "healthy" | "reconnecting" | "disconnected";
 
-const DIAGNOSTICS_KEPT = 200;
+export const DIAGNOSTICS_KEPT = 200;
 
 /** A small confirmation of something the user just did. Never for failures or warnings. */
 export function showStatus(text: string): void {

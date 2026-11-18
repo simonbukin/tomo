@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rpc } from "./api";
 import type { ActionSet, RuntimeEndpoint } from "./generated";
-import { applyFrame, getState, setState } from "./store";
+import { getState, setState } from "./store";
+import { applyFrame } from "./daemonSync";
 import type { ActivityEvent, AgentPresence, AttentionItem, Frame, Pane, Worktree } from "./types";
 import { defaultUi } from "./uiState";
 

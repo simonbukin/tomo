@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { rpcParsed } from "../../api";
 import { Button, IconButton, Popover, PopoverContent, PopoverTitle, PopoverTrigger, Tooltip } from "../../components/ui";
 import { describeBinding } from "../../keys";
-import { openMenu } from "../../MenuHost";
+import { openMenu } from "../../contextMenu";
 import {failQuietly, useStore} from "../../store";
 import { sourceMarks } from "../index";
 import type { TopbarProps } from "../types";

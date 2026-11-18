@@ -460,10 +460,6 @@ pub enum Call {
     ThemeList,
     /// Opens `<data dir>/themes` in the configured editor.
     ThemesOpen,
-    /// Every mod: the built-in examples, then the files in `<data dir>/mods`.
-    ModList,
-    /// Opens `<data dir>/mods` in the configured editor.
-    ModsOpen,
     CheckpointCreate(CheckpointSpec),
     CheckpointResolve {
         id: Id,
@@ -698,10 +694,6 @@ pub enum Event {
     /// A theme file in `<data dir>/themes` changed. Carries every theme, built-in ones too.
     ThemesChanged {
         themes: Vec<ThemeFile>,
-    },
-    /// A mod file in `<data dir>/mods` changed. Carries every mod, built-in examples too.
-    ModsChanged {
-        mods: Vec<ModFile>,
     },
     Diagnostic {
         diagnostic: Diagnostic,
@@ -1131,16 +1123,6 @@ pub struct ThemeFile {
     pub label: String,
     pub scheme: String,
     pub css: String,
-    pub builtin: bool,
-}
-
-/// A mod is an ES module that the app runs in a worker. `label` and `about` come from its header comment.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-pub struct ModFile {
-    pub name: String,
-    pub label: String,
-    pub about: String,
-    pub source: String,
     pub builtin: bool,
 }
 
@@ -1904,7 +1886,6 @@ mod bindings {
         InsightEvent::export_all(&cfg).unwrap();
         InsightsTable::export_all(&cfg).unwrap();
         ThemeFile::export_all(&cfg).unwrap();
-        ModFile::export_all(&cfg).unwrap();
         CoreActivity::export_all(&cfg).unwrap();
         ActionActivity::export_all(&cfg).unwrap();
         RuntimeActivity::export_all(&cfg).unwrap();

@@ -3,10 +3,10 @@ import { copyText, openExternalUrl } from "./actions";
 import type { WorktreeLink } from "./addons/types";
 import type { MenuItem } from "./components/ui";
 import type { LinkGroup } from "./linkGroups";
-import { openMenu } from "./MenuHost";
+import { openMenu } from "./contextMenu";
 import { durationLabel } from "./previewModel";
 
-export function linkMenu(link: WorktreeLink): MenuItem[] {
+function linkMenu(link: WorktreeLink): MenuItem[] {
   const url = link.url;
   return [
     ...(url ? [{ label: "Open", run: () => openExternalUrl(url) }, { label: "Copy link", run: () => copyText(url, "Link") }] : []),

@@ -4,7 +4,8 @@ import { allActions } from "./actions";
 import { builtins } from "./addons";
 import { Dialog, DialogContent } from "./components/ui";
 import { effectiveBindings, filterShortcuts, groupShortcuts, shortcutRows } from "./shortcuts";
-import { keyBindings, setState, useStore } from "./store";
+import { setState, useStore } from "./store";
+import { keyBindings } from "./bindings";
 
 /** Searchable list of every bound command, grouped. Reads the same registry and bindings as the palette and menus. */
 export function ShortcutReference() {

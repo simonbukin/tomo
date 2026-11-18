@@ -20,7 +20,8 @@ vi.mock("./actions", async (importOriginal) => ({ ...(await importOriginal<typeo
 const nameField = vi.hoisted(() => ({ current: null as null | (() => null) }));
 vi.mock("./addons", async (importOriginal) => ({ ...(await importOriginal<typeof import("./addons")>()), worktreeNameField: () => nameField.current }));
 
-const { Dialogs, defaultRepoId } = await import("./Dialogs");
+const { Dialogs } = await import("./Dialogs");
+const { defaultRepoId } = await import("./createWorktree");
 const { rpc } = await import("./api");
 const { getState, setState } = await import("./store");
 

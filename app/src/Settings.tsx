@@ -10,13 +10,12 @@ import { Button, IconButton, SkeletonRows } from "./components/ui";
 import { INSIGHTS_EMPTY, MACHINES_EMPTY } from "./emptyStates";
 import { track } from "./insights";
 import { EmptyState, InlineError } from "./states";
-import { machineTitle, STATE_TEXT } from "./MachineHead";
+import { machineTitle, STATE_TEXT } from "./machineText";
 import { describeBinding } from "./keys";
 import { bindingFromEvent, SETTINGS_SECTIONS, splitList, type SettingsSection } from "./settingsModel";
 import { failToast, getState, setState, setUi, showStatus, toast, useStore } from "./store";
 import { resolveTheme, TOKENS, useResolvedTheme, type Token } from "./theme";
-import { openModsFolder, openThemesFolder } from "./commands/settings";
-import { isOn, setModOn } from "./mods/state";
+import { openThemesFolder } from "./commands/settings";
 import type { Config, ConfigIssue, InsightsReport, IntegrationStatus, ThemeFile } from "./types";
 
 /** Settings reads and writes config.toml through the daemon; only zoom stays in UI state. */
@@ -46,7 +45,6 @@ export function Settings() {
           {config && active === "agents" && <AgentsSection config={config} />}
           {config && active === "notifications" && <NotificationsSection config={config} />}
           {active === "machines" && <MachinesSection />}
-          {active === "mods" && <ModsSection />}
           {active === "insights" && <InsightsSection />}
           {active === "addons" && <AddonsSection />}
           {config && active === "integrations" && <IntegrationsSection config={config} />}
@@ -389,7 +387,6 @@ function InsightsSection() {
   );
 }
 
-const SLOT_WORDS: Record<string, string> = { status: "status strip", inspector: "inspector", view: "page" };
 
 function MachinesSection() {
   const machines = useStore((s) => s.machines);
@@ -431,40 +428,6 @@ function MachinesSection() {
         </Button>
       </div>
       {error && <InlineError>{error}</InlineError>}
-    </div>
-  );
-}
-
-function ModsSection() {
-  const mods = useStore((s) => s.mods);
-  const modsOn = useStore((s) => s.ui.modsOn);
-  const metas = useStore((s) => s.modMeta);
-  const own = mods.filter((m) => !m.builtin).length;
-  return (
-    <div className="settings-stack">
-      <p className="settings-note">
-        A mod is a small script that adds a status item, an inspector section, or a page. Tomo runs it apart from the window, and it can only show what you see. Yours come from the mods folder and reload when you save.
-      </p>
-      <div className="mod-list">
-        {mods.map((m) => {
-          const on = isOn(modsOn, m);
-          const meta = metas[m.name];
-          return (
-            <label key={m.name} className="mod-list-row">
-              <input type="checkbox" checked={on} onChange={(e) => setModOn(m.name, e.target.checked)} aria-label={`${m.label} on`} />
-              <span className="mod-list-name">{m.label}</span>
-              <span className="mod-list-where">{on && meta?.ok ? SLOT_WORDS[meta.value.slot] : m.builtin ? "example" : "yours"}</span>
-              <p className="mod-list-about">{on && meta && !meta.ok ? <span className="danger">{meta.error}</span> : m.about || m.name}</p>
-            </label>
-          );
-        })}
-      </div>
-      <div className="settings-actions">
-        <Button variant="link" onClick={openModsFolder}>
-          Open mods folder
-        </Button>
-        <span className="settings-note">{own === 0 ? "No mods of your own yet. Copy hello.js to start one." : `${own} of your own.`}</span>
-      </div>
     </div>
   );
 }

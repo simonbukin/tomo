@@ -5,27 +5,9 @@ import { worktreeLead } from "./homeQuery";
 import { queryContext, useStore } from "./store";
 import { opacities, seedField, stepField, type Field } from "./twinkle";
 import type { AgentPresence, Worktree } from "./types";
-
-type StillMark = Exclude<Mark, null | "working" | "archiving">;
-
-/** The lit cells of each still state, numbered 0 to 8 from the top left, row by row. */
-export const LIT: Record<StillMark, readonly number[]> = {
-  done: [0, 1, 2, 3, 4, 5, 6, 7, 8],
-  complete: [0, 1, 2, 3, 5, 6, 7, 8],
-  needs: [1, 3, 4, 5, 7],
-  idle: [4],
-  failed: [0, 2, 4, 6, 8],
-  unknown: [0, 2, 6, 8],
-  sleeping: [0, 1, 2, 4, 6, 7, 8],
-  "sleeping-done": [0, 1, 2, 4, 6, 7, 8],
-};
+import { cellsPath, cellX, cellY, LIT } from "./stateMarkCells";
 
 const ALL = LIT.done;
-
-const x = (cell: number) => (cell % 3) * 3;
-const y = (cell: number) => Math.floor(cell / 3) * 3;
-
-export const cellsPath = (cells: readonly number[]): string => cells.map((c) => `M${x(c)} ${y(c)}h3v3h-3z`).join("");
 
 const holdsStill = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
@@ -51,7 +33,7 @@ function Twinkle() {
   return (
     <g ref={group}>
       {ALL.map((c) => (
-        <rect key={c} className="tw" x={x(c)} y={y(c)} width={3} height={3} />
+        <rect key={c} className="tw" x={cellX(c)} y={cellY(c)} width={3} height={3} />
       ))}
     </g>
   );

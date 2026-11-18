@@ -1,10 +1,7 @@
-import { FileText, Film, Image, Music, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { onFrame } from "../api";
 import type { Id } from "../types";
 import { fileUrl, type FileView } from "./fileView";
-
-export const VIEW_ICONS: Record<FileView, LucideIcon> = { text: FileText, image: Image, video: Film, audio: Music };
 
 function useFileVersion(worktreeId: Id, stored: string): number {
   const [version, setVersion] = useState(0);

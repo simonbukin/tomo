@@ -2,11 +2,12 @@ import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { dialMachine, machineErrorKey, removeMachine, toggleRepoCollapsed } from "./actions";
 import { RevealButton } from "./components/ui";
 import { dotClass, type Status } from "./glyphs";
-import { openMenu } from "./MenuHost";
+import { openMenu } from "./contextMenu";
 import { RowError } from "./RowError";
 import { machineOf } from "./spaces";
 import { setState, useStore } from "./store";
 import type { Machine, MachineState } from "./types";
+import { latencyMark, machineSectionKey, machineTitle, STATE_TEXT } from "./machineText";
 
 const DOT: Record<MachineState, Status> = {
   connected: "done",
@@ -16,34 +17,7 @@ const DOT: Record<MachineState, Status> = {
   unreachable: "failed",
 };
 
-export const STATE_TEXT: Record<MachineState, string> = {
-  connected: "connected",
-  connecting: "connecting",
-  needs_login: "needs login",
-  needs_update: "needs update",
-  unreachable: "unreachable",
-};
-
-export function machineTitle(m: Machine): string {
-  const about = m.state === "connected" && m.version ? `Tomo ${m.version} on ${m.host_name ?? m.target}` : STATE_TEXT[m.state];
-  const rtt = m.state === "connected" && m.rtt_ms != null ? `round trip ${m.rtt_ms} ms` : null;
-  return [`${m.name} · ${m.target}`, about, rtt, m.problem].filter(Boolean).join("\n");
-}
-
-const RTT_SHOWN_ABOVE_MS = 30;
-const RTT_SLOW_ABOVE_MS = 150;
-
-/** The round trip of the line, only when a person can feel it. */
-export function latencyMark(m: Machine): { text: string; slow: boolean } | null {
-  const rtt = m.state === "connected" ? m.rtt_ms : undefined;
-  if (rtt == null || rtt <= RTT_SHOWN_ABOVE_MS) return null;
-  return { text: `${rtt} ms`, slow: rtt > RTT_SLOW_ABOVE_MS };
-}
-
 const newSpaceOn = (name: string | null) => setState({ dialog: { kind: "new-space", mode: "loose", machine: name } });
-
-/** The collapse key of a machine section in `collapsedRepos`. `null` is this Mac. */
-export const machineSectionKey = (name: string | null): string => `machine:${name ?? ""}`;
 
 /** `machine` is `null` for this Mac. */
 export function MachineHead({ machine: m, open }: { machine: Machine | null; open: number }) {

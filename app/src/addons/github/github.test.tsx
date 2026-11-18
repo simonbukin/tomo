@@ -9,7 +9,8 @@ vi.mock("../../api", async (importOriginal) => (await import("../../test-api")).
 
 const { rpc } = await import("../../api");
 const { openUrl } = await import("@tauri-apps/plugin-opener");
-const { applyFrame, getState, setState } = await import("../../store");
+const { getState, setState } = await import("../../store");
+const { applyFrame } = await import("../../daemonSync");
 const { RightSidebar } = await import("../../RightSidebar");
 const { RightRail } = await import("../../shell/RightRail");
 const { WorktreeLinks } = await import("../../WorktreeLines");

@@ -8,7 +8,8 @@ vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(() => Promise.resol
 vi.mock("../../api", async (importOriginal) => (await import("../../test-api")).mockApi(await importOriginal<typeof import("../../api")>(), vi.fn((method: string) => Promise.resolve(replies[method] ?? null))));
 
 const { rpc } = await import("../../api");
-const { applyFrame, getState, setState } = await import("../../store");
+const { getState, setState } = await import("../../store");
+const { applyFrame } = await import("../../daemonSync");
 const { defaultUi } = await import("../../uiState");
 const { Reviews } = await import("./Reviews");
 const { reviewCount, reviewGroups, reviewWorktree } = await import("./reviewModel");

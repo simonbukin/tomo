@@ -1,5 +1,5 @@
 import { focusedPaneId, type Action } from "../actions";
-import { openPalette } from "../Palette";
+import { openPalette } from "../paletteSources";
 import { getState } from "../store";
 
 const focusedEditor = (): string | null => {
