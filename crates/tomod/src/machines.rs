@@ -3,6 +3,7 @@
 
 use crate::daemon::{err, Daemon, Inner, CLEAR_BEFORE_REPAINT};
 use crate::remote::{self, Effect, Mirror, Relay};
+use crate::wire;
 use anyhow::{Context, Result};
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
@@ -13,7 +14,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot, Notify};
 use tomo_proto::*;
 
@@ -106,14 +107,21 @@ pub struct Remote {
 fn line_features() -> Vec<String> {
     match std::env::var("TOMO_LINE_FEATURES") {
         Ok(list) => list.split(',').map(str::trim).filter(|f| !f.is_empty()).map(str::to_string).collect(),
-        Err(_) => [FEATURE_RESUME].map(str::to_string).to_vec(),
+        Err(_) => [FEATURE_RESUME, FEATURE_BINARY_OUTPUT, FEATURE_ZSTD].map(str::to_string).to_vec(),
     }
 }
 
-/// The answer of a daemon to the features in a hello: the ones that it also has.
+/// The answer of a daemon to the features in a hello: the ones that it also has. zstd is only for binary frames.
 pub fn agreed_features(asked: &[String]) -> Vec<String> {
     let known = line_features();
-    asked.iter().filter(|f| known.contains(f)).cloned().collect()
+    let both: Vec<String> = asked.iter().filter(|f| known.contains(f)).cloned().collect();
+    let binary = both.iter().any(|f| f == FEATURE_BINARY_OUTPUT);
+    both.into_iter().filter(|f| binary || f != FEATURE_ZSTD).collect()
+}
+
+pub fn packing(agreed: &[String]) -> Option<wire::Packing> {
+    let has = |feature: &str| agreed.iter().any(|f| f == feature);
+    has(FEATURE_BINARY_OUTPUT).then(|| if has(FEATURE_ZSTD) { wire::Packing::Zstd } else { wire::Packing::Raw })
 }
 
 /// A search of a client here that went down a line: the client, its own query id, and the sources that did not
@@ -139,7 +147,7 @@ fn closing_frames(name: &str, search: &PeerSearch) -> Vec<Event> {
 
 fn send_event(inner: &Inner, client: u64, event: Event) {
     let (Some(c), Ok(text)) = (inner.clients.get(&client), serde_json::to_string(&Frame::Event { seq: 0, event })) else { return };
-    let _ = c.tx.send(text);
+    c.send(text);
 }
 
 fn close_searches(inner: &Inner, name: &str, searches: impl IntoIterator<Item = PeerSearch>) {
@@ -259,7 +267,7 @@ fn emit_remote(inner: &mut Inner, event: Event) {
             let frame = Frame::Event { seq: 0, event: Event::PaneOutput { pane_id: pane_id.clone(), data_base64, offset } };
             let Ok(text) = serde_json::to_string(&frame) else { return };
             for c in inner.clients.values().filter(|c| !c.is_peer() && c.attached.contains(&pane_id)) {
-                let _ = c.tx.send(text.clone());
+                c.send(text.clone());
             }
             return;
         }
@@ -270,7 +278,7 @@ fn emit_remote(inner: &mut Inner, event: Event) {
     };
     let Ok(text) = serde_json::to_string(&frame) else { return };
     for c in inner.clients.values().filter(|c| c.subscribed && !c.is_peer()) {
-        let _ = c.tx.send(text.clone());
+        c.send(text.clone());
     }
 }
 
@@ -685,18 +693,55 @@ pub fn classify(stderr: &str, exit: Option<i32>) -> (MachineState, String) {
     (MachineState::Unreachable, why)
 }
 
-type Lines = tokio::io::Lines<BufReader<tokio::process::ChildStdout>>;
+/// What the line gave: a JSON line, or the output of a pane from a binary frame.
+#[derive(Debug)]
+enum Heard {
+    Line(String),
+    Pane(wire::PaneBytes),
+}
 
-/// The loop skips text that is not a frame, such as a banner that a login profile prints. It keeps the event
-/// frames that come first: the daemon there sends an event that happens between its snapshot and its answer.
-async fn answer_of(lines: &mut Lines, id: u64, early: &mut Vec<String>) -> Option<Result<Value, RpcError>> {
-    while let Ok(Some(line)) = lines.next_line().await {
-        match serde_json::from_str::<Frame>(&line) {
+type Hearing = mpsc::Receiver<Heard>;
+
+/// Reads the line in a task of its own, so that a wait in `talk` never drops a frame that it read half. The channel
+/// closes at the end of the line, and at a frame that this Tomo cannot read.
+async fn read_line(stdout: tokio::process::ChildStdout, heard: mpsc::Sender<Heard>) {
+    let mut reader = BufReader::with_capacity(1024 * 1024, stdout);
+    let Ok(mut unpacker) = wire::Unpacker::new() else { return };
+    loop {
+        let next = match wire::next_item(&mut reader).await {
+            Ok(Some(wire::Item::Line(line))) => Heard::Line(line),
+            Ok(Some(wire::Item::Frame { tag, body })) => match unpacker.open(tag, &body) {
+                Ok(output) => Heard::Pane(output),
+                Err(e) => {
+                    tracing::warn!("a pane frame on the line: {e}");
+                    return;
+                }
+            },
+            Ok(None) | Err(_) => return,
+        };
+        if heard.send(next).await.is_err() {
+            return;
+        }
+    }
+}
+
+/// The loop skips text that is not a frame, such as a banner that a login profile prints. It keeps the events and
+/// pane output that come first: the daemon there sends an event that happens between its snapshot and its answer.
+async fn answer_of(hearing: &mut Hearing, id: u64, early: &mut Vec<Heard>) -> Option<Result<Value, RpcError>> {
+    while let Some(heard) = hearing.recv().await {
+        let frame = match &heard {
+            Heard::Line(line) => serde_json::from_str::<Frame>(line).map_err(|_| line.clone()),
+            Heard::Pane(_) => {
+                early.push(heard);
+                continue;
+            }
+        };
+        match frame {
             Ok(Frame::Response { id: rid, result }) if rid == id => return Some(Ok(result)),
             Ok(Frame::Error { id: rid, error }) if rid == id => return Some(Err(error)),
-            Ok(Frame::Event { .. }) => early.push(line),
+            Ok(Frame::Event { .. }) => early.push(heard),
             Ok(_) => {}
-            Err(_) => tracing::debug!("skip a line that is not a frame: {line}"),
+            Err(line) => tracing::debug!("skip a line that is not a frame: {line}"),
         }
     }
     None
@@ -735,10 +780,12 @@ async fn run_line(daemon: &Arc<Daemon>, name: &str, generation: u64, target: &st
             }
         }
     });
-    let mut lines = BufReader::with_capacity(1024 * 1024, stdout).lines();
-    let outcome = talk(daemon, name, generation, &tx, &mut lines).await;
+    let (heard, mut hearing) = mpsc::channel(256);
+    let reader = tokio::spawn(read_line(stdout, heard));
+    let outcome = talk(daemon, name, generation, &tx, &mut hearing).await;
     writer.abort();
-    drop(lines);
+    reader.abort();
+    drop(hearing);
     let exit = match tokio::time::timeout(Duration::from_secs(2), child.wait()).await {
         Ok(Ok(status)) => status.code(),
         _ => {
@@ -766,19 +813,19 @@ impl From<Removed> for Ended {
     }
 }
 
-async fn talk(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &mpsc::UnboundedSender<String>, lines: &mut Lines) -> Ended {
-    match talk_until_end(daemon, name, generation, tx, lines).await {
+async fn talk(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &mpsc::UnboundedSender<String>, hearing: &mut Hearing) -> Ended {
+    match talk_until_end(daemon, name, generation, tx, hearing).await {
         Ok(never) => match never {},
         Err(ended) => ended,
     }
 }
 
-async fn talk_until_end(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &mpsc::UnboundedSender<String>, lines: &mut Lines) -> Result<std::convert::Infallible, Ended> {
+async fn talk_until_end(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &mpsc::UnboundedSender<String>, hearing: &mut Hearing) -> Result<std::convert::Infallible, Ended> {
     use Ended::{Because, Early};
     let client = format!("tomo-peer/{} host={}", crate::daemon::VERSION, host_name());
     let _ = tx.send(json!({ "id": 1, "method": "hello", "params": { "protocol": PROTOCOL_VERSION, "client": client, "features": line_features() } }).to_string());
     let mut early = Vec::new();
-    let hello = match tokio::time::timeout(HELLO_TIMEOUT, answer_of(lines, 1, &mut early)).await {
+    let hello = match tokio::time::timeout(HELLO_TIMEOUT, answer_of(hearing, 1, &mut early)).await {
         Err(_) => return Err(Because(MachineState::Unreachable, format!("no hello in {} s", HELLO_TIMEOUT.as_secs()))),
         Ok(None) => return Err(Early),
         Ok(Some(Err(e))) if e.code == ErrorCode::Unsupported => return Err(Because(MachineState::NeedsUpdate, e.message)),
@@ -788,14 +835,14 @@ async fn talk_until_end(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &
     check_identity(daemon, name, generation, &hello).map_err(|problem| Because(MachineState::Unreachable, problem))?;
     let pinged = Instant::now();
     let _ = tx.send(json!({ "id": 3, "method": "status" }).to_string());
-    let first_rtt = match tokio::time::timeout(HELLO_TIMEOUT, answer_of(lines, 3, &mut early)).await {
+    let first_rtt = match tokio::time::timeout(HELLO_TIMEOUT, answer_of(hearing, 3, &mut early)).await {
         Err(_) => return Err(Because(MachineState::Unreachable, format!("no status in {} s", HELLO_TIMEOUT.as_secs()))),
         Ok(None) => return Err(Early),
         Ok(Some(_)) => pinged.elapsed(),
     };
     let _ = tx.send(json!({ "id": 2, "method": "subscribe" }).to_string());
     early.clear();
-    let snapshot = match tokio::time::timeout(HELLO_TIMEOUT, answer_of(lines, 2, &mut early)).await {
+    let snapshot = match tokio::time::timeout(HELLO_TIMEOUT, answer_of(hearing, 2, &mut early)).await {
         Ok(Some(Ok(mut v))) => {
             remote::prefix_ids(&mut v, name);
             let s = serde_json::from_value::<Snapshot>(v.clone()).map_err(|e| Because(MachineState::NeedsUpdate, format!("a snapshot this Tomo cannot read: {e}")))?;
@@ -807,20 +854,20 @@ async fn talk_until_end(daemon: &Arc<Daemon>, name: &str, generation: u64, tx: &
     };
     install(daemon, name, generation, tx, hello, snapshot, first_rtt)?;
     tracing::info!("machine {name}: connected");
-    for line in &early {
-        take_frame(daemon, name, generation, line)?;
+    for heard in early {
+        take_heard(daemon, name, generation, heard)?;
     }
     let mut heard = Instant::now();
     let mut beat = Instant::now();
     let mut tick = tokio::time::interval(Duration::from_secs(1));
     loop {
         tokio::select! {
-            line = lines.next_line() => match line {
-                Ok(Some(line)) => {
+            next = hearing.recv() => match next {
+                Some(next) => {
                     heard = Instant::now();
-                    take_frame(daemon, name, generation, &line)?;
+                    take_heard(daemon, name, generation, next)?;
                 }
-                _ => return Err(Because(MachineState::Unreachable, "the line closed".into())),
+                None => return Err(Because(MachineState::Unreachable, "the line closed".into())),
             },
             _ = tick.tick() => {
                 if heard.elapsed() > silence_limit() {
@@ -912,6 +959,27 @@ fn install(
     Ok(())
 }
 
+fn take_heard(daemon: &Arc<Daemon>, name: &str, generation: u64, heard: Heard) -> Result<(), Removed> {
+    match heard {
+        Heard::Line(line) => take_frame(daemon, name, generation, &line),
+        Heard::Pane(output) => {
+            let mut inner = daemon.lock();
+            inner.remotes.get(name).filter(|r| r.generation == generation).ok_or(Removed)?;
+            let pane_id = format!("{name}{MACHINE_SEP}{}", output.pane_id);
+            relay_output(&mut inner, name, pane_id, B64.encode(&output.bytes), Some(output.offset));
+            Ok(())
+        }
+    }
+}
+
+/// Keeps the offset there for a resume, and sends the output to the clients here that show the pane.
+fn relay_output(inner: &mut Inner, name: &str, pane_id: Id, data_base64: String, offset: Option<u64>) {
+    if let (Some(r), Some(offset)) = (inner.remotes.get_mut(name), offset) {
+        r.offsets.insert(pane_id.clone(), offset);
+    }
+    emit_remote(inner, Event::PaneOutput { pane_id, data_base64, offset: None });
+}
+
 fn take_frame(daemon: &Arc<Daemon>, name: &str, generation: u64, line: &str) -> Result<(), Removed> {
     let Ok(mut v) = serde_json::from_str::<Value>(line) else { return Ok(()) };
     remote::prefix_ids(&mut v, name);
@@ -941,12 +1009,7 @@ fn take_frame(daemon: &Arc<Daemon>, name: &str, generation: u64, line: &str) -> 
             }
         }
         Frame::Event { event: event @ Event::SearchResults { .. }, .. } => relay_search(&mut inner, name, event),
-        Frame::Event { event: Event::PaneOutput { pane_id, data_base64, offset }, .. } => {
-            if let Some(offset) = offset {
-                r.offsets.insert(pane_id.clone(), offset);
-            }
-            emit_remote(&mut inner, Event::PaneOutput { pane_id, data_base64, offset: None });
-        }
+        Frame::Event { event: Event::PaneOutput { pane_id, data_base64, offset }, .. } => relay_output(&mut inner, name, pane_id, data_base64, offset),
         Frame::Event { event, .. } => {
             let addon = daemon.seams.mirror_event.unwrap_or(|_, _| Relay::Forward);
             for effect in r.mirror.apply(event, now_ms(), addon) {
@@ -964,6 +1027,7 @@ fn take_frame(daemon: &Arc<Daemon>, name: &str, generation: u64, line: &str) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::daemon::Out;
 
     #[test]
     fn a_machine_id_is_made_once_and_then_kept() {
@@ -997,6 +1061,17 @@ mod tests {
     }
 
     #[test]
+    fn a_daemon_agrees_on_the_features_that_both_sides_have_and_zstd_only_with_binary_frames() {
+        let asked = |list: &[&str]| agreed_features(&list.iter().map(|f| f.to_string()).collect::<Vec<_>>());
+        assert_eq!(asked(&["resume", "binary_output", "zstd", "telepathy"]), ["resume", "binary_output", "zstd"]);
+        assert_eq!(asked(&["zstd"]), Vec::<String>::new(), "zstd is for binary frames only");
+        assert!(asked(&[]).is_empty(), "an older peer asks for nothing and gets JSON");
+        assert_eq!(packing(&asked(&["binary_output", "zstd"])), Some(wire::Packing::Zstd));
+        assert_eq!(packing(&asked(&["binary_output"])), Some(wire::Packing::Raw));
+        assert_eq!(packing(&asked(&["resume"])), None);
+    }
+
+    #[test]
     fn the_round_trip_is_smoothed_and_only_a_real_change_is_told() {
         assert_eq!(smoothed(None, 80.0), 80.0);
         assert_eq!(smoothed(Some(80.0), 40.0), 70.0);
@@ -1022,7 +1097,7 @@ mod tests {
         take_frame(&daemon, "studio", 1, &json!({ "id": id, "result": {} }).to_string()).unwrap();
         let rtt = daemon.lock().remotes["studio"].machine.rtt_ms.unwrap();
         assert!((20..1000).contains(&rtt), "{rtt}");
-        let told: Vec<Frame> = std::iter::from_fn(|| app.try_recv().ok()).map(|t| serde_json::from_str(&t).unwrap()).collect();
+        let told: Vec<Frame> = std::iter::from_fn(|| app.try_recv().ok()).filter_map(Out::into_line).map(|t| serde_json::from_str(&t).unwrap()).collect();
         assert!(matches!(told.as_slice(), [Frame::Event { event: Event::MachinesChanged { machines }, .. }] if machines[0].rtt_ms == Some(rtt)), "{told:?}");
         set_state(&daemon, "studio", 1, MachineState::Unreachable, None).unwrap();
         assert_eq!(daemon.lock().remotes["studio"].machine.rtt_ms, None, "a line that is down has no round trip");
@@ -1036,8 +1111,9 @@ mod tests {
     }
 
     /// The (bytes, offset) of each pane output that a client here got.
-    fn outputs(rx: &mut mpsc::UnboundedReceiver<String>) -> Vec<(Vec<u8>, Option<u64>)> {
+    fn outputs(rx: &mut mpsc::UnboundedReceiver<Out>) -> Vec<(Vec<u8>, Option<u64>)> {
         std::iter::from_fn(|| rx.try_recv().ok())
+            .filter_map(Out::into_line)
             .filter_map(|text| match serde_json::from_str::<Frame>(&text) {
                 Ok(Frame::Event { event: Event::PaneOutput { data_base64, offset, .. }, .. }) => Some((B64.decode(data_base64).unwrap(), offset)),
                 _ => None,
@@ -1124,7 +1200,7 @@ mod tests {
         rx
     }
 
-    fn client(daemon: &Daemon, id: u64) -> mpsc::UnboundedReceiver<String> {
+    fn client(daemon: &Daemon, id: u64) -> mpsc::UnboundedReceiver<Out> {
         let (tx, rx) = mpsc::unbounded_channel();
         daemon.lock().clients.insert(id, crate::daemon::Client::new(tx));
         rx
@@ -1144,8 +1220,9 @@ mod tests {
     }
 
     /// The (query id, source, done) of each search frame that a client got.
-    fn frames(rx: &mut mpsc::UnboundedReceiver<String>) -> Vec<(u64, SearchSource, bool)> {
+    fn frames(rx: &mut mpsc::UnboundedReceiver<Out>) -> Vec<(u64, SearchSource, bool)> {
         std::iter::from_fn(|| rx.try_recv().ok())
+            .filter_map(Out::into_line)
             .filter_map(|text| match serde_json::from_str::<Frame>(&text) {
                 Ok(Frame::Event { event: Event::SearchResults { query_id, source, done, machine, hits, .. }, .. }) => {
                     assert_eq!(machine.as_deref(), Some("studio"));

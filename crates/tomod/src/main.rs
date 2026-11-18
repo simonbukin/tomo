@@ -35,6 +35,7 @@ mod user_files;
 mod trail;
 mod vt;
 mod watch;
+mod wire;
 
 use anyhow::{Context, Result};
 use clap::Parser;

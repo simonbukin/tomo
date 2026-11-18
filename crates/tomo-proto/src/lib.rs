@@ -873,6 +873,10 @@ pub struct Resume {
 }
 
 pub const FEATURE_RESUME: &str = "resume";
+/// Pane output comes as binary frames, not as base64 in JSON.
+pub const FEATURE_BINARY_OUTPUT: &str = "binary_output";
+/// With `binary_output`: the frames go through one zstd stream for each line.
+pub const FEATURE_ZSTD: &str = "zstd";
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct Hello {

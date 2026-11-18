@@ -70,6 +70,13 @@ that address. Remove the machine and add it again if the change is correct.
   that it missed: no reset, and no flicker. After a restart of the daemon there (a new session), when the 1 MB of
   the pane no longer holds the offset, or when a client here attached the pane while the line was down, the pane
   gets a reset and a paint, as before. See docs/architecture.md, "Reattach".
+- `binary_output`: pane output from the daemon there comes as a binary frame, not as base64 in a JSON line. A frame
+  is `tag | u32 length | body`, big-endian. The body is `u8 id length | pane id | u64 offset | output bytes`. A
+  JSON line never starts with a tag byte (0x00 or 0x01), so one reader takes both (`wire.rs`). All other traffic
+  stays JSON. `tomo connect` copies bytes, so the frames go through it as they are. The app connection stays JSON.
+  When the line falls behind, the output of one pane that waits in the queue goes as one frame (up to 256 KiB).
+- `zstd`: only with `binary_output`. The frames go through one zstd stream for each line (tag 0x01), flushed at the
+  end of each frame. The stream keeps its context across frames, so a prompt or a redraw that repeats costs little.
 - `TOMO_LINE_FEATURES` (a comma list, empty for none) sets the features of a daemon, so a test can act as an older
   Tomo.
 

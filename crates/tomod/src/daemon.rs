@@ -26,13 +26,34 @@ const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STA
 /// and history do not show twice.
 pub const CLEAR_BEFORE_REPAINT: &[u8] = b"\x1bc";
 
+/// What goes to a client: a JSON line, or the output of a pane for a line that takes binary frames.
+#[derive(Debug)]
+pub enum Out {
+    Line(String),
+    Pane(Arc<crate::wire::PaneBytes>),
+    /// From the hello: pane output goes as binary frames from now on.
+    Packing(crate::wire::Packing),
+}
+
+impl Out {
+    #[cfg(test)]
+    pub fn into_line(self) -> Option<String> {
+        match self {
+            Out::Line(line) => Some(line),
+            _ => None,
+        }
+    }
+}
+
 pub struct Client {
-    pub tx: mpsc::UnboundedSender<String>,
+    pub tx: mpsc::UnboundedSender<Out>,
     pub subscribed: bool,
     pub attached: HashSet<Id>,
     /// Who called, from the hello, and the pane a CLI runs in.
     pub source: Source,
     pub pane: Option<Id>,
+    /// Set when the hello of a peer agreed on binary pane frames.
+    pub packing: Option<crate::wire::Packing>,
 }
 
 /// A peer is the daemon of another machine, on its line to this one (`machines.rs`).
@@ -56,8 +77,12 @@ impl Source {
 }
 
 impl Client {
-    pub fn new(tx: mpsc::UnboundedSender<String>) -> Self {
-        Self { tx, subscribed: false, attached: HashSet::new(), source: Source::Unknown, pane: None }
+    pub fn new(tx: mpsc::UnboundedSender<Out>) -> Self {
+        Self { tx, subscribed: false, attached: HashSet::new(), source: Source::Unknown, pane: None, packing: None }
+    }
+
+    pub fn send(&self, line: String) {
+        let _ = self.tx.send(Out::Line(line));
     }
 
     pub fn is_peer(&self) -> bool {
@@ -404,7 +429,7 @@ impl Daemon {
         let Ok(text) = serde_json::to_string(&frame) else { return };
         let merged = merged.and_then(|f| serde_json::to_string(&f).ok()).unwrap_or_else(|| text.clone());
         for client in inner.clients.values().filter(|c| c.subscribed) {
-            let _ = client.tx.send(if client.is_peer() { text.clone() } else { merged.clone() });
+            client.send(if client.is_peer() { text.clone() } else { merged.clone() });
         }
     }
 
@@ -1077,13 +1102,8 @@ impl Daemon {
             screen.write(bytes);
             screen.take_signals()
         });
-        let offset = Some(pane.scrollback.end());
-        let frame = Frame::Event { seq: 0, event: Event::PaneOutput { pane_id: pane_id.to_string(), data_base64: B64.encode(bytes), offset } };
-        if let Ok(text) = serde_json::to_string(&frame) {
-            for client in inner.clients.values().filter(|c| c.attached.contains(pane_id)) {
-                let _ = client.tx.send(text.clone());
-            }
-        }
+        let offset = pane.scrollback.end();
+        send_output(inner.clients.values().filter(|c| c.attached.contains(pane_id)), pane_id, bytes, offset);
         if let Some(signals) = signals {
             Self::apply_signals(inner, pane_id, signals);
         }
@@ -2263,8 +2283,7 @@ impl Daemon {
         if let Some(c) = inner.clients.get_mut(&client_id) {
             c.attached.insert(pane_id.clone());
             if !(resumed && bytes.is_empty()) {
-                let frame = Frame::Event { seq: 0, event: Event::PaneOutput { pane_id: pane_id.clone(), data_base64: B64.encode(bytes), offset: Some(offset) } };
-                let _ = c.tx.send(serde_json::to_string(&frame).unwrap_or_default());
+                send_output(std::iter::once(&*c), &pane_id, &bytes, offset);
             }
         }
         if full_screen {
@@ -2681,8 +2700,13 @@ impl Daemon {
                     return Err(err(ErrorCode::Unsupported, format!("protocol {protocol} unsupported; daemon speaks {PROTOCOL_VERSION}")));
                 }
                 tracing::info!("client {client_id} hello from {client}");
+                let features = crate::machines::agreed_features(&features);
                 if let Some(c) = self.lock().clients.get_mut(&client_id) {
                     (c.source, c.pane) = client_identity(&client);
+                    c.packing = crate::machines::packing(&features);
+                    if let Some(packing) = c.packing {
+                        let _ = c.tx.send(Out::Packing(packing));
+                    }
                 }
                 ok(Hello {
                     protocol: PROTOCOL_VERSION,
@@ -2691,7 +2715,7 @@ impl Daemon {
                     session_id: self.session_id.clone(),
                     machine_id: Some(self.machine_id.clone()),
                     machine_name: Some(crate::machines::host_name()),
-                    features: crate::machines::agreed_features(&features),
+                    features,
                 })
             }
             Call::Status => {
@@ -3142,6 +3166,23 @@ pub(crate) fn tracked_call(call: &Call) -> Option<String> {
 }
 
 /// `tomo-app/<version>` is the app; `tomo-cli/<version> pane=<id>` is the CLI, run in that pane.
+pub fn pane_output_json(pane_id: &str, bytes: &[u8], offset: Option<u64>) -> String {
+    let frame = Frame::Event { seq: 0, event: Event::PaneOutput { pane_id: pane_id.to_string(), data_base64: B64.encode(bytes), offset } };
+    serde_json::to_string(&frame).unwrap_or_default()
+}
+
+/// A line that agreed on binary frames gets one, and every other client gets JSON. Each form is built once.
+fn send_output<'a>(clients: impl Iterator<Item = &'a Client>, pane_id: &str, bytes: &[u8], offset: u64) {
+    let (mut json, mut frame) = (None, None);
+    for c in clients {
+        let out = match c.packing {
+            Some(_) => Out::Pane(frame.get_or_insert_with(|| Arc::new(crate::wire::PaneBytes { pane_id: pane_id.to_string(), offset, bytes: bytes.into() })).clone()),
+            None => Out::Line(json.get_or_insert_with(|| pane_output_json(pane_id, bytes, Some(offset))).clone()),
+        };
+        let _ = c.tx.send(out);
+    }
+}
+
 fn client_identity(hello: &str) -> (Source, Option<Id>) {
     let source = match hello.split('/').next() {
         Some("tomo-app") => Source::App,
@@ -3700,13 +3741,48 @@ pub(crate) mod tests {
     }
 
     /// The (bytes, offset) of each pane output that a client got.
-    fn outputs(rx: &mut mpsc::UnboundedReceiver<String>) -> Vec<(Vec<u8>, Option<u64>)> {
+    fn outputs(rx: &mut mpsc::UnboundedReceiver<Out>) -> Vec<(Vec<u8>, Option<u64>)> {
         std::iter::from_fn(|| rx.try_recv().ok())
+            .filter_map(Out::into_line)
             .filter_map(|text| match serde_json::from_str::<Frame>(&text) {
                 Ok(Frame::Event { event: Event::PaneOutput { data_base64, offset, .. }, .. }) => Some((B64.decode(data_base64).unwrap(), offset)),
                 _ => None,
             })
             .collect()
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_peer_that_agreed_on_binary_frames_gets_pane_output_as_bytes_and_the_app_keeps_json() {
+        let (dir, repo) = repo_fixture("binary");
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.handle_inner(0, Call::RepoAdd { path: repo.clone() }).await.unwrap();
+        let worktree_id = daemon.lock().worktrees.keys().next().unwrap().clone();
+        let spec = PaneCreate { worktree_id: Some(worktree_id), tab_id: None, cwd: None, command: Some(vec!["/bin/sleep".into(), "300".into()]), title: None };
+        let pane: PaneResult = serde_json::from_value(daemon.handle_inner(0, Call::PaneCreate(spec)).await.unwrap()).unwrap();
+        let pane_id = pane.pane.id;
+        let (app_tx, mut app) = mpsc::unbounded_channel();
+        let (peer_tx, mut peer) = mpsc::unbounded_channel();
+        daemon.lock().clients.insert(1, Client::new(app_tx));
+        daemon.lock().clients.insert(2, Client::new(peer_tx));
+        let features = vec!["binary_output".into(), "zstd".into()];
+        let hello: Hello = serde_json::from_value(daemon.handle_inner(2, Call::Hello { protocol: PROTOCOL_VERSION, client: "tomo-peer/1".into(), features }).await.unwrap()).unwrap();
+        assert_eq!(hello.features, ["binary_output", "zstd"]);
+        assert!(matches!(peer.try_recv(), Ok(Out::Packing(crate::wire::Packing::Zstd))));
+        for client in [1, 2] {
+            daemon.handle_inner(client, Call::PaneAttach { pane_id: pane_id.clone(), resume: None }).await.unwrap();
+        }
+        outputs(&mut app);
+        while peer.try_recv().is_ok() {}
+
+        Daemon::show_output(&mut daemon.lock(), &pane_id, b"\x00raw\xff");
+        let end = daemon.lock().panes[&pane_id].scrollback.end();
+        assert_eq!(outputs(&mut app), [(b"\x00raw\xff".to_vec(), Some(end))]);
+        match peer.try_recv() {
+            Ok(Out::Pane(p)) => assert_eq!((p.pane_id.as_str(), p.offset, &p.bytes[..]), (pane_id.as_str(), end, &b"\x00raw\xff"[..])),
+            other => panic!("{other:?}"),
+        }
+        daemon.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test(flavor = "multi_thread")]
