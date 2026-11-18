@@ -76,6 +76,88 @@ Finder and the editor run on this Mac. A file of another machine is on that mach
   PATH in `.zshrc` or `.bashrc`). A banner, an alias, a profile that reads stdin or hangs (5 s for each probe) do
   not stop the dial; `~/.local/bin/tomo` is the last choice. zsh, bash and sh are tested; fish is not.
 
+## Linux
+
+A Linux machine runs `tomod` and `tomo`, without the app. Tomo builds and runs on Ubuntu 24.04, on x86_64 and on
+aarch64. A Mac reaches it as a machine, the same as another Mac.
+
+### Build on the Linux machine
+
+```bash
+sudo apt install build-essential git curl xz-utils lsof
+curl -sSf https://sh.rustup.rs | sh
+. "$HOME/.cargo/env"
+mkdir -p ~/.local/opt ~/.local/bin
+curl -sSfL "https://ziglang.org/download/0.17.0/zig-$(uname -m)-linux-0.17.0.tar.xz" | tar -xJ -C ~/.local/opt
+export PATH="$HOME/.local/opt/zig-$(uname -m)-linux-0.17.0:$PATH"
+cargo build --release -p tomod -p tomo-cli
+install -m 755 target/release/tomo target/release/tomod ~/.local/bin/
+```
+
+The `ghostty` feature needs zig 0.17. To build without zig, add `--no-default-features --features rio`.
+
+### Build on a Mac for an x86_64 server
+
+Build in an Ubuntu 24.04 aarch64 container, and cross-compile to x86_64. Do not build in an amd64 container on Apple
+silicon: Rosetta cannot run the x86_64 zig ("rosetta error: bss_size overflow"). The container needs these parts, in
+addition to the parts above:
+
+```bash
+apt install gcc-x86-64-linux-gnu libc6-dev-amd64-cross
+rustup target add x86_64-unknown-linux-gnu
+export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=x86_64-linux-gnu-gcc
+export CC_x86_64_unknown_linux_gnu=x86_64-linux-gnu-gcc AR_x86_64_unknown_linux_gnu=x86_64-linux-gnu-ar
+cargo build --release --target x86_64-unknown-linux-gnu -p tomod -p tomo-cli
+```
+
+The binaries are in `target/x86_64-unknown-linux-gnu/release/`. They need glibc 2.39 or newer, which Ubuntu 24.04
+has. Copy them to `~/.local/bin` on the server.
+
+### Start the daemon at boot
+
+A systemd user service starts `tomod` at boot. Put this unit in `~/.config/systemd/user/tomod.service`:
+
+```ini
+[Unit]
+Description=Tomo daemon
+
+[Service]
+ExecStart=%h/.local/bin/tomod
+Restart=on-failure
+KillMode=process
+
+[Install]
+WantedBy=default.target
+```
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now tomod
+loginctl enable-linger "$USER"     # start the user services at boot, before a login
+journalctl --user -u tomod         # the log of the daemon
+```
+
+- `KillMode=process` makes a stop end only `tomod`. The pane holders stay in the service, and the next `tomod`
+  attaches them again. Without it, every stop and restart of the service ends all panes.
+- To change the binaries, copy the new files to `~/.local/bin`, then run `systemctl --user restart tomod`.
+- `tomo daemon stop` ends the daemon with exit code 0, so systemd does not start it again. The next `tomo` command,
+  or `tomo connect` from a Mac, starts a daemon outside the service. Use `systemctl --user restart tomod` instead.
+- The data is in `~/.local/share/tomo` (`$XDG_DATA_HOME/tomo` when that variable is set). The socket is
+  `tomod.sock` in that folder.
+- A pane gets the shell in `$SHELL`. When systemd gives no `$SHELL`, Tomo uses the login shell of the user from
+  the password database.
+
+### What does not work on Linux
+
+- There is no app. Use a Mac as the client.
+- "Reveal in Finder" gives an `unsupported` error: a server has no file manager.
+- "Open in editor" runs `editor_command` on the server. When that editor does not start, Tomo tries `xdg-open`. A
+  server without a desktop has neither, so the call gives an error or a warning.
+- The system stats have CPU and memory, but no GPU figures. Tomo reads the GPU with `ioreg`, which only macOS has.
+- Runtime ports need `lsof`.
+- `tomo machine update` from a Mac refuses a Linux machine, because the OS is not the same. Copy the binaries by
+  hand.
+
 ## Tests
 
 `TOMO_SSH` names the ssh binary, `TOMO_MACHINE_RETRY_MS` sets every wait between dials, and

@@ -13,6 +13,7 @@ crates/tomod/              daemon
   src/dispatch.rs          addon calls to their addon, every other Call to Daemon::handle (composition root)
   src/daemon.rs            state, the Core Call handler, Seams, tabs/panes, restore
   src/server.rs            socket accept loop, per-connection framing
+  src/desktop.rs           the default app and the file manager of this OS (macOS or Linux)
   src/addons/mod.rs        the static addon list, State (per-daemon addon state), seams(), migrate(), start(), the dependency tests (composition root)
   src/addons/github/       GitHub: pr_status, the gh call, the pull request cache, pr_merged
   src/addons/actions/      repo Actions: .tomo.toml parser, calls, reload and pane exit seams
@@ -140,6 +141,27 @@ restarts the daemon with the new binary.
 
 Logs: the daemon writes to stderr, which the app and the CLI redirect to
 `<data dir>/tomod.log`. Set `RUST_LOG=debug` for more.
+
+### Linux
+
+`tomod` and `tomo` build and run on Linux; the app does not. The build
+steps, the systemd unit, and the limits are in
+[machines.md](machines.md#linux). Run the daemon tests on one thread:
+
+```bash
+cargo test -p tomo-proto -p tomo-cli
+cargo test -p tomod -- --test-threads=1
+```
+
+In a test binary, each pane holder is a thread, not a process. portable-pty
+sets `FD_CLOEXEC` on a new PTY after `openpty` returns. On Linux, a test
+that starts a process in that gap gives the PTY to that process, and the PTY
+tests fail at random. A real holder is a process of its own, so the daemon
+does not have this problem.
+
+The tests also need `python3` and a git identity (`user.name` and
+`user.email`). Put each OS difference in one place: `desktop.rs` for the
+desktop, `config::default_shell` for the shell, and `system.rs` for the GPU.
 
 ## Add a daemon operation end to end
 
