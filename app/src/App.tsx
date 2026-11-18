@@ -54,6 +54,7 @@ const DEV_ROUTES: Record<string, () => Promise<{ default: ComponentType }>> = {
   "#terminal-lab": () => import("./dev/TerminalLab").then((m) => ({ default: m.TerminalLab })),
   "#editor-lab": () => import("./dev/EditorLab").then((m) => ({ default: m.EditorLab })),
   "#mod-lab": () => import("./dev/ModLab").then((m) => ({ default: m.ModLab })),
+  "#echo-lab": () => import("./dev/EchoLab").then((m) => ({ default: m.EchoLab })),
 };
 
 const devRoute = import.meta.env.DEV ? DEV_ROUTES[window.location.hash] : undefined;
