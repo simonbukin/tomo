@@ -156,7 +156,12 @@ impl Mirror {
                 self.panes.retain(|p| p.worktree_id != worktree_id || kept.contains(&p.id));
                 self.tabs.retain(|t| t.worktree_id != worktree_id);
                 self.tabs.extend(tabs.iter().cloned());
-                vec![Forward(Event::TabsChanged { worktree_id, tabs })]
+                // The daemon there sends no `worktrees_changed` for a tab change, but a space here shows its count.
+                let counts = (tabs.len(), kept.len());
+                let space = self.worktrees.iter_mut().find(|w| w.id == worktree_id).filter(|w| (w.tab_count, w.pane_count) != counts);
+                let recount = space.map(|w| (w.tab_count, w.pane_count) = counts).is_some();
+                let tabs_event = Forward(Event::TabsChanged { worktree_id, tabs });
+                if recount { vec![tabs_event, Effect::Worktrees] } else { vec![tabs_event] }
             }
             Event::PaneChanged { pane } => {
                 upsert(&mut self.panes, pane.clone(), |a, b| a.id == b.id);
@@ -345,6 +350,27 @@ mod tests {
         m.apply(Event::TabsChanged { worktree_id: "studio/w1".into(), tabs: vec![tab] }, 0, |_, _| Relay::Forward);
         let ids: Vec<&str> = m.panes.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, ["studio/p2", "studio/p3"], "p1 left its tab; p3 is in another space");
+    }
+
+    #[test]
+    fn a_tab_change_updates_the_tab_count_of_the_space() {
+        let space: Worktree = serde_json::from_value(json!({
+            "id": "studio/w1", "repo_id": "", "kind": "loose", "path": "/x", "name": "x", "branch": null, "head": "",
+            "detached": false, "is_main": false, "exists": true, "git": null, "metadata": { "display_name": null, "tags": [] },
+            "last_active_ms": null, "first_seen_ms": 1, "archived_at_ms": null, "archiving": false, "tab_count": 0, "pane_count": 0
+        }))
+        .unwrap_or_else(|e| panic!("worktree fixture: {e}"));
+        let mut m = Mirror { worktrees: vec![space], ..Mirror::default() };
+        let tab: Tab = serde_json::from_value(json!({
+            "id": "studio/t1", "worktree_id": "studio/w1", "title": "", "position": 0, "active_pane_id": null, "is_active": true, "pinned": false,
+            "layout": { "type": "leaf", "pane_id": "studio/p1" }
+        }))
+        .unwrap_or_else(|e| panic!("tab fixture: {e}"));
+        let effects = m.apply(Event::TabsChanged { worktree_id: "studio/w1".into(), tabs: vec![tab.clone()] }, 0, |_, _| Relay::Forward);
+        assert!(matches!(effects.as_slice(), [Effect::Forward(_), Effect::Worktrees]));
+        assert_eq!((m.worktrees[0].tab_count, m.worktrees[0].pane_count), (1, 1));
+        let again = m.apply(Event::TabsChanged { worktree_id: "studio/w1".into(), tabs: vec![tab] }, 0, |_, _| Relay::Forward);
+        assert_eq!(again.len(), 1, "no new list when the count is the same");
     }
 
     #[test]
