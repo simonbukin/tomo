@@ -198,3 +198,12 @@ label:has(> input[type="checkbox"]), input[type="checkbox"] { cursor: pointer; }
 .theme-card[aria-checked="true"]:hover .theme-swatch { outline: 2px solid var(--accent); }
 .theme-card:focus-visible { outline: none; }
 .theme-card:focus-visible .theme-swatch { outline: 2px solid var(--fg); outline-offset: 2px; }
+
+.insight-list { display: flex; flex-direction: column; }
+.insight-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) 120px 40px; align-items: center; column-gap: var(--sp-2); height: var(--u); box-shadow: inset 0 -1px 0 var(--line); font-size: var(--fs-1); }
+.insight-kind { font-family: var(--mono); font-size: var(--fs-0); color: var(--fg-3); }
+.insight-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+.insight-bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.insight-bar > span { display: block; height: 100%; background: var(--fg-2); }
+.insight-count { text-align: right; font-family: var(--mono); color: var(--fg-2); }
+.insight-unused { font-size: var(--fs-0); line-height: 1.7; color: var(--fg-3); }

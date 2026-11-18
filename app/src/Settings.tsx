@@ -13,7 +13,7 @@ import { failToast, getState, setState, setUi, showStatus, toast, useStore } fro
 import { resolveTheme, TOKENS, useResolvedTheme, type Token } from "./theme";
 import { openModsFolder, openThemesFolder } from "./commands/settings";
 import { isOn, setModOn } from "./mods/state";
-import type { Config, ConfigIssue, IntegrationStatus, ThemeFile } from "./types";
+import type { Config, ConfigIssue, InsightsReport, IntegrationStatus, ThemeFile } from "./types";
 
 /** Settings reads and writes config.toml through the daemon; only zoom stays in UI state. */
 export function Settings() {
@@ -38,6 +38,7 @@ export function Settings() {
           {config && active === "agents" && <AgentsSection config={config} />}
           {config && active === "notifications" && <NotificationsSection config={config} />}
           {active === "mods" && <ModsSection />}
+          {active === "insights" && <InsightsSection />}
           {active === "addons" && <AddonsSection />}
           {config && active === "integrations" && <IntegrationsSection config={config} />}
         </div>
@@ -334,6 +335,47 @@ function NotificationsSection({ config }: { config: Config }) {
       <label className="check">
         <input type="checkbox" checked={n.sounds} onChange={(e) => setConfig("notifications.sounds", e.target.checked)} /> sounds for human checkpoints
       </label>
+    </div>
+  );
+}
+
+const INSIGHT_DAYS = 7;
+
+function InsightsSection() {
+  const [report, setReport] = useState<InsightsReport | null>(null);
+  useEffect(() => {
+    const since_ms = Date.now() - INSIGHT_DAYS * 24 * 3600 * 1000;
+    rpc<InsightsReport>("insights_report", { since_ms }).then(setReport).catch(failToast("Could not read insights"));
+  }, []);
+  if (!report) return <div className="faint">loading...</div>;
+  const total = report.counts.reduce((n, c) => n + c.count, 0);
+  const top = report.counts.slice(0, 15);
+  const most = Math.max(1, ...top.map((c) => c.count));
+  return (
+    <div className="settings-stack">
+      <p className="settings-note">
+        What you used in the last {INSIGHT_DAYS} days, recorded on this Mac only. Tomo records a command, a setting, or a control's label, never a path, a branch, or what you type. <code>tomo insights</code> prints the same.
+      </p>
+      {total === 0 ? (
+        <p className="settings-note">Nothing yet. Use Tomo for a while, then look again.</p>
+      ) : (
+        <div className="insight-list">
+          {top.map((c) => (
+            <div key={`${c.kind}:${c.name}:${c.detail ?? ""}`} className="insight-row">
+              <span className="insight-kind">{c.kind}</span>
+              <span className="insight-name">{c.name}{c.detail && <span className="faint"> · {c.detail}</span>}</span>
+              <span className="insight-bar"><span style={{ width: `${(c.count / most) * 100}%` }} /></span>
+              <span className="insight-count num">{c.count}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {report.unused.length > 0 && (
+        <>
+          <p className="settings-note">Not used in {INSIGHT_DAYS} days ({report.unused.length}):</p>
+          <p className="insight-unused mono">{report.unused.map((u) => u.replace(/^[a-z]+:/, "")).join("  ·  ")}</p>
+        </>
+      )}
     </div>
   );
 }
