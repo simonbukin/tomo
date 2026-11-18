@@ -342,6 +342,9 @@ fn start(daemon: Arc<Daemon>, machine: &str, remote_port: u16) -> Pin<Box<dyn Fu
         let _one = gate.lock().await;
         let plan = {
             let mut inner = daemon.lock();
+            if let Some(on) = find(&mut inner.ports, machine, remote_port).and_then(|f| f.view.url.clone().zip(f.view.local_port)) {
+                return Ok(PortForwarded { url: on.0, local_port: on.1 });
+            }
             plan(&daemon, &mut inner, machine, remote_port)?
         };
         let opened = open(&plan).await;
@@ -367,10 +370,10 @@ pub async fn forward(daemon: &Arc<Daemon>, worktree_id: Id, port: u16) -> Result
         if !r.mirror.worktrees.iter().any(|w| w.id == worktree_id) {
             return Err(err(ErrorCode::NotFound, format!("no space {worktree_id}")));
         }
+        if r.machine.state != MachineState::Connected {
+            return Err(err(ErrorCode::Io, format!("{machine} is not connected")));
+        }
         if let Some(f) = find(&mut inner.ports, &machine, port) {
-            if let (ForwardState::On, Some(url), Some(local_port)) = (f.view.state, &f.view.url, f.view.local_port) {
-                return ok(PortForwarded { url: url.clone(), local_port });
-            }
             f.view.worktree_id = worktree_id.clone();
         } else {
             let kept = Kept { machine: machine.clone(), worktree_id, remote_port: port, local_port: None };
