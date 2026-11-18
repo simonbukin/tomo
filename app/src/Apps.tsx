@@ -1,6 +1,6 @@
 import { addonApps, sourceMenu } from "./addons";
 import { addressLabel, type AppRow } from "./appsModel";
-import { focusPane, openEndpoint, openWorktree } from "./actions";
+import { focusPane, openExternalUrl, openWorktree } from "./actions";
 import { openMenu } from "./MenuHost";
 import { EmptyState } from "./states";
 import { getState, repoName, useStore } from "./store";
@@ -38,8 +38,7 @@ export function Apps() {
               <span className="apps-where">{place[row.worktreeId] ?? "unknown"}</span>
               <span className="apps-address">{addressLabel(row)}</span>
               <span className="apps-actions">
-                {row.url && <button className="link" onClick={() => openEndpoint(row.url!, row.worktreeId)}>open</button>}
-                {row.url && <button className="link" onClick={() => openEndpoint(row.url!)}>system</button>}
+                {row.url && <button className="link" onClick={() => openExternalUrl(row.url!)}>open</button>}
                 {row.paneId && <button className="link" onClick={() => focusApp(row)}>pane</button>}
               </span>
             </div>

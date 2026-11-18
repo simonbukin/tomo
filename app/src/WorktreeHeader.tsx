@@ -1,7 +1,7 @@
 import { Ellipsis, FolderOpen, Star } from "lucide-react";
 import { appUrl, builtins } from "./addons";
 import { needsMeItem } from "./activityModel";
-import { focusPane, openEndpoint, openExternalFor, resolveCheckpoint } from "./actions";
+import { focusPane, openExternalFor, openExternalUrl, resolveCheckpoint } from "./actions";
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, HoverCard, IconButton, MenuItems, Tooltip } from "./components/ui";
 import { dotClass } from "./glyphs";
 import { GitPreview } from "./HoverPreviews";
@@ -100,7 +100,7 @@ export function CheckpointBanner({ worktree: w }: { worktree: Worktree }) {
       <span className="checkpoint-text">
         {agent}: "{item.message}"
       </span>
-      {url && <button className="link" onClick={() => openEndpoint(url, w.id)}>Open App</button>}
+      {url && <button className="link" onClick={() => openExternalUrl(url)}>Open App</button>}
       {pane && <button className="link" onClick={() => focusPane(pane.id)}>Go to {agent}</button>}
       <button className="link" onClick={() => resolveCheckpoint(item.id)}>Resolve</button>
       {items.length > 1 && <span className="faint">+{items.length - 1} more</span>}

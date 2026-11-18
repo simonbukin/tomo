@@ -6,7 +6,7 @@ import { actions } from "./actions";
 import { github } from "./github";
 import { runtime } from "./runtime";
 import type { RailMarker } from "../sections";
-import type { Addon, AppLine, BrowserToolbarProps, GlobalView, InspectorSection, SourceKey, SourceMenu, WorktreeLink } from "./types";
+import type { Addon, AppLine, GlobalView, InspectorSection, SourceKey, SourceMenu, WorktreeLink } from "./types";
 
 /** The composition root of the GUI: every built-in addon, in render order. Core client files reach addons only through this module. */
 export const builtins: readonly Addon[] = [github, actions, runtime];
@@ -57,5 +57,3 @@ export function sourceMenu(worktreeId: Id, source: SourceKey, s: State): SourceM
   return { first: parts.flatMap((p) => p.first), last: parts.flatMap((p) => p.last) };
 }
 
-export const browserToolbarItems = (): { id: string; component: ComponentType<BrowserToolbarProps> }[] =>
-  builtins.flatMap((a) => (a.browserToolbar ? [{ id: a.id, component: a.browserToolbar }] : []));

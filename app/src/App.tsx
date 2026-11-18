@@ -15,7 +15,6 @@ import { Apps } from "./Apps";
 import { Dialogs } from "./Dialogs";
 import { Home } from "./Home";
 import { findAction } from "./keys";
-import { BrowserHost } from "./browser/BrowserPane";
 import { EditorHost } from "./editor/EditorPane";
 import { LayoutStack } from "./Layout";
 import { MenuHost } from "./MenuHost";
@@ -208,7 +207,6 @@ function Shell() {
       <ShortcutReference />
       <Dialogs />
       {builtins.map((a) => a.mount && <a.mount key={a.id} />)}
-      <BrowserHost />
       <EditorHost />
       <BottomStrip left={layout.left} />
       <ToastDock />

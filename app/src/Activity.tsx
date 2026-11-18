@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { activityView } from "./activityKinds";
 import { groupByDay, mergeActivity, needsMeItem, payloadString, timeLabel } from "./activityModel";
-import { openEndpoint, resolveCheckpoint } from "./actions";
+import { openExternalUrl, resolveCheckpoint } from "./actions";
 import { rpcParsed } from "./api";
 import { activityEventSchema } from "./schemas";
 import { z } from "zod";
@@ -93,7 +93,7 @@ export function EventRow({ e }: { e: ActivityEvent }) {
         {e.detail && <span className="muted"> {e.detail}</span>}
       </span>
       <span className="activity-actions">
-        {url && <button className="link" onClick={() => openEndpoint(url, e.worktree_id ?? undefined)}>Open App</button>}
+        {url && <button className="link" onClick={() => openExternalUrl(url)}>Open App</button>}
         {(view.actions ?? []).map((a, i) => labels[i] && <button key={i} className="link" onClick={() => a.run(e)}>{labels[i]}</button>)}
         {open && e.attention_id && <button className="link" onClick={() => resolveCheckpoint(e.attention_id!)}>Resolve</button>}
       </span>
