@@ -76,9 +76,6 @@ export type Id = string;
 
 export type SidebarSort = "name" | "recent" | "created" | "attention" | "manual";
 
-/** How the sidebar arranges the same worktrees. A lens never changes worktree state. */
-export type SidebarLens = "repo" | "tag" | "focus";
-
 export type WorktreePrefill = { repoId?: Id; tags?: string[] };
 
 export type SidebarMode = "open" | "minimal" | "closed";
@@ -101,18 +98,14 @@ export interface UiState {
   /** The inspector section that the right rail asked to show. */
   rightSection: RightSection | null;
   sidebarSort: SidebarSort;
-  lens: SidebarLens;
   showMain: boolean;
   showArchivedInSidebar: boolean;
-  /** Collapsed group keys: a repo id in the repository lens, a lens-prefixed key in the others. */
-  collapsedRepos: string[];
   collapsedSections: RightSection[];
   hiddenRepos: string[];
   showHiddenRepos: boolean;
   home: HomeOptions;
-  /** Worktree ids per repo id, in the order the user dragged them. Used when `sidebarSort` is manual. */
+  /** Space ids per machine (`orderKey` in sidebarList.ts), in the order the user dragged them. Used when `sidebarSort` is manual. */
   manualOrder: Record<string, Id[]>;
-  repoOrder: Id[];
   /** Pinned worktree ids, in the order that the user pinned them. */
   pinned: Id[];
   appearance: Appearance;

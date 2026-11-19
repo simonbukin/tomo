@@ -33,6 +33,3 @@ export function latencyMark(m: Machine): { text: string; slow: boolean } | null 
   if (rtt == null || rtt <= RTT_SHOWN_ABOVE_MS) return null;
   return { text: `${rtt} ms`, slow: rtt > RTT_SLOW_ABOVE_MS };
 }
-
-/** The collapse key of a machine section in `collapsedRepos`. `null` is this Mac. */
-export const machineSectionKey = (name: string | null): string => `machine:${name ?? ""}`;

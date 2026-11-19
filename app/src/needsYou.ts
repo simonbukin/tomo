@@ -1,7 +1,7 @@
 import { needsMeItem } from "./activityModel";
 import { effectiveState } from "./glyphs";
 import { agentsOf } from "./homeQuery";
-import type { LensGroup } from "./lenses";
+import { isOpenSpace } from "./spaces";
 import type { State } from "./store";
 import type { AgentPresence, AttentionItem, Id, Worktree } from "./types";
 
@@ -13,6 +13,8 @@ const RANK: Record<Need, number> = { waiting: 0, crash: 1, review: 2 };
 export interface NeedsContext {
   agents: readonly AgentPresence[];
   attention: readonly AttentionItem[];
+  /** The space on screen. It counts as open while its first tab starts. */
+  activeId?: Id | null;
 }
 
 interface Cause {
@@ -27,28 +29,38 @@ interface Cause {
 const waitingSince = (a: AgentPresence, attention: readonly AttentionItem[]): number =>
   Math.max(0, ...attention.filter((i) => i.kind === "waiting" && i.pane_id === a.pane_id && !i.resolved_at_ms).map((i) => i.created_at_ms)) || a.updated_at_ms;
 
-const agentCauses = (attention: readonly AttentionItem[]) => (a: AgentPresence): Cause[] => [
+const unseenDead = (a: AgentPresence): boolean => effectiveState(a) === "dead" && !a.seen;
+
+const agentCauses = (attention: readonly AttentionItem[], open: boolean) => (a: AgentPresence): Cause[] => [
   ...(a.state === "waiting" ? [{ need: "waiting" as const, since: waitingSince(a, attention) }] : []),
   ...(a.subagents ?? []).filter((s) => s.state === "waiting").map((s) => ({ need: "waiting" as const, since: s.updated_at_ms })),
-  ...(effectiveState(a) === "dead" && !a.seen ? [{ need: "crash" as const, since: a.updated_at_ms }] : []),
+  ...(open && unseenDead(a) ? [{ need: "crash" as const, since: a.updated_at_ms }] : []),
 ];
 
-const ITEM_NEED: Partial<Record<AttentionItem["kind"], Need>> = { waiting: "waiting", crash: "crash", checkpoint: "review" };
+const unread = (a: AttentionItem): boolean => a.resolved_at_ms == null && a.viewed_at_ms == null;
 
-const itemCause = (a: AttentionItem): Cause[] => {
-  const need = ITEM_NEED[a.kind];
-  return need ? [{ need, since: a.created_at_ms }] : [];
+/** A waiting item counts while its agent waits now. A crash or a checkpoint counts only unread, and only in an open space. */
+const itemCause = (agents: readonly AgentPresence[], open: boolean) => (a: AttentionItem): Cause[] => {
+  if (a.kind === "waiting") return needsMeItem(a, [...agents]) ? [{ need: "waiting", since: a.created_at_ms }] : [];
+  if (!open || !unread(a)) return [];
+  if (a.kind === "crash") return [{ need: "crash", since: a.created_at_ms }];
+  if (a.kind === "checkpoint") return [{ need: "review", since: a.created_at_ms }];
+  return [];
 };
 
 const byUrgency = (a: Cause, b: Cause): number => RANK[a.need] - RANK[b.need] || a.since - b.since;
 
-/** The most urgent reason that a space needs the person, or null. An archived space needs nobody. */
+/**
+ * The most urgent reason that a space needs the person, or null. An agent that waits now always counts. Anything
+ * else counts only in an open space, so a space that the person closed and left does not stay in the list.
+ * An archived space needs nobody.
+ */
 export function spaceNeed(w: Worktree, ctx: NeedsContext): Cause | null {
   if (w.archived_at_ms) return null;
-  const agents = [...ctx.agents];
+  const open = isOpenSpace(w, ctx.activeId ?? null);
   const causes = [
-    ...agentsOf(agents, w.id).flatMap(agentCauses(ctx.attention)),
-    ...ctx.attention.filter((a) => a.worktree_id === w.id && needsMeItem(a, agents)).flatMap(itemCause),
+    ...agentsOf([...ctx.agents], w.id).flatMap(agentCauses(ctx.attention, open)),
+    ...ctx.attention.filter((a) => a.worktree_id === w.id).flatMap(itemCause(ctx.agents, open)),
   ];
   return [...causes].sort(byUrgency)[0] ?? null;
 }
@@ -67,7 +79,39 @@ export function needsYou(worktrees: readonly Worktree[], ctx: NeedsContext): Wor
     .map(({ w }) => w);
 }
 
-export const needsYouOf = (s: Pick<State, "worktrees" | "agents" | "attention">): Worktree[] => needsYou(s.worktrees, { agents: Object.values(s.agents), attention: s.attention });
+export const needsContextOf = (s: Pick<State, "agents" | "attention" | "ui">): NeedsContext => ({
+  agents: Object.values(s.agents),
+  attention: s.attention,
+  activeId: s.ui.view === "worktree" ? s.ui.activeWorktreeId : null,
+});
+
+/** The needs-you list of the store. The sidebar, the rail, the dock badge, and the next-needs-you key all read this. */
+export const needsYouOf = (s: Pick<State, "worktrees" | "agents" | "attention" | "ui">): Worktree[] => needsYou(s.worktrees, needsContextOf(s));
+
+/** A dismiss can clear a space only when no agent in it waits now: a wait ends when the person answers the agent. */
+export const dismissible = (w: Worktree, ctx: NeedsContext): boolean => {
+  const need = spaceNeed(w, ctx);
+  return need !== null && need.need !== "waiting";
+};
+
+/** What a dismiss of a space asks the daemon to do. None of it stops a process. */
+export interface Dismissal {
+  /** Checkpoints to resolve. */
+  resolve: Id[];
+  /** Crash items to mark as viewed. */
+  view: Id[];
+  /** Panes of dead agents to mark as seen. */
+  seen: Id[];
+}
+
+export function dismissal(worktreeIds: readonly Id[], ctx: Pick<NeedsContext, "agents" | "attention">): Dismissal {
+  const own = ctx.attention.filter((a) => worktreeIds.includes(a.worktree_id) && a.resolved_at_ms == null);
+  return {
+    resolve: own.filter((a) => a.kind === "checkpoint").map((a) => a.id),
+    view: own.filter((a) => a.kind === "crash" && a.viewed_at_ms == null).map((a) => a.id),
+    seen: ctx.agents.filter((a) => worktreeIds.includes(a.worktree_id) && unseenDead(a)).map((a) => a.pane_id),
+  };
+}
 
 /** The space after `current` in the needs-you list, back to the first after the last. Null when nothing needs you. */
 export function nextNeedsYou(list: readonly Worktree[], current: Id | null): Worktree | null {
@@ -85,16 +129,3 @@ export function needsYouPane(agents: readonly AgentPresence[], hasPane: (id: Id)
   const pick = own.find((a) => a.state === "waiting") ?? own.find((a) => effectiveState(a) === "dead" && !a.seen);
   return pick?.pane_id ?? null;
 }
-
-/**
- * The groups below the needs-you group, without the spaces that it shows, so each space is in the sidebar once.
- * A group that only held such spaces goes away; a group that was empty before (a missing repository) stays.
- */
-export const withoutSpaces = (groups: readonly LensGroup[], shown: readonly Worktree[]): LensGroup[] =>
-  groups.flatMap((g) => {
-    const items = g.items.filter((w) => !shown.some((n) => n.id === w.id));
-    return items.length === 0 && g.items.length > 0 ? [] : [{ ...g, items }];
-  });
-
-/** Every space in sidebar order with the spaces that need you first, each space once. */
-export const needsFirst = (needs: readonly Worktree[], rest: readonly Worktree[]): Worktree[] => [...needs, ...rest.filter((w) => !needs.some((n) => n.id === w.id))];

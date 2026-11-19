@@ -51,9 +51,11 @@ feature CSS against these tokens, and a surface follows both looks.
   18 px) starts at x=16. Icons, avatars, and agent marks are centred in
   it. Every name and line of text starts on the text edge at x=44, after
   `--lead-gap` (10 px). The trail column ends 16 px from the right edge:
-  counts end on it, and chevrons and the last button of a head are centred
-  in it. A section label starts at x=16. A chevron stays in the trail
-  column, so nothing moves when a section folds.
+  counts end on it, and the last button of a head is centred in it. A
+  section label starts at x=16.
+- The sidebar is flat: a space is a room in a house, one level deep. No
+  section folds, and there is no chevron and no repository head. The repo
+  of a worktree is a quiet word before its branch.
 - In herdr, the centre column has one text edge 18 px in: the title in the
   head, the mark of the first tab, the mark of a pane header, and the
   terminal text.
@@ -195,8 +197,12 @@ Motion confirms a change. It never entertains.
 - A change of what the centre shows opens through a glyph cover: another
   view, another worktree, another tab, a new split, sleep and wake. Text that
   changes in place decodes. See "Glyph motion" in `docs/ui.md`. Reflow is
-  different: a lens change moves the rows that are already there, with
+  different: a sort change moves the rows that are already there, with
   `useFlip`. Do not animate the arrival of new rows.
+- Nothing moves under the pointer. While the pointer moves over the
+  sidebar, the rows hold their places; the order catches up after a click,
+  a key, or when the pointer leaves. A row does not change height when a
+  turn starts or ends.
 - Animate `transform`, `translate`, and `opacity` only, plus the size of the
   selection block, and draw covers on their own canvas. This window is full
   of canvases that pay for layout. Nothing that moves may change the size of

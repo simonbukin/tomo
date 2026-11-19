@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useState } from "react";
 
 const placeBlock = (block: HTMLElement, active: HTMLElement | null) => {
   const appearing = active && block.style.opacity !== "1";
@@ -16,11 +16,11 @@ const placeBlock = (block: HTMLElement, active: HTMLElement | null) => {
 /**
  * Puts one inverted selection block in the host and moves it to the item that matches `activeSelector`.
  * The host needs a `.glide` child. The block jumps on first paint and glides after that.
+ * The returned callback ref follows the host, so a host that mounts after the caller still gets its block.
  */
-export function useGlide<T extends HTMLElement>(activeSelector: string) {
-  const ref = useRef<T>(null);
+export function useGlide<T extends HTMLElement>(activeSelector: string): (host: T | null) => void {
+  const [host, setHost] = useState<T | null>(null);
   useLayoutEffect(() => {
-    const host = ref.current;
     const block = host?.querySelector<HTMLElement>(":scope > .glide");
     if (!host || !block) return;
     const place = () => placeBlock(block, host.querySelector<HTMLElement>(activeSelector));
@@ -35,6 +35,6 @@ export function useGlide<T extends HTMLElement>(activeSelector: string) {
       mutations.disconnect();
       resizes?.disconnect();
     };
-  }, [activeSelector]);
-  return ref;
+  }, [host, activeSelector]);
+  return setHost;
 }

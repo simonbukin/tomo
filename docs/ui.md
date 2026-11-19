@@ -52,19 +52,21 @@ multiple of 4:
    front does not cut the one behind it. A link that names a ticket of the
    worktree, such as a pull request whose branch names `ENG-12`, counts with
    that ticket (`linkGroups`).
-2. The branch line (16px, mono): the whole branch, then `*` for changes and
-   `!2` in red for conflicts. Ahead and behind are only in the hover card.
+2. The branch line (16px, mono): the repository of a worktree in a quiet
+   color and ` · `, then the whole branch, then `*` for changes and `!2` in
+   red for conflicts. A loose space has no branch line. Ahead and behind are
+   only in the hover card.
 3. Groups of 20px lines, 4px between the groups, in this order:
    - problems: an archive in progress, an operation that failed (archive,
      restore, rename; a click dismisses it), a checkpoint that asks for a
      review, and a folder that is not on disk.
-   - agents: one line for each agent that has something to say, then its
+   - agents: one line for each live agent, then its
      subagents one level in, behind a thin guide, with their marks in the
      trail column. A closed space folds its subagents into `· N subagents`,
      but a subagent that needs you or crashed stays visible. The open space
      shows every subagent.
-     An idle or sleeping agent has no line, because the row mark says it.
-     The line shows the kind (`claude`) and only the words that the mark
+     An idle or sleeping agent keeps its line, so a turn that starts or
+     ends changes a mark and never the height of the row. The line shows the kind (`claude`) and only the words that the mark
      cannot say: what a working agent does now (the ticker), the question
      when it needs you, the exit code when it died, `no signal`, and
      `waking`.
@@ -102,23 +104,53 @@ The sidebar has one destination, Home, and then the spaces. There is no
 Activity, Agents, Apps, or Reviews page: Home and this group take their
 place (see "Home" below).
 
-- **Needs you.** A group at the top of the space list, above the pinned
-  spaces, this Mac, and the other machines, holds each space that needs the
-  person: an agent or subagent that waits, a dead agent that nobody saw, a
-  crash that nobody viewed, or an open checkpoint. Waiting comes first, then
-  crashes, then reviews; in each kind the longest wait comes first, so a new
-  item does not push the others down. A waiting agent waits from the time of
-  its open `waiting` item, also after the person viewed it, because each
-  report of the agent changes `updated_at_ms`. A space of another machine shows
-  `on <machine>`. A space in the group is not repeated below. The group hides
-  when it is empty.
+A space is a room in a house: the sidebar is one flat list of rooms, one
+level deep. Nothing folds, and there is no chevron, no lens, and no
+repository head. Tags are a filter on Home, not a way to arrange the
+sidebar. From the top (`sidebarList` in `app/src/sidebarList.ts`):
+
+1. **Needs you**, when a space needs the person.
+2. The pinned spaces, from any machine. A pin mark on the row says it;
+   there is no `pinned` head.
+3. The open spaces of this Mac.
+4. For each other machine, a plain head and its open spaces. The heads show
+   only when another machine exists; then this Mac has a head too. A head
+   does not fold. Its `+` makes a space on that machine, and its context
+   menu dials or removes the machine.
+
+Each space shows once. A worktree row shows its repository before its
+branch; a loose space shows nothing extra. The head of the list is `spaces`,
+with the sort menu and `+` (⌘N) for a new space.
+
+- **Needs you.** A group at the top of the list holds each space that needs
+  the person (`needsYou` in `app/src/needsYou.ts`):
+  - an agent or subagent that waits now. This always counts, also in a
+    closed space.
+  - a dead agent that nobody saw, only in an open space.
+  - a crash or a checkpoint that nobody viewed or resolved, only in an open
+    space.
+
+  An open space has tabs; the space on screen counts as open while its
+  first tab starts. So a space that the person closed and left does not
+  stay in the group with an old review or an old crash. Waiting comes
+  first, then crashes, then reviews; in each kind the longest wait comes
+  first, so a new item does not push the others down. A waiting agent waits
+  from the time of its open `waiting` item, also after the person viewed it,
+  because each report of the agent changes `updated_at_ms`. A space of
+  another machine shows `on <machine>`. The group hides when it is empty.
+- **Dismiss.** A row in the group that has no waiting agent has a dismiss
+  button on hover, and `dismiss` in its context menu. The head has
+  `dismiss all`. A dismiss resolves the checkpoints of the space
+  (`checkpoint_resolve`), marks its crashes as viewed (`attention_view`),
+  and marks its dead agents as seen (`agent_seen`). It never stops a
+  process. An agent that waits leaves the group when the person answers it.
 - **Jump.** `next_needs_you` (`mod+j`) opens the next space of the group and
   focuses the agent that waits, else the dead agent that nobody saw. The
   focus marks that agent as seen, so its space leaves the group. After the
   last space, the jump goes back to the first.
   The palette has it as "Next space that needs you".
 - **Dock badge.** The app shows the count of the group on its dock icon, and
-  clears it at 0.
+  clears it at 0. The badge, `mod+j`, and the rail read the same list.
 
 ## Home
 
@@ -193,19 +225,25 @@ so a branch name from a pull request works with one paste.
 
 ## Sidebar order, appearance, and terminal keys
 
-- The main worktree of a repo shows a star and always sorts first, in
-  every sort mode.
+- The main worktree of a repo shows a star. On Home it sorts first in its
+  group. The sidebar sorts it with the other spaces.
 - A worktree row is as tall as its lines. A quiet row is 52 px: the name
   line and the branch line. Its text wraps and never cuts with an ellipsis,
   apart from the one-line ticker of a working agent.
   See "Worktree rows and the hover card". The row menu shows on hover, over
   the links.
-- Drag a worktree row or a repo header to reorder it. The first drop
-  switches the sidebar to `manual` sort and keeps the order that was on
-  screen for everything else. The order lives in UI state
-  (`manualOrder`, `repoOrder`). Dragging uses dnd-kit pointer and
-  keyboard sensors: HTML5 drag and drop is unreliable in the Tauri
-  webview.
+- The sort menu orders the spaces of each machine by name, recent,
+  created, attention, or manual. The pinned spaces sort the same way; in
+  the manual sort they keep the order of `pinned`.
+- Drag a row to reorder it in its own list: the pinned spaces, or the
+  spaces of one machine. The first drop switches the sidebar to `manual`
+  sort and keeps the order that was on screen for everything else. The
+  order lives in UI state: `manualOrder` per machine (`machine:` for this
+  Mac, `machine:<name>` for another) and `pinned`. An order that was saved
+  per repository before the flat sidebar still loads, one repository after
+  the other. The old `lens`, `collapsedRepos`, and `repoOrder` load without
+  an error and are dropped. Dragging uses dnd-kit pointer and keyboard
+  sensors: HTML5 drag and drop is unreliable in the Tauri webview.
 - Cmd or Ctrl with `+`, `-`, and `0` zooms the whole window through the
   webview zoom. The bottom status slot shows the new zoom. `Reset zoom` in
   the View menu goes back to 100 %.
@@ -536,6 +574,23 @@ where the scope, the view, the grouping, or the search mode changes, because tha
 render shows a different page and not the same list. The board has no motion, because
 its columns scroll on their own axis.
 
+The sidebar never pushes the row under the pointer. While the pointer moves
+over the list, each row holds its place and takes its new data in place
+(`heldList` in `app/src/sidebarList.ts`, `usePointerHold` in
+`app/src/pointerHold.ts`). A space that is gone leaves, and a new space goes
+to the end of its own list. The order catches up when the pointer leaves,
+when it rests for 8 s, and for 1.2 s after a click or a key anywhere, so the
+result of an action shows at once. The needs-you head and the machine heads
+slide with the rows. A row keeps its height through a turn: an agent keeps
+its line while it lives, and the ticker keeps to one line. The app renders
+after the bundled faces load (`app/src/fonts.ts`), so no text lays out in a
+fallback face and moves when the real face arrives. The splash covers the
+wait, which ends after 600 ms at most.
+
+`#sidebar-lab` (dev only, `app/src/dev/SidebarLab.tsx`) shows the sidebar
+with a large fixture and has steps that the daemon would send, to measure
+layout shift with a `PerformanceObserver` for `layout-shift`.
+
 Under `prefers-reduced-motion: reduce` every duration is 0. The guard in `base.css` also stops every animation. No springs,
 no bounce. `styles/interaction.css` applies the tokens.
 
@@ -742,7 +797,7 @@ Each sidebar has three modes (`leftMode`, `rightMode` in UI state):
 
 | Mode | Left | Right |
 |------|------|-------|
-| open | full tree, 180 to 480 px | inspector sections |
+| open | the flat list of spaces, 180 to 480 px | inspector sections |
 | minimal | 48 px rail: Home with the attention count in its name, one mark per worktree | one icon per inspector section |
 | closed | column width 0 | column width 0 |
 
@@ -753,7 +808,9 @@ Each sidebar has three modes (`leftMode`, `rightMode` in UI state):
   the same three for the right.
 - A worktree in the left rail is one status dot from the shared vocabulary:
   waiting (an agent needs input or a checkpoint is open), failed (an
-  unresolved crash), else the agent state. A thin line separates repos. The
+  unresolved crash), else the agent state. The rail has the order of the
+  sidebar, and a thin line separates its runs: needs you, the pinned spaces,
+  and each machine. The
   accessible name says the state in words. The tooltip opens with no delay
   and shows the name, the branch, and the worktree signals, so a sweep over
   the rail reads at once.

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LensGroup } from "./lenses";
-import { needsFirst, needsYou, needsYouPane, nextNeedsYou, spaceNeed, withoutSpaces } from "./needsYou";
+import { dismissal, dismissible, needsYou, needsYouPane, nextNeedsYou, spaceNeed } from "./needsYou";
 import { aWorktree } from "./test-fixtures";
 import type { AgentPresence, AttentionItem, Subagent } from "./types";
 
@@ -35,7 +34,8 @@ const item = (worktree: string, kind: AttentionItem["kind"], created: number, ov
 
 const sub = (state: Subagent["state"], at: number): Subagent => ({ id: "s", label: "Explore", description: "task", state, started_at_ms: at, updated_at_ms: at });
 
-const ws = (...ids: string[]) => ids.map((id) => aWorktree({ id, name: id }));
+const ws = (...ids: string[]) => ids.map((id) => aWorktree({ id, name: id, tab_count: 1 }));
+const closed = (id: string) => aWorktree({ id, name: id, tab_count: 0 });
 const ids = (list: { id: string }[]) => list.map((w) => w.id);
 
 describe("which spaces need you", () => {
@@ -77,19 +77,46 @@ describe("which spaces need you", () => {
   });
 });
 
-describe("the needs-you group in the sidebar", () => {
-  const group = (key: string, items: string[]): LensGroup => ({ key, label: key, repo: null, prefill: {}, items: ws(...items) });
-
-  it("takes its spaces out of the groups below, and drops a group that only held them", () => {
-    const below = withoutSpaces([group("pinned", ["a"]), group("r1", ["a", "b"]), group("r2", ["c"]), group("missing", [])], ws("a", "c"));
-    expect(below.map((g) => [g.key, ids(g.items)])).toEqual([
-      ["r1", ["b"]],
-      ["missing", []],
-    ]);
+describe("needs you counts only what still needs you", () => {
+  it("counts a stale review, crash, or dead agent only in an open space", () => {
+    const agents = [agent("dead", "dead")];
+    const attention = [item("review", "checkpoint", 1), item("crash", "crash", 1)];
+    expect(needsYou([closed("dead"), closed("review"), closed("crash")], { agents, attention })).toEqual([]);
+    expect(ids(needsYou(ws("dead", "review", "crash"), { agents, attention })).sort()).toEqual(["crash", "dead", "review"]);
   });
 
-  it("puts its spaces first in the sidebar order, each space once", () => {
-    expect(ids(needsFirst(ws("c"), ws("a", "b", "c")))).toEqual(["c", "a", "b"]);
+  it("always counts an agent that waits now, also in a closed space", () => {
+    expect(ids(needsYou([closed("w")], { agents: [agent("w", "waiting")], attention: [] }))).toEqual(["w"]);
+  });
+
+  it("counts a review only while nobody viewed it", () => {
+    expect(needsYou(ws("r"), { agents: [], attention: [item("r", "checkpoint", 1, { viewed_at_ms: 2 })] })).toEqual([]);
+  });
+
+  it("counts the space on screen as open while its first tab starts", () => {
+    expect(ids(needsYou([closed("r")], { agents: [], attention: [item("r", "checkpoint", 1)], activeId: "r" }))).toEqual(["r"]);
+  });
+});
+
+describe("dismiss", () => {
+  it("offers a dismiss for a review or a crash, and not for an agent that waits", () => {
+    const [w] = ws("w");
+    expect(dismissible(w, { agents: [], attention: [item("w", "checkpoint", 1)] })).toBe(true);
+    expect(dismissible(w, { agents: [agent("w", "dead")], attention: [] })).toBe(true);
+    expect(dismissible(w, { agents: [agent("w", "waiting")], attention: [item("w", "checkpoint", 1)] })).toBe(false);
+    expect(dismissible(w, { agents: [], attention: [] })).toBe(false);
+  });
+
+  it("resolves the reviews, views the crashes, and sees the dead agents of the dismissed spaces only", () => {
+    const attention = [
+      item("a", "checkpoint", 1, { viewed_at_ms: 2 }),
+      item("a", "crash", 1),
+      item("a", "waiting", 1),
+      item("b", "checkpoint", 1),
+      item("a", "checkpoint", 1, { id: "done", resolved_at_ms: 3 }),
+    ];
+    const agents = [agent("a", "dead"), agent("a", "dead", { pane_id: "seen", seen: true }), agent("a", "waiting", { pane_id: "asks" }), agent("b", "dead")];
+    expect(dismissal(["a"], { agents, attention })).toEqual({ resolve: ["a-checkpoint"], view: ["a-crash"], seen: ["a-p"] });
   });
 });
 

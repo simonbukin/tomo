@@ -28,11 +28,11 @@ export type BaseThemeId = (typeof BASE_THEMES)[number];
 export const THEMES: Record<BaseThemeId, { scheme: Scheme; palette: Palette }> = {
   "slab-dark": {
     scheme: "dark",
-    palette: { bg: "#0e0e0e", surface: "#151515", surface_hover: "#1d1d1d", fg: "#ecebe8", fg_muted: "#9d9c97", fg_faint: "#6d6c68", border: "#2a2a2a", border_strong: "#3a3a3a", accent: "#ecebe8", accent_soft: "#292929", working: "#7fd28a", waiting: "#e8b14c", danger: "#ff7a66", success: "#7fd28a" },
+    palette: { bg: "#0e0e0e", surface: "#151515", surface_hover: "#1d1d1d", fg: "#ecebe8", fg_muted: "#9d9c97", fg_faint: "#888783", border: "#2a2a2a", border_strong: "#3a3a3a", accent: "#ecebe8", accent_soft: "#292929", working: "#7fd28a", waiting: "#e8b14c", danger: "#ff7a66", success: "#7fd28a" },
   },
   "slab-light": {
     scheme: "light",
-    palette: { bg: "#efeee9", surface: "#e7e5df", surface_hover: "#dcdad3", fg: "#121212", fg_muted: "#5b5954", fg_faint: "#85827b", border: "#cfccc4", border_strong: "#b4b1a8", accent: "#121212", accent_soft: "#cbc8c0", working: "#2f8a44", waiting: "#a66f0c", danger: "#c4412c", success: "#2f8a44" },
+    palette: { bg: "#efeee9", surface: "#e7e5df", surface_hover: "#dcdad3", fg: "#121212", fg_muted: "#4f4d49", fg_faint: "#605e59", border: "#cfccc4", border_strong: "#b4b1a8", accent: "#121212", accent_soft: "#cbc8c0", working: "#256c35", waiting: "#805509", danger: "#a73725", success: "#256c35" },
   },
 };
 

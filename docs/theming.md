@@ -34,7 +34,7 @@ surface = "#151515"
 surface_hover = "#1d1d1d"
 fg = "#ecebe8"
 fg_muted = "#9d9c97"
-fg_faint = "#6d6c68"
+fg_faint = "#888783"
 border = "#2a2a2a"
 border_strong = "#3a3a3a"
 accent = "#ecebe8"   # the selection color; slab uses the text color
@@ -151,6 +151,46 @@ of `DESIGN.md` before the herdr look:
   cell.
 - Sofia Sans at 500 is the text face. Names and heads are 600 or 700.
 - Hover fades in 120 ms on `cubic-bezier(0.2, 0.8, 0.2, 1)`.
+
+## Check contrast
+
+Text must have a contrast of 4.5:1 or more on each ground that it sits on.
+An icon, a rule that shows a control, and disabled text must have 3:1 or
+more. In a dark theme, the grounds go from `--chrome` up to the menus and
+the popovers (`--surface-hover`, and `--popover` in the herdr look). Thus
+`--fg-faint` must pass on the lightest of these grounds, not only on `--bg`.
+In a light theme, it must pass on the darkest ground.
+
+`app/scripts/contrast-audit.mjs` checks this. It opens the UI gallery in a
+browser, applies each built-in theme, and runs the `color-contrast` rule of
+axe-core on each view: the workspace, Home in each state, Settings in each
+section, the palette, the menus, the toasts, each dialog, and each state of
+the inspector. It also forces `:hover` and `:focus-visible` on all controls.
+Then it checks disabled text and icons against 3:1, because axe-core does
+not. It also checks the editor lab and the echo lab.
+
+To run it:
+
+1. Install the tools one time in a folder outside the repo:
+   `npm i --prefix ~/.cache/tomo-audit playwright axe-core`, then
+   `npx --prefix ~/.cache/tomo-audit playwright install chromium-headless-shell`.
+2. Start Vite in `app/`: `pnpm dev`.
+3. Run `TOMO_AUDIT_DEPS=~/.cache/tomo-audit node app/scripts/contrast-audit.mjs`.
+
+The script shows a table of failures for each theme, with one column for
+each kind: `text`, `disabled`, and `icon`. It exits with 1 when it finds a
+failure. Options:
+
+- `--themes dusk,sand+herdr` checks only these themes. `name+herdr` checks
+  a built-in theme in the herdr look.
+- `--states home,dialog` checks only the states with these prefixes.
+- `--verbose` lists each failure with its colors, its ratio, and its element.
+- `--json file` writes all the results to a file.
+- `--url` sets the address of Vite. The default is `http://localhost:1420`.
+- `TOMO_AUDIT_CHROME` sets the path of a Chromium binary.
+
+A state that the script cannot open shows as `skipped`. The script also
+shows the layout shift of each state that moves more than 0.01.
 
 ## Bad values
 

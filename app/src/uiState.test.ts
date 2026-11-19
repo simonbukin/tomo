@@ -19,10 +19,9 @@ describe("sanitizeUi", () => {
       leftWidth: 300,
       rightWidth: 420,
       sidebarSort: "manual",
-      collapsedRepos: ["r1"],
       home: { query: "labor", scope: { kind: "all" }, filters: [{ kind: "tag", value: "active" }], view: "board", sort: "recent", group: "repo", showArchived: true },
-      manualOrder: { r1: ["w2", "w1"] },
-      repoOrder: ["r2", "r1"],
+      manualOrder: { "machine:": ["w2", "w1"] },
+      pinned: ["w1"],
     };
     expect(sanitizeUi(JSON.parse(JSON.stringify(saved)), ["w1", "w2"])).toEqual(saved);
   });
@@ -47,11 +46,19 @@ describe("sanitizeUi", () => {
 
   it("reads a saved project or state as the tag it became", () => {
     const ui = sanitizeUi(
-      { lens: "project", home: { scope: { kind: "project", project: "labor" }, filters: [{ kind: "state", value: "merged" }, { kind: "project", value: "" }], sort: "state", group: "state" } },
+      { home: { scope: { kind: "project", project: "labor" }, filters: [{ kind: "state", value: "merged" }, { kind: "project", value: "" }], sort: "state", group: "state" } },
       [],
     );
-    expect(ui.lens).toBe("tag");
     expect(ui.home).toEqual({ ...defaultUi.home, scope: { kind: "tag", tag: "labor" }, filters: [{ kind: "tag", value: "merged" }] });
+  });
+
+  it("loads the lens, the folds, and the repository order of the old sidebar without an error, and drops them", () => {
+    const ui = sanitizeUi({ lens: "focus", collapsedRepos: ["r1", "machine:studio"], repoOrder: ["r2", "r1"], collapsedSections: ["git"], sidebarSort: "manual" }, []);
+    expect(ui).not.toHaveProperty("lens");
+    expect(ui).not.toHaveProperty("collapsedRepos");
+    expect(ui).not.toHaveProperty("repoOrder");
+    expect(ui.collapsedSections).toEqual(["git"]);
+    expect(ui.sidebarSort).toBe("manual");
   });
 
   it("clamps sidebar widths and rejects non-numbers", () => {
@@ -75,7 +82,6 @@ describe("sanitizeUi", () => {
       [],
     );
     expect(ui.home).toEqual({ ...defaultUi.home, filters: [{ kind: "tag", value: "x" }] });
-    expect(ui.collapsedRepos).toEqual(["r1"]);
     expect(ui.manualOrder).toEqual({ r1: ["a"] });
     expect(ui.sidebarSort).toBe("name");
   });

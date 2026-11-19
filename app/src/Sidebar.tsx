@@ -1,57 +1,75 @@
 import { SpaceAvatar } from "./SpaceAvatar";
-import { isLooseGroup, isOpenSpace, looseGroup, machineOf } from "./spaces";
+import { machineOf } from "./spaces";
 import { MachineEmpty, MachineHead } from "./MachineHead";
-import { machineSectionKey } from "./machineText";
-import { ArrowDownUp, BellDot, ChevronDown, ChevronRight, Ellipsis, House, Layers, Pin, Plus, Star, type LucideIcon } from "lucide-react";
+import { ArrowDownUp, BellDot, Ellipsis, House, Pin, Plus, Star, X, type LucideIcon } from "lucide-react";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { restrictToFirstScrollableAncestor, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { repoAvatar } from "./addons";
-import { LENSES, LENS_LABEL, lensGroups, PINNED_GROUP, type LensGroup } from "./lenses";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { dotClass } from "./glyphs";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useFlip } from "./useFlip";
 import { SidebarHead } from "./shell/TopStrip";
-import { openWorktree, runAction, toggleRepoCollapsed } from "./actions";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, HoverCard, IconButton, MenuItems, RevealButton, type MenuItem } from "./components/ui";
+import { dismissNeeds, openWorktree, runAction, sidebarOf } from "./actions";
+import { dismissible, needsContextOf } from "./needsYou";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, HoverCard, IconButton, MenuItems, type MenuItem } from "./components/ui";
 import { openMenu } from "./contextMenu";
-import { needsAttention } from "./homeQuery";
-import { bulkMenu, repoMenu, worktreeMenu } from "./menus";
+import { bulkMenu, worktreeMenu } from "./menus";
 import { useShortcuts } from "./shortcuts";
-import { clearSelection, getState, queryContext, setSelection, setState, setUi, useStore, visibleRepos } from "./store";
+import { clearSelection, getState, setSelection, setState, setUi, useStore, type State } from "./store";
 import type { Id, Repo, SidebarSort, Worktree } from "./types";
 import { useGlide } from "./glide";
 import { WorktreePreview } from "./WorktreePreview";
 import { RowLines, WorktreeLinks } from "./WorktreeLines";
 import { WorktreeMark } from "./StateMark";
 import { useRowInput } from "./rowInput";
-import { needsYouOf, withoutSpaces } from "./needsYou";
 import { branchFlags, branchText, rowGroups } from "./rowModel";
+import { flatSpaces, heldList, orderKey, PINNED_KEY, showMachineHeads, type SidebarList } from "./sidebarList";
+import { usePointerHold } from "./pointerHold";
 
 const SORTS: SidebarSort[] = ["name", "recent", "created", "attention", "manual"];
 
+type DragData = { kind: "worktree"; id: Id; list: string };
+
+/** The orders that the person sees now, so a first drag into the manual sort moves only the dragged space. */
+const shownOrder = (list: SidebarList): Record<string, Id[]> => Object.fromEntries(list.machines.map((m) => [orderKey(m.machine), m.spaces.map((w) => w.id)]));
+
+/** The drop of one space on another in the same list: the pinned list, or the spaces of one machine. */
+function dropSpace(list: SidebarList, from: DragData, to: DragData): void {
+  const manualOrder = shownOrder(list);
+  if (from.list === PINNED_KEY) {
+    const ids = list.pinned.map((w) => w.id);
+    const moved = arrayMove(ids, ids.indexOf(from.id), ids.indexOf(to.id));
+    setUi({ sidebarSort: "manual", manualOrder, pinned: [...moved, ...getState().ui.pinned.filter((id) => !ids.includes(id))] });
+    return;
+  }
+  const ids = manualOrder[from.list] ?? [];
+  setUi({ sidebarSort: "manual", manualOrder: { ...manualOrder, [from.list]: arrayMove(ids, ids.indexOf(from.id), ids.indexOf(to.id)) } });
+}
+
+const machinesOf = (s: State) => s.machines;
+
+/** The live list, or while `holding` the list as the person last saw it with the new data in it. */
+function useHeldList(live: SidebarList, holding: boolean): SidebarList {
+  const shown = useRef(live);
+  const list = holding ? heldList(shown.current, live) : live;
+  useEffect(() => {
+    shown.current = list;
+  });
+  return list;
+}
+const uiOf = (s: State) => s.ui;
+
 export function Sidebar() {
   const nav = useGlide<HTMLElement>('[aria-current="page"]');
-  const repos = useStore(visibleRepos);
-  const worktrees = useStore((s) => s.worktrees);
+  const listRef = useRef<HTMLDivElement>(null);
+  const list = useHeldList(useStore(sidebarOf), usePointerHold(listRef));
+  const machines = useStore(machinesOf);
   const selectionSize = useStore((s) => s.selection.size);
-  const agents = useStore((s) => s.agents);
-  const attention = useStore((s) => s.attention);
-  const ui = useStore((s) => s.ui);
+  const ui = useStore(uiOf);
   const shortcut = useShortcuts();
   const active = ui.view === "worktree" ? ui.activeWorktreeId : null;
-  const ctx = useMemo(() => ({ repos, agents: Object.values(agents), attention }), [repos, agents, attention]);
-  const shown = worktrees.filter((w) => isOpenSpace(w, active));
-  const manual = ui.sidebarSort === "manual";
-  const draggable = ui.lens === "repo";
-  const machines = useStore((s) => s.machines);
-  const machineNames = useMemo(() => machines.map((m) => m.name), [machines]);
-  const groups = lensGroups(shown, ui.lens, ctx, { repos, sort: ui.sidebarSort, manualOrder: ui.manualOrder, repoOrder: ui.repoOrder, pinned: ui.pinned, machines: machineNames });
-  const lensed = groups.filter((g) => g.key !== PINNED_GROUP);
-  const needs = useStore(needsYouOf);
-  const listed = withoutSpaces(groups, needs);
-  const listRef = useRef<HTMLDivElement>(null);
+  const all = flatSpaces(list);
   const [dropped, setDropped] = useState(false);
   useFlip(listRef, undefined, !dropped);
   useEffect(() => {
@@ -63,35 +81,21 @@ export function Sidebar() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const currentOrder = (): Record<string, Id[]> => (manual ? ui.manualOrder : Object.fromEntries(lensed.map((g) => [g.key, g.items.map((w) => w.id)])));
-  const currentRepoOrder = () => lensed.map((g) => g.key);
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     const from = active.data.current as DragData | undefined;
     const to = over?.data.current as DragData | undefined;
-    if (!over || !from || !to || active.id === over.id || from.kind !== to.kind) return;
-    if (from.kind === "repo") {
-      const ids = currentRepoOrder();
-      setDropped(true);
-      setUi({ sidebarSort: "manual", manualOrder: currentOrder(), repoOrder: arrayMove(ids, ids.indexOf(from.id), ids.indexOf(to.id)) });
-      return;
-    }
-    if (from.kind === "worktree" && to.kind === "worktree" && from.repoId === to.repoId) {
-      const ids = lensed.find((g) => g.key === from.repoId)?.items.map((w) => w.id) ?? [];
-      setDropped(true);
-      setUi({ sidebarSort: "manual", manualOrder: { ...currentOrder(), [from.repoId]: arrayMove(ids, ids.indexOf(from.id), ids.indexOf(to.id)) }, repoOrder: currentRepoOrder() });
-    }
+    if (!over || !from || !to || active.id === over.id || from.list !== to.list) return;
+    setDropped(true);
+    dropSpace(list, from, to);
   };
-  const lensMenu = (): MenuItem[] => [
-    ...LENSES.map((l) => ({ label: LENS_LABEL[l], checked: ui.lens === l, run: () => setUi({ lens: l }) })),
-    { separator: true },
-    { label: "add repository...", run: () => setState({ dialog: { kind: "add-repo" } }) },
-    { label: "refresh", run: () => runAction("refresh", "menu") },
-  ];
-  const sortMenu = (): MenuItem[] => [
+  const sidebarMenu = (): MenuItem[] => [
     ...SORTS.map((s) => ({ label: s === "manual" ? "manual (drag rows)" : s, checked: ui.sidebarSort === s, run: () => setUi({ sidebarSort: s }) })),
     { separator: true },
     { label: "show hidden repos", checked: ui.showHiddenRepos, run: () => setUi({ showHiddenRepos: !ui.showHiddenRepos }) },
+    { label: "add repository...", run: () => setState({ dialog: { kind: "add-repo" } }) },
+    { label: "refresh", run: () => runAction("refresh", "menu") },
   ];
+  const heads = showMachineHeads(list);
 
   return (
     <aside className="sidebar">
@@ -100,16 +104,12 @@ export function Sidebar() {
         <span className="glide" aria-hidden />
         <Destination id="home" label="home" icon={House} current={ui.view === "home"} shortcut={shortcut("home")} />
       </nav>
-      <div className="side-lens">
-        <span>{LENS_LABEL[ui.lens]}</span>
-        <span className="side-lens-actions">
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<IconButton label={`Group by: ${LENS_LABEL[ui.lens]}`} />}><Layers className="icon" /></DropdownMenuTrigger>
-            <DropdownMenuContent align="end"><MenuItems items={lensMenu} /></DropdownMenuContent>
-          </DropdownMenu>
+      <div className="spaces-head">
+        <span>spaces</span>
+        <span className="spaces-head-actions">
           <DropdownMenu>
             <DropdownMenuTrigger render={<IconButton label={`Sort: ${ui.sidebarSort}`} />}><ArrowDownUp className="icon" /></DropdownMenuTrigger>
-            <DropdownMenuContent align="end"><MenuItems items={sortMenu} /></DropdownMenuContent>
+            <DropdownMenuContent align="end"><MenuItems items={sidebarMenu} /></DropdownMenuContent>
           </DropdownMenu>
           <IconButton label="New space" shortcut={shortcut("new_space")} onClick={() => runAction("new_space", "button")}><Plus className="icon" /></IconButton>
         </span>
@@ -122,29 +122,20 @@ export function Sidebar() {
           </div>
         )}
         <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis, restrictToFirstScrollableAncestor]} onDragEnd={onDragEnd}>
-          <SortableContext items={lensed.map((g) => repoKey(g.key))} strategy={verticalListSortingStrategy}>
-            {needs.length > 0 && <NeedsGroup spaces={needs} active={active} />}
-            {listed.filter((g) => g.key === PINNED_GROUP).map((g) => (
-              <Group key={g.key} group={g} active={active} />
-            ))}
-            {ui.lens === "repo" && machines.length > 0 && <MachineHead machine={null} open={openIn(listed, undefined)} />}
-            {!(ui.lens === "repo" && machines.length > 0 && ui.collapsedRepos.includes(machineSectionKey(null))) &&
-              listed.filter((g) => !g.machine && g.key !== PINNED_GROUP).map((g) => <Group key={g.key} group={g} active={active} sortable={draggable} />)}
-            {ui.lens === "repo" &&
-              machines.map((m) => {
-                const own = listed.filter((g) => g.machine === m.name);
-                const collapsed = ui.collapsedRepos.includes(machineSectionKey(m.name));
-                return (
-                  <Fragment key={machineSectionKey(m.name)}>
-                    <MachineHead machine={m} open={openIn(listed, m.name)} />
-                    {!collapsed && own.map((g) => <Group key={g.key} group={g} active={active} sortable={draggable} />)}
-                    {!collapsed && own.length === 0 && <MachineEmpty machine={m} />}
-                  </Fragment>
-                );
-              })}
-          </SortableContext>
+          {list.needs.length > 0 && <NeedsGroup spaces={list.needs} active={active} siblings={all} />}
+          <Rows listKey={PINNED_KEY} spaces={list.pinned} active={active} siblings={all} where />
+          {list.machines.map(({ machine, spaces }) => {
+            const m = machine ? machines.find((x) => x.name === machine) : null;
+            return (
+              <Fragment key={orderKey(machine)}>
+                {heads && <MachineHead machine={m ?? null} flip={`head:${orderKey(machine)}`} />}
+                <Rows listKey={orderKey(machine)} spaces={spaces} active={active} siblings={all} />
+                {m && spaces.length === 0 && <MachineEmpty machine={m} />}
+              </Fragment>
+            );
+          })}
         </DndContext>
-        {needs.length === 0 && groups.every((g) => g.items.length === 0) && (
+        {all.length === 0 && (
           <div className="sidebar-empty">
             No open spaces. Make one with <kbd>{shortcut("new_space") || "the plus button"}</kbd>, or open one from Home.
           </div>
@@ -154,23 +145,37 @@ export function Sidebar() {
   );
 }
 
-const openIn = (groups: LensGroup[], machine: string | undefined): number =>
-  groups.filter((g) => g.machine === machine && g.key !== PINNED_GROUP).reduce((n, g) => n + g.items.length, 0);
+/** One list of rows that a drag can reorder: the pinned spaces, or the spaces of one machine. */
+function Rows({ listKey, spaces, active, siblings, where = false }: { listKey: string; spaces: Worktree[]; active: Id | null; siblings: Worktree[]; where?: boolean }) {
+  return (
+    <SortableContext items={spaces.map((w) => w.id)} strategy={verticalListSortingStrategy}>
+      {spaces.map((w) => (
+        <WorktreeRow key={w.id} w={w} active={w.id === active} siblings={siblings} sortable listKey={listKey} where={where ? (machineOf(w.id) ?? undefined) : undefined} />
+      ))}
+    </SortableContext>
+  );
+}
 
 /**
- * The spaces that need you, on any machine, above every other group. A space here is not repeated below: it moves
+ * The spaces that need you, on any machine, above every other row. A space here is not repeated below: it moves
  * here while it needs you and moves back after, so each space and its lines show once.
  */
-function NeedsGroup({ spaces, active }: { spaces: Worktree[]; active: string | null }) {
+function NeedsGroup({ spaces, active, siblings }: { spaces: Worktree[]; active: string | null; siblings: Worktree[] }) {
+  const clearable = useStore((s) => spaces.filter((w) => dismissible(w, needsContextOf(s))).map((w) => w.id));
   return (
-    <div className="repo-group needs-group" role="group" aria-label="needs you">
-      <div className="section-label needs-head">
+    <div className="needs-group" role="group" aria-label="needs you">
+      <div className="section-label needs-head" data-flip="head:needs">
         <BellDot className="icon needs-icon" aria-hidden />
         <span className="needs-name">needs you</span>
+        {clearable.length > 0 && (
+          <button type="button" className="link needs-dismiss-all" title="Resolve the reviews and mark the crashes as seen. No process stops." onClick={() => dismissNeeds(clearable)}>
+            dismiss all
+          </button>
+        )}
         <span className="needs-count">{spaces.length}</span>
       </div>
       {spaces.map((w) => (
-        <WorktreeRow key={w.id} sortId={`needs:${w.id}`} w={w} active={w.id === active} siblings={spaces} where={machineOf(w.id) ?? undefined} />
+        <WorktreeRow key={w.id} sortId={`needs:${w.id}`} w={w} active={w.id === active} siblings={siblings} where={machineOf(w.id) ?? undefined} onDismiss={clearable.includes(w.id) ? () => dismissNeeds([w.id]) : undefined} />
       ))}
     </div>
   );
@@ -183,64 +188,6 @@ function Destination({ id, label, icon: Icon, current, shortcut }: { id: string;
       <Icon className="icon" />
       <span>{label}</span>
     </button>
-  );
-}
-
-type DragData = { kind: "repo"; id: Id } | { kind: "worktree"; id: Id; repoId: Id };
-
-const repoKey = (id: Id) => `repo:${id}`;
-
-const openRepoHome = (repoId: Id) => setUi({ view: "home", home: { ...getState().ui.home, scope: { kind: "repo", repoId } } });
-
-function Group({ group, active, sortable = false }: { group: LensGroup; active: string | null; sortable?: boolean }) {
-  const { repo, items } = group;
-  const drag = useSortable({ id: repoKey(group.key), data: { kind: "repo", id: group.key } satisfies DragData, disabled: !sortable || !group.key });
-  const collapsed = useStore((s) => s.ui.collapsedRepos.includes(group.key));
-  const hidden = useStore((s) => (repo ? s.ui.hiddenRepos.includes(repo.id) : false));
-  const attention = useStore((s) => items.some((w) => needsAttention(w, queryContext(s))));
-  const toggle = () => group.key && toggleRepoCollapsed(group.key);
-  const rows = items.map((w) => (
-    <WorktreeRow key={w.id} sortId={sortable ? w.id : `${group.key}:${w.id}`} w={w} active={w.id === active} siblings={items} sortable={sortable} />
-  ));
-  return (
-    <div ref={drag.setNodeRef} className={`repo-group${drag.isDragging ? " is-dragging" : ""}`} style={{ transform: CSS.Translate.toString(drag.transform), transition: drag.transition }}>
-      <div
-        ref={drag.setActivatorNodeRef}
-        className="section-label repo-head"
-        data-flip={repoKey(group.key)}
-        {...drag.attributes}
-        {...drag.listeners}
-        onClick={() => (repo?.id ? openRepoHome(repo.id) : toggle())}
-        onContextMenu={(e) => repo?.id && openMenu(e, repoMenu(repo), "repo")}
-      >
-        <span className="repo-toggle" onClick={(e) => { e.stopPropagation(); toggle(); }}>{collapsed ? <ChevronRight className="icon chevron" /> : <ChevronDown className="icon chevron" />}</span>
-        {repo && <RepoAvatar repo={repo} />}
-        <span className="repo-name">{group.label}</span>
-        {repo && !repo.exists && <span className="faint">missing</span>}
-        {hidden && <span className="faint">hidden</span>}
-        {collapsed && <span className="faint">{items.length}</span>}
-        {collapsed && attention && <span className={dotClass("needs")} />}
-        <RevealButton
-          label={isLooseGroup(group.key) ? "new space" : "new worktree"}
-          name={isLooseGroup(group.key) ? "New space" : `New worktree in ${group.label}`}
-          className="repo-add"
-          onClick={(e) => {
-            e.stopPropagation();
-            setState({ dialog: isLooseGroup(group.key) ? { kind: "new-space", mode: "loose", machine: group.machine ?? null } : { kind: "create-worktree", ...group.prefill } });
-          }}
-        >
-          <Plus className="icon" />
-        </RevealButton>
-      </div>
-      {!collapsed &&
-        (sortable ? (
-          <SortableContext items={items.filter((w) => !w.is_main && !w.archived_at_ms).map((w) => w.id)} strategy={verticalListSortingStrategy}>
-            {rows}
-          </SortableContext>
-        ) : (
-          rows
-        ))}
-    </div>
   );
 }
 
@@ -273,16 +220,21 @@ function selectRow(e: React.MouseEvent, w: Worktree, siblings: Worktree[]): bool
 /**
  * A space in the sidebar. Who is at the left: the space avatar on the name line, the program icon on each agent line.
  * Every state mark is in the trail column at the right. The name line has a mark only when no agent line has one.
- * `where` names the machine of a space that shows outside its machine section.
+ * The branch line starts with the repository of a worktree, quietly; a loose space has none.
+ * `where` names the machine of a space that shows outside its machine's rows. `onDismiss` takes the space out of
+ * the needs-you list, from a button on hover and from the context menu.
  */
-export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId, where }: { w: Worktree; active: boolean; siblings?: Worktree[]; sortable?: boolean; sortId?: string; where?: string }) {
-  const drag = useSortable({ id: sortId ?? w.id, data: { kind: "worktree", id: w.id, repoId: w.kind === "loose" ? looseGroup(machineOf(w.id)) : w.repo_id } satisfies DragData, disabled: !sortable || w.is_main || !!w.archived_at_ms });
+export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId, listKey = "", where, onDismiss }: { w: Worktree; active: boolean; siblings?: Worktree[]; sortable?: boolean; sortId?: string; listKey?: string; where?: string; onDismiss?: () => void }) {
+  const drag = useSortable({ id: sortId ?? w.id, data: { kind: "worktree", id: w.id, list: listKey } satisfies DragData, disabled: !sortable || !!w.archived_at_ms });
   const selected = useStore((s) => s.selection.has(w.id));
+  const repo = useStore((s) => (w.kind === "loose" ? undefined : s.repos.find((r) => r.id === w.repo_id)?.name));
   const groups = rowGroups(useRowInput(w));
   const archived = !!w.archived_at_ms;
   const busy = w.archiving;
   const pinned = useStore((s) => s.ui.pinned.includes(w.id));
   const spaceMark = !archived && !busy && groups.agents.length === 0;
+  const branch = branchText(w);
+  const menu = (): MenuItem[] => (onDismiss ? [{ label: "dismiss", run: onDismiss }, { separator: true }, ...worktreeMenu(w)] : worktreeMenu(w));
   return (
     <HoverCard side="right" content={<WorktreePreview w={w} />}>
       <div
@@ -295,7 +247,7 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId
         onClick={(e) => { if (!selectRow(e, w, siblings) && !archived && !busy) openWorktree(w.id); }}
         onContextMenu={(e) => {
           const sel = getState().selection;
-          openMenu(e, sel.size > 1 && sel.has(w.id) ? bulkMenu([...sel]) : worktreeMenu(w), sel.size > 1 && sel.has(w.id) ? "worktrees" : "worktree");
+          openMenu(e, sel.size > 1 && sel.has(w.id) ? bulkMenu([...sel]) : menu(), sel.size > 1 && sel.has(w.id) ? "worktrees" : "worktree");
         }}
       >
         <span className="wt-mcell"><SpaceAvatar w={w} /></span>
@@ -311,12 +263,27 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId
         <span className="wt-trail">{spaceMark && <WorktreeMark w={w} />}</span>
         <DropdownMenu>
           <DropdownMenuTrigger render={<IconButton label="More" className="wt-more" onClick={(e) => e.stopPropagation()} />}><Ellipsis className="icon" /></DropdownMenuTrigger>
-          <DropdownMenuContent align="end"><MenuItems items={() => worktreeMenu(w)} /></DropdownMenuContent>
+          <DropdownMenuContent align="end"><MenuItems items={menu} /></DropdownMenuContent>
         </DropdownMenu>
-        <span className="wt-branch" title={w.path}>
-          {branchText(w)}
-          {branchFlags(w).map((f) => <span key={f.text} className={f.bad ? "wt-flag wt-flag-bad" : "wt-flag"}>{f.text}</span>)}
-        </span>
+        {onDismiss && (
+          <IconButton
+            label="Dismiss"
+            className="wt-dismiss"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDismiss();
+            }}
+          >
+            <X className="icon" />
+          </IconButton>
+        )}
+        {(repo || branch) && (
+          <span className="wt-branch" title={w.path}>
+            {repo && <span className="wt-repo">{repo}</span>}
+            {branch}
+            {branchFlags(w).map((f) => <span key={f.text} className={f.bad ? "wt-flag wt-flag-bad" : "wt-flag"}>{f.text}</span>)}
+          </span>
+        )}
         <RowLines w={w} groups={groups} open={active} />
       </div>
     </HoverCard>

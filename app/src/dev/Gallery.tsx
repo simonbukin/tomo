@@ -1,4 +1,7 @@
 import { Dialogs } from "../Dialogs";
+import { Button, IconButton } from "../components/ui";
+import { Plus } from "lucide-react";
+import type { Dialog } from "../store";
 import { DndContext } from "@dnd-kit/core";
 import { SortableContext } from "@dnd-kit/sortable";
 import { useEffect, useState, type ReactNode } from "react";
@@ -312,7 +315,7 @@ function seed(): void {
     panes: Object.fromEntries([...panes, ...WORKSPACE_PANES.map((p) => ({ ...p, agent: agents.find((a) => a.pane_id === p.id) ?? null }))].map((p) => [p.id, p])),
     rowErrors: board.rowErrors,
     resources: Object.fromEntries(Object.entries(board.rssBytes).map(([id, rss]) => [id, { worktree_id: id, rss_bytes: rss, cpu_percent: 0, process_count: 1 }])),
-    ui: { ...defaultUi, view: "worktree", activeWorktreeId: WORKSPACE_ID, collapsedRepos: [BOARD_REPO.id], homeSeenMs: Date.now() - 2 * 60 * MIN },
+    ui: { ...defaultUi, view: "worktree", activeWorktreeId: WORKSPACE_ID, hiddenRepos: [BOARD_REPO.id], homeSeenMs: Date.now() - 2 * 60 * MIN },
   });
   SCENES.forEach((s) => s.frame && applyFrame(s.frame));
   board.frames.forEach(applyFrame);
@@ -386,6 +389,48 @@ const MOTION: { label: string; run: () => void }[] = [
   },
   { label: "reset", run: seed },
 ];
+
+/** Every dialog the app opens, so each one can be read in each theme. */
+const DIALOGS: { label: string; dialog: Dialog }[] = [
+  { label: "import", dialog: { kind: "new-space", mode: "import" } },
+  { label: "add repo", dialog: { kind: "add-repo" } },
+  { label: "create worktree", dialog: { kind: "create-worktree" } },
+  { label: "confirm", dialog: { kind: "confirm", title: "Close the tab?", body: "The shell in this tab stops.", confirmLabel: "Close", onConfirm: () => {} } },
+  { label: "confirm danger", dialog: { kind: "confirm", title: "Archive crowd?", body: "Tomo removes the worktree folder. The branch stays.", confirmLabel: "Archive", destructive: true, check: "Delete the branch too", onConfirm: () => {} } },
+  { label: "prompt", dialog: { kind: "prompt", title: "Rename the tab", initial: "claude", placeholder: "tab name", onSubmit: () => {} } },
+  { label: "integrations", dialog: { kind: "integrations" } },
+  { label: "config check", dialog: { kind: "config-check" } },
+  { label: "hook log", dialog: { kind: "hook-log" } },
+  { label: "diagnostics", dialog: { kind: "diagnostics" } },
+];
+
+const BUTTON_VARIANTS = ["default", "subtle", "ghost", "danger", "link"] as const;
+
+/** Every button variant and size, live and disabled, so a contrast check sees each state. */
+function ButtonBoard() {
+  return (
+    <div className="gallery-buttons" data-board="buttons">
+      {[false, true].map((disabled) => (
+        <div key={String(disabled)} className="gallery-picker">
+          {BUTTON_VARIANTS.flatMap((variant) =>
+            (["md", "sm"] as const).map((size) => (
+              <Button key={`${variant}-${size}`} variant={variant} size={size} disabled={disabled}>
+                {variant} {size}
+              </Button>
+            )),
+          )}
+          <IconButton label="Add" disabled={disabled}>
+            <Plus className="icon" />
+          </IconButton>
+          <input placeholder="placeholder" disabled={disabled} />
+          <label className="check">
+            <input type="checkbox" disabled={disabled} defaultChecked /> check
+          </label>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /** The Home layouts. The list shows only for a search or a filter, so the list view filters out archived work. */
 const HOME_VIEWS: { label: string; home: Partial<HomeOptions> }[] = [
@@ -479,7 +524,16 @@ export function Gallery() {
           loose on studio
         </button>
       </div>
+      <div className="gallery-picker">
+        {DIALOGS.map((d) => (
+          <button key={d.label} type="button" className="seg" data-dialog={d.label} onClick={() => setState({ dialog: d.dialog })}>
+            {d.label}
+          </button>
+        ))}
+      </div>
       <Dialogs />
+      <h2 className="gallery-head">buttons</h2>
+      <ButtonBoard />
       <h2 className="gallery-head">right inspector</h2>
       <div className="gallery-picker">
         {SCENES.map((s) => (
