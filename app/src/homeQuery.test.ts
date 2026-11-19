@@ -119,9 +119,18 @@ describe("home filter", () => {
 
   it("counts how many spaces each value would leave, given the other chips", () => {
     const chips = [chip("state", ["waiting"]), chip("repo", ["r1"])];
-    expect(valueCounts(list, input(chips), "state", ctx)).toEqual({ waiting: 1, working: 1 });
-    expect(valueCounts(list, input(chips), "repo", ctx)).toEqual({ r1: 1 });
-    expect(valueCounts(list, input([]), "archived", ctx)).toEqual({ no: 3, yes: 1 });
+    const counts = (inp: ReturnType<typeof input>, field: HomeChip["field"], values: string[], negate = false) => values.map(valueCounts(list, inp, field, ctx, negate));
+    expect(counts(input(chips), "state", ["waiting", "working", "idle"])).toEqual([1, 1, 0]);
+    expect(counts(input(chips), "repo", ["r1", "r2"])).toEqual([1, 0]);
+    expect(counts(input([]), "archived", ["no", "yes"])).toEqual([3, 1]);
+  });
+
+  it("under is not, counts the spaces that a value would leave: the ones without it", () => {
+    expect(valueCounts(list, input([]), "tag", ctx, true)("merged")).toBe(2);
+    expect(valueCounts(list, input([]), "tag", ctx, true)("nothing has this")).toBe(3);
+    expect(valueCounts(list, input([]), "machine", ctx, true)(LOCAL)).toBe(1);
+    const left = (v: string) => filterSpaces(list, input([chip("tag", [v], true)]), ctx).length;
+    expect(["merged", "exploring", NONE].map(valueCounts(list, input([]), "tag", ctx, true))).toEqual(["merged", "exploring", NONE].map(left));
   });
 
   it("offers fixed values for fixed fields, and the values the spaces have for the rest", () => {

@@ -207,12 +207,14 @@ export function filterSpaces(list: readonly Worktree[], input: FilterInput, ctx:
   return spacesInScope(list, input).filter((w) => matchesQuery(w, input.query, ctx) && input.chips.every((c) => chipMatches(w, c, ctx)));
 }
 
-/** For each value of a field: how many spaces it would leave, given the other chips. */
-export function valueCounts(list: readonly Worktree[], input: FilterInput, field: HomeField, ctx: HomeContext): Record<string, number> {
+/** How many spaces a value of a field would leave, given the other chips: under `is not`, the spaces without it. */
+export function valueCounts(list: readonly Worktree[], input: FilterInput, field: HomeField, ctx: HomeContext, negate = false): (value: string) => number {
   const others = { ...input, chips: input.chips.filter((c) => c.field !== field), showArchived: input.showArchived || field === "archived" };
-  return filterSpaces(list, others, ctx)
+  const left = filterSpaces(list, others, ctx);
+  const having = left
     .flatMap((w) => valuesOf(w, field, ctx))
     .reduce<Record<string, number>>((counts, v) => ({ ...counts, [v]: (counts[v] ?? 0) + 1 }), {});
+  return (value) => (negate ? left.length - (having[value] ?? 0) : (having[value] ?? 0));
 }
 
 export const FIELD_ORDER: readonly HomeField[] = ["state", "agent", "repo", "tag", "machine", "pr", "branch", "active", "archived"];

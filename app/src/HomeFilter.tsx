@@ -88,7 +88,7 @@ export function FilterMenu({ scope, chips, onChips, start = null }: { scope: Fil
   }
   const chip = chips.find((c) => c.field === field);
   const negate = chip?.negate ?? false;
-  const counts = valueCounts(scope.list, scope.input, field, scope.ctx);
+  const countOf = valueCounts(scope.list, scope.input, field, scope.ctx, negate);
   const q = text.trim().toLowerCase();
   const options = fieldOptions(scope.list, field, scope.ctx).filter((o) => !q || o.label.toLowerCase().includes(q));
   const flip = () => chip && onChips(setNegate(chips, field, !negate));
@@ -122,7 +122,7 @@ export function FilterMenu({ scope, chips, onChips, start = null }: { scope: Fil
                 <ValueMark field={field} value={o.value} />
                 {o.label}
               </span>
-              <span className="home-pick-count">{counts[o.value] ?? 0}</span>
+              <span className="home-pick-count">{countOf(o.value)}</span>
             </button>
           );
         })}
