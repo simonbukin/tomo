@@ -5,14 +5,14 @@
   --surface: #e7e5df;
   --surface-hover: #dcdad3;
   --fg: #121212;
-  --fg-muted: #5b5954;
-  --fg-faint: #85827b;
+  --fg-muted: #4f4d49;
+  --fg-faint: #605e59;
   --border: #cfccc4;
   --border-strong: #b4b1a8;
   --accent: #121212;
   --accent-soft: #cbc8c0;
-  --working: #2f8a44;
-  --waiting: #a66f0c;
-  --danger: #c4412c;
-  --success: #2f8a44;
+  --working: #256c35;
+  --waiting: #805509;
+  --danger: #a73725;
+  --success: #256c35;
 }
