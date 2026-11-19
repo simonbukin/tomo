@@ -208,7 +208,10 @@ export function Palette() {
     setExpanded([]);
   }, [open]);
 
-  useEffect(() => setSelected(null), [text, scope, stack.length]);
+  useEffect(() => {
+    setSelected(null);
+    setExpanded([]);
+  }, [text, scope, stack.length]);
 
   useEffect(() => {
     listRef.current?.querySelector(".palette-active")?.scrollIntoView?.({ block: "nearest" });

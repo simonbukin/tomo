@@ -199,6 +199,7 @@
 /* ---- floating surfaces: rounded, a raised ground, rows as pills in an inset */
 [data-look="herdr"] :is(.menu-popup, .select-popup, .combobox-popup) { padding: 4px; }
 [data-look="herdr"] :is(.select-item, .combobox-item) { height: 30px; padding: 0 10px; border-radius: 6px; }
+[data-look="herdr"] .menu-popup { min-width: 220px; }
 [data-look="herdr"] .menu-item { height: var(--u); padding: 0 10px; border-radius: 6px; }
 [data-look="herdr"] .menu-item.menu-danger { color: color-mix(in srgb, var(--danger) 80%, var(--fg)); }
 [data-look="herdr"] .menu-shortcut { font-family: var(--font-ui); font-size: var(--fs-0); }
