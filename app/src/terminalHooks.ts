@@ -6,7 +6,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { openExternalUrl, openOnMachine } from "./actions";
 import { encodeBase64, rpc } from "./api";
-import { containsPoint, cssPoint, dropText, dropZoneText } from "./fileDrop";
+import { containsPoint, cssPoint, dropText, dropZoneText, takesDrop } from "./fileDrop";
 import { candidatePaths, findLinks, linkTip, type LinkTarget, type TermLink } from "./links";
 import type { MenuItem } from "./components/ui";
 import { openMenu } from "./contextMenu";
@@ -229,14 +229,18 @@ export function registerTerminalLinks(term: Terminal, paneId: Id, host: HTMLElem
   };
 }
 
-/** Types the shell-escaped paths of Finder files dropped on this pane. Returns the unlisten function. */
-export function listenFileDrop(host: HTMLElement, paneId: Id): () => void {
+/**
+ * Types the shell-escaped paths of Finder files dropped on this pane, while it shows and takes keys: `isShown` and
+ * `isInert` are read at each drag event. Returns the unlisten function.
+ */
+export function listenFileDrop(host: HTMLElement, paneId: Id, pane: { isShown: () => boolean; isInert: () => boolean }): () => void {
   let unlisten: (() => void) | null = null;
   let disposed = false;
   let count = 0;
   const zone = document.createElement("div");
   zone.className = "term-drop-zone";
-  const over = (position: { x: number; y: number }) => containsPoint(host.getBoundingClientRect(), cssPoint(position, getState().ui.appearance.zoom));
+  const over = (position: { x: number; y: number }) =>
+    takesDrop({ shown: pane.isShown(), inert: pane.isInert(), over: containsPoint(host.getBoundingClientRect(), cssPoint(position, getState().ui.appearance.zoom)) });
   const showZone = (on: boolean) => {
     if (!on || count === 0) return zone.remove();
     zone.textContent = dropZoneText(count);

@@ -37,6 +37,8 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
   const [typedWhileWaking, setTypedWhileWaking] = useState(false);
   const inert = useRef(look.inert);
   inert.current = look.inert;
+  const shown = useRef(active);
+  shown.current = active;
   const noteShown = useRef(false);
   noteShown.current = life?.kind === "restored" || life?.kind === "resumed";
   const typed = () => {
@@ -60,7 +62,7 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
     term.loadAddon(new UnicodeGraphemesAddon());
     term.open(host);
     const stopLinks = registerTerminalLinks(term, paneId, host);
-    const stopFileDrop = listenFileDrop(host, paneId);
+    const stopFileDrop = listenFileDrop(host, paneId, { isShown: () => shown.current, isInert: () => inert.current });
     try {
       const webgl = new WebglAddon();
       webgl.onContextLoss(() => webgl.dispose());
