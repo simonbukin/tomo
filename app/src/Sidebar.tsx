@@ -11,7 +11,8 @@ import { Button, Collapsible, CollapsiblePanel, cx, DropdownMenu, DropdownMenuCo
 import { openMenu } from "./contextMenu";
 import { agentTitle } from "./glyphs";
 import { GroupHead, MachineEmpty, MachineFix, MachineStatus, NewSpaceHere } from "./MachineHead";
-import { openMachineMenu, RENAME_EVENT, useOffline, useRowLead } from "./sidebarActions";
+import { openMachineMenu, RENAME_EVENT, useOffline, useRowLead, useTurnStart } from "./sidebarActions";
+import { useEveryMinute } from "./useEveryMinute";
 import { bulkMenu, inboxRowMenu, worktreeMenu } from "./menus";
 import { dismissible, needReason, needsContextOf } from "./needsYou";
 import { usePointerHold } from "./pointerHold";
@@ -380,7 +381,9 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, listKe
   const rowRef = useRef<HTMLDivElement | null>(null);
   const [renaming, setRenaming] = useRenaming(w.id, rowRef);
   const archived = !!w.archived_at_ms;
-  const state = rowState(w, lead, offline, Date.now());
+  const turnStart = useTurnStart(lead);
+  useEveryMinute();
+  const state = rowState(w, lead, offline, Date.now(), turnStart);
   const place = placeLine(w, repo);
   const menu = (): MenuItem[] => worktreeMenu(w);
   return (

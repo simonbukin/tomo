@@ -3,7 +3,8 @@ import { Fragment, useMemo } from "react";
 import { openWorktree, sidebarOf, type SidebarInput } from "../actions";
 import { cx, HoverCard, IconButton } from "../components/ui";
 import { STATUS_LABEL } from "../glyphs";
-import { MACHINE_TONE, machineHint, useOffline, useRowLead } from "../sidebarActions";
+import { MACHINE_TONE, machineHint, useOffline, useRowLead, useTurnStart } from "../sidebarActions";
+import { useEveryMinute } from "../useEveryMinute";
 import { rowState } from "../rowModel";
 import { useShortcuts } from "../shortcuts";
 import { SpaceAvatar } from "../SpaceAvatar";
@@ -65,7 +66,9 @@ export function LeftRail() {
 function RailTile({ w, active }: { w: Worktree; active: boolean }) {
   const lead = useRowLead(w);
   const offline = useOffline(w);
-  const state = rowState(w, lead, offline, Date.now());
+  const turnStart = useTurnStart(lead);
+  useEveryMinute();
+  const state = rowState(w, lead, offline, Date.now(), turnStart);
   const quiet = !state.offline && (state.mark === null || state.mark === "idle" || state.mark === "complete");
   const label = [w.name, state.offline ? "machine offline" : state.mark && STATUS_LABEL[state.mark === "archiving" ? "working" : state.mark]].filter(Boolean).join(", ");
   return (

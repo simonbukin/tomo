@@ -24,6 +24,7 @@ import type { Diagnostic, DiagnosticLevel,
 } from "./types";
 import type { MenuAnchor, MenuItem } from "./components/ui";
 import type { QueryContext } from "./homeQuery";
+import { turnStarts } from "./turnStarts";
 import type { SettingsSection } from "./settingsModel";
 
 export interface State {
@@ -36,6 +37,8 @@ export interface State {
   tabs: Record<Id, Tab[]>;
   panes: Record<Id, Pane>;
   agents: Record<Id, AgentPresence>;
+  /** When the current turn of each working agent started, by pane id. `setState` keeps it in step with `agents`. */
+  turnStarts: Record<Id, number>;
   attention: AttentionItem[];
   resources: Record<Id, WorktreeResources>;
   machines: Machine[];
@@ -96,6 +99,7 @@ let state: State = {
   tabs: {},
   panes: {},
   agents: {},
+  turnStarts: {},
   attention: [],
   resources: {},
   machines: [],
@@ -129,7 +133,8 @@ export function getState(): State {
 
 export function setState(patch: Partial<State> | ((s: State) => Partial<State>)): void {
   const next = typeof patch === "function" ? patch(state) : patch;
-  state = { ...state, ...next };
+  const merged = { ...state, ...next };
+  state = merged.agents === state.agents ? merged : { ...merged, turnStarts: turnStarts(state.turnStarts, merged.agents) };
   listeners.forEach((l) => l());
 }
 

@@ -193,6 +193,22 @@ describe("the space row", () => {
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
     expect(vi.mocked(rpc)).not.toHaveBeenCalledWith("metadata_set", expect.anything());
   });
+
+  it("says a run time from the start of the turn and moves it on as the minutes pass", () => {
+    vi.useFakeTimers({ now: 1_000 * 60_000, toFake: ["Date", "setInterval", "clearInterval"] });
+    try {
+      const start = Date.now();
+      const row = renderRow(worktree(), [{ ...agent("p1", "working"), updated_at_ms: start }]);
+      expect(stateOf(row).word).toBe("now");
+      act(() => vi.advanceTimersByTime(3 * 60_000));
+      act(() => setState({ agents: { p1: { ...agent("p1", "working"), updated_at_ms: Date.now() } } }));
+      expect(stateOf(row).word).toBe("3m");
+      act(() => vi.advanceTimersByTime(2 * 60_000));
+      expect(stateOf(row).word).toBe("5m");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("the sidebar groups", () => {

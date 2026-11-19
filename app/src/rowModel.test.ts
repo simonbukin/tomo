@@ -159,25 +159,31 @@ describe("the state column", () => {
 
   it("gives the glyph of the lead agent and one word: the run time, waiting, or exited", () => {
     const w = worktree({ last_active_ms: NOW - 2 * 60 * MIN });
-    expect(rowState(w, agent("p1", "working", { updated_at_ms: NOW - 4 * MIN }), false, NOW)).toEqual({ mark: "working", waking: false, offline: false, word: { kind: "text", text: "4m", tone: "busy" } });
-    expect(rowState(w, agent("p1", "waiting"), false, NOW).word).toEqual({ kind: "text", text: "waiting", tone: "busy" });
-    expect(rowState(w, agent("p1", "dead"), false, NOW)).toMatchObject({ mark: "failed", word: { text: "exited", tone: "bad" } });
+    expect(rowState(w, agent("p1", "working", { updated_at_ms: NOW - 4 * MIN }), false, NOW, null)).toEqual({ mark: "working", waking: false, offline: false, word: { kind: "text", text: "4m", tone: "busy" } });
+    expect(rowState(w, agent("p1", "waiting"), false, NOW, null).word).toEqual({ kind: "text", text: "waiting", tone: "busy" });
+    expect(rowState(w, agent("p1", "dead"), false, NOW, null)).toMatchObject({ mark: "failed", word: { text: "exited", tone: "bad" } });
+  });
+
+  it("measures a run time from the start of the turn, not from the last report", () => {
+    const lead = agent("p1", "working", { updated_at_ms: NOW - 10_000 });
+    expect(rowState(worktree(), lead, false, NOW, NOW - 20 * MIN).word).toEqual({ kind: "text", text: "20m", tone: "busy" });
+    expect(rowState(worktree(), lead, false, NOW, null).word).toEqual({ kind: "text", text: "now", tone: "busy" });
   });
 
   it("says the diff of a quiet space with changes, done for a turn nobody saw, else the age", () => {
     const changed = worktree({ git: { insertions: 354, deletions: 51 } as GitSummary, last_active_ms: NOW - 60 * MIN });
-    expect(rowState(changed, agent("p1", "done"), false, NOW).word).toEqual({ kind: "diff", add: 354, del: 51 });
-    expect(rowState(worktree(), agent("p1", "done"), false, NOW).word).toEqual({ kind: "text", text: "done", tone: "ok" });
-    expect(rowState(worktree({ last_active_ms: NOW - 60 * MIN }), agent("p1", "idle"), false, NOW)).toMatchObject({ mark: "idle", word: { text: "1h", tone: "quiet" } });
-    expect(rowState(worktree({ last_active_ms: NOW - 60 * MIN }), null, false, NOW)).toMatchObject({ mark: null, word: { text: "1h" } });
-    expect(rowState(worktree(), null, false, NOW).word).toBeNull();
+    expect(rowState(changed, agent("p1", "done"), false, NOW, null).word).toEqual({ kind: "diff", add: 354, del: 51 });
+    expect(rowState(worktree(), agent("p1", "done"), false, NOW, null).word).toEqual({ kind: "text", text: "done", tone: "ok" });
+    expect(rowState(worktree({ last_active_ms: NOW - 60 * MIN }), agent("p1", "idle"), false, NOW, null)).toMatchObject({ mark: "idle", word: { text: "1h", tone: "quiet" } });
+    expect(rowState(worktree({ last_active_ms: NOW - 60 * MIN }), null, false, NOW, null)).toMatchObject({ mark: null, word: { text: "1h" } });
+    expect(rowState(worktree(), null, false, NOW, null).word).toBeNull();
   });
 
   it("shows the offline glyph for a machine that is down, the archive in progress, and the blue ring of a waking agent", () => {
     const w = worktree({ last_active_ms: NOW - 5 * MIN });
-    expect(rowState(w, agent("p1", "working"), true, NOW)).toEqual({ mark: null, waking: false, offline: true, word: { kind: "text", text: "5m", tone: "quiet" } });
-    expect(rowState(worktree({ archiving: true }), agent("p1", "working"), false, NOW)).toMatchObject({ mark: "archiving", word: { text: "archiving" } });
-    expect(rowState(w, agent("p1", "idle", { sleep: "waking" }), false, NOW)).toMatchObject({ waking: true, word: { text: "waking" } });
+    expect(rowState(w, agent("p1", "working"), true, NOW, null)).toEqual({ mark: null, waking: false, offline: true, word: { kind: "text", text: "5m", tone: "quiet" } });
+    expect(rowState(worktree({ archiving: true }), agent("p1", "working"), false, NOW, null)).toMatchObject({ mark: "archiving", word: { text: "archiving" } });
+    expect(rowState(w, agent("p1", "idle", { sleep: "waking" }), false, NOW, null)).toMatchObject({ waking: true, word: { text: "waking" } });
   });
 
   it("retries an archive and a restore, and nothing else", () => {

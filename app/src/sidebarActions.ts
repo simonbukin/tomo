@@ -43,6 +43,9 @@ export const openMachineMenu = (e: React.MouseEvent, m: Machine, extra: MenuItem
 /** The most urgent agent of a space: the one whose glyph the row, the rail tile and the hover card show. */
 export const useRowLead = (w: Worktree): AgentPresence | null => useStore((s) => worktreeLead(w, queryContext(s)));
 
+/** When the current turn of an agent started, or null when it does not work now. */
+export const useTurnStart = (agent: AgentPresence | null): number | null => useStore((s) => (agent ? (s.turnStarts[agent.pane_id] ?? null) : null));
+
 /** True when the space lives on another machine that is not connected now. */
 export const isOffline = (s: Pick<State, "machines">, w: Pick<Worktree, "id">): boolean => {
   const name = machineOf(w.id);

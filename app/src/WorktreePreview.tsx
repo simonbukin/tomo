@@ -10,7 +10,7 @@ import { aheadBehind, cardAgentLines, cardGit, cardProblemLines, fileCount, plac
 import { useRowInput } from "./rowInput";
 import { SpaceAvatar } from "./SpaceAvatar";
 import { StateMark } from "./StateMark";
-import { useRowLead } from "./sidebarActions";
+import { useRowLead, useTurnStart } from "./sidebarActions";
 import { StateWordView } from "./SpaceRowParts";
 import { useStore } from "./store";
 import type { Worktree } from "./types";
@@ -47,8 +47,9 @@ export function WorktreePreview({ w }: { w: Worktree }) {
   const lead = useRowLead(w);
   const links = useStore((s) => (w.archived_at_ms ? [] : worktreeLinks(s, w)));
   const repo = useStore((s) => s.repos.find((r) => r.id === w.repo_id)?.name);
+  const turnStart = useTurnStart(lead);
   const now = Date.now();
-  const state = rowState(w, lead, false, now);
+  const state = rowState(w, lead, false, now, turnStart);
   const facts = [...cardProblemLines(input, now), ...cardAgentLines(input, now)];
   const git = cardGit(w);
   const groups = linkGroups(links);

@@ -154,11 +154,12 @@ const diffOf = (w: Worktree): StateWord | null => {
 const ageOf = (w: Worktree, now: number): StateWord | null => (w.last_active_ms != null ? word(shortAge(w.last_active_ms, now), "quiet") : null);
 
 /**
- * The state column of a row: the glyph of the most urgent agent and one word under it. A working agent says its run
- * time, a waiting one "waiting", a dead one "exited". A quiet space says its diff when it has changes, else "done"
- * for a turn nobody saw, else its age. A space on a machine that is down shows the offline glyph and its age.
+ * The state column of a row: the glyph of the most urgent agent and one word under it. A working agent says how long
+ * its turn has run, from `turnStartMs` when the turn's start is known. A waiting agent says "waiting", a dead one
+ * "exited". A quiet space says its diff when it has changes, else "done" for a turn nobody saw, else its age. A space
+ * on a machine that is down shows the offline glyph and its age.
  */
-export function rowState(w: Worktree, lead: AgentPresence | null, offline: boolean, now: number): RowState {
+export function rowState(w: Worktree, lead: AgentPresence | null, offline: boolean, now: number, turnStartMs: number | null): RowState {
   const quiet = (done: boolean): StateWord | null => diffOf(w) ?? (done ? word("done", "ok") : ageOf(w, now));
   if (offline) return { mark: null, waking: false, offline: true, word: ageOf(w, now) };
   if (w.archiving) return { mark: "archiving", waking: false, offline: false, word: word("archiving", "quiet") };
@@ -167,7 +168,7 @@ export function rowState(w: Worktree, lead: AgentPresence | null, offline: boole
   const base = { mark, waking: lead.sleep === "waking", offline: false };
   if (lead.sleep) return { ...base, word: lead.sleep === "waking" ? word("waking", "quiet") : quiet(false) };
   const state = effectiveState(lead);
-  if (state === "working") return { ...base, word: word(shortAge(lead.updated_at_ms, now), "busy") };
+  if (state === "working") return { ...base, word: word(shortAge(turnStartMs ?? lead.updated_at_ms, now), "busy") };
   if (state === "waiting") return { ...base, word: word("waiting", "busy") };
   if (state === "dead") return { ...base, word: word("exited", "bad") };
   return { ...base, word: quiet(state === "done") };
