@@ -78,7 +78,7 @@ function HeaderControls({ worktree: w, fold }: { worktree: Worktree; fold: boole
           <Ellipsis className="icon" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <MenuItems items={() => (fold ? foldedMenu(w, editor) : overflowMenu(w))} />
+          <MenuItems items={() => (fold ? foldedMenu(w) : overflowMenu(w))} />
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

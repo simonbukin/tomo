@@ -861,7 +861,8 @@ bottom strip (three sections on the same columns)
 - When the sidebar is hidden or the head is narrower than 760 px, the
   traffic lights move into the head and the buttons fold into `•••`
   (`foldedMenu` in `app/src/headModel.ts`). Each addon lists its folded
-  buttons with `topbar.folded`.
+  buttons with `topbar.folded`. The usual overflow items follow, without
+  the ones a folded button already lists.
 - Every top bar button keeps one 11 px slot on its right (`ActionSlot`):
   `↗` when it opens outside Tomo, the terminal mark when an Action runs in a
   tab, a green dot while that tab runs, the Firefly while it starts, and a

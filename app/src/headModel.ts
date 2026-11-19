@@ -1,8 +1,6 @@
 import { builtins } from "./addons";
-import { openExternalFor } from "./actions";
 import type { MenuItem } from "./components/ui";
 import { overflowMenu } from "./menus";
-import { machineOf } from "./spaces";
 import { getState, type State } from "./store";
 import type { Machine, Worktree } from "./types";
 
@@ -24,13 +22,13 @@ export function machineTip(name: string, m: Pick<Machine, "state" | "rtt_ms"> | 
   return [name, MACHINE_STATE[m.state], m.state === "connected" && m.rtt_ms != null ? `${m.rtt_ms} ms` : null].filter(Boolean).join(", ");
 }
 
-/** The overflow menu of a folded head: the buttons that no longer show, then the usual overflow items. */
-export function foldedMenu(w: Worktree, editor: string, s: State = getState()): MenuItem[] {
-  const local = !machineOf(w.id);
-  const outside: MenuItem[] = [
-    { label: `Open in ${editor} ↗`, run: () => openExternalFor(w.id, "editor") },
-    ...(local ? [{ label: "Reveal in Finder ↗", run: () => openExternalFor(w.id, "finder") }] : []),
-  ];
-  const addons = builtins.flatMap((a) => a.topbar?.folded?.(w, s) ?? []);
-  return [...addons, ...(addons.length ? [{ separator: true } as const] : []), ...outside, { separator: true }, ...overflowMenu(w, s)];
+/**
+ * The overflow menu of a folded head: the addon buttons that no longer show, then the usual overflow items. An item
+ * of the usual menu that a folded button already lists (a running Action) shows once.
+ */
+export function foldedMenu(w: Worktree, s: State = getState()): MenuItem[] {
+  const folded = builtins.flatMap((a) => a.topbar?.folded?.(w, s) ?? []);
+  const listed = new Set(folded.flatMap((it) => ("separator" in it ? [] : [it.label])));
+  const rest = overflowMenu(w, s).filter((it) => "separator" in it || !listed.has(it.label));
+  return [...folded, ...(folded.length ? [{ separator: true } as const] : []), ...rest];
 }
