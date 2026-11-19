@@ -4,7 +4,7 @@ import { focusPane, openWorktree, spawnAgent } from "./actions";
 import { openFile } from "./editor/editor";
 import { DEBOUNCE_MS, LOCAL, mergeOrigins, pendingFor, SOURCES, type ByOrigin, type Results, type Scope } from "./searchModel";
 import { failQuietly, getState, setUi } from "./store";
-import { findInTerminal } from "./terminals";
+import { findInTerminal, getTerminal } from "./terminals";
 import type { SearchHit, SearchSource } from "./generated";
 import type { Id } from "./types";
 
@@ -46,10 +46,14 @@ export function useSearch(open: boolean, scope: Scope, text: string, worktreeId:
     const id = queryId.current + 1;
     queryId.current = id;
     setByOrigin((b) => (query ? Object.fromEntries(Object.entries(b).map(([o, r]) => [o, pendingFor(r, sources)])) : {}));
+    const failed = (e: unknown) => {
+      failQuietly("search")(e);
+      if (queryId.current === id) setByOrigin({ [LOCAL]: Object.fromEntries(sources.map((s) => [s, { hits: [], total: 0, done: true }])) });
+    };
     const send = () =>
       void rpc<{ machines?: string[] } | null>("search", { query_id: id, query, sources, limit, worktree_id: worktreeId })
         .then((answer) => queryId.current === id && setOrigins([LOCAL, ...(answer?.machines ?? [])]))
-        .catch(failQuietly("search"));
+        .catch(failed);
     if (!query) {
       if (open || id > 1) send();
       return;
@@ -71,12 +75,19 @@ async function revealPane(paneId: Id): Promise<boolean> {
 }
 
 const FIND_WAITS_MS = [120, 400, 1000];
+const FOUND_SHOWN_MS = 1600;
 
-/** A terminal that was not on screen mounts and replays its scrollback first, so the find tries a few times. */
+/**
+ * A terminal that was not on screen mounts and replays its scrollback first, so the find tries a few times. The
+ * found line stays selected for a moment, then the selection goes, so a click in the pane does not copy it.
+ */
 async function findSoon(paneId: Id, text: string): Promise<void> {
   for (const wait of FIND_WAITS_MS) {
     await new Promise((r) => window.setTimeout(r, wait));
-    if (await findInTerminal(paneId, text)) return;
+    if (await findInTerminal(paneId, text)) {
+      window.setTimeout(() => getTerminal(paneId)?.term?.clearSelection(), FOUND_SHOWN_MS);
+      return;
+    }
   }
 }
 

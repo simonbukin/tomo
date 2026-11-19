@@ -91,11 +91,11 @@ describe("runtime app lines", () => {
 });
 
 describe("runtime palette and menus", () => {
-  it("offers open for each HTTP endpoint in the palette context and the worktree sub-list", () => {
+  it("offers open for each HTTP endpoint in the palette context, and keeps a space's action list to its menu", () => {
     changed([app, db]);
     const context = paletteEntries(store.getState()).filter((e) => e.key.startsWith("endpoint:"));
     expect(context.map((e) => [e.key, e.label, e.hint, e.context])).toEqual([["endpoint:w1:3000", "open node :3000", "aogashima · runtime", true]]);
-    expect(worktreeChildren(store.getState(), worktree).filter((e) => e.key.startsWith("endpoint:")).map((e) => [e.label, e.context])).toEqual([["open node :3000", false]]);
+    expect(worktreeChildren(store.getState(), worktree).filter((e) => e.key.startsWith("endpoint:"))).toEqual([]);
   });
 
   it("lists endpoints that no pane source owns at the top of the overflow menu", () => {

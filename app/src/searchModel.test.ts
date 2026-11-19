@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { PaletteEntry } from "./paletteModel";
-import { groupJump, groupsFor, highlight, LOCAL, mergeOrigins, parseQuery, pendingFor, rowsOf, type LocalGroup, type Results } from "./searchModel";
+import { chipFor, groupJump, groupsFor, highlight, LOCAL, mergeOrigins, parseQuery, pendingFor, resultCount, rowsOf, type LocalGroup, type Results } from "./searchModel";
 import type { SearchHit } from "./generated";
 
 const e = (key: string, label: string): PaletteEntry => ({ key, label, run: () => {} });
 const hit = (key: string, label: string, snippet: string | null = null): SearchHit => ({ key, label, snippet, worktree_id: "w1", at_ms: 1, target: { kind: "pane", pane_id: "p1" } });
-const toEntry = (h: SearchHit): PaletteEntry => ({ key: h.key, label: h.label, snippet: h.snippet ?? undefined });
+const toEntry = (h: SearchHit): PaletteEntry => ({ key: h.key, label: h.snippet ?? h.label });
 const ids = (groups: { id: string }[]) => groups.map((g) => g.id);
 
 describe("parseQuery", () => {
@@ -17,6 +17,19 @@ describe("parseQuery", () => {
     expect(parseQuery("@login fix")).toEqual({ scope: "sessions", text: "login fix" });
     expect(parseQuery("$cargo")).toEqual({ scope: "terminal", text: "cargo" });
     expect(parseQuery("a>b")).toEqual({ scope: "all", text: "a>b" });
+  });
+});
+
+describe("chipFor", () => {
+  it("turns a typed prefix into the scope chip and keeps the rest as the query", () => {
+    expect(chipFor("all", "$")).toEqual({ scope: "terminal", text: "" });
+    expect(chipFor("all", "$vitest fail")).toEqual({ scope: "terminal", text: "vitest fail" });
+    expect(chipFor("all", "> new")).toEqual({ scope: "commands", text: "new" });
+    expect(chipFor("all", "hig")).toEqual({ scope: "all", text: "hig" });
+  });
+
+  it("leaves a prefix character alone inside a scope", () => {
+    expect(chipFor("terminal", "$HOME")).toEqual({ scope: "terminal", text: "$HOME" });
   });
 });
 
@@ -74,16 +87,17 @@ describe("keyboard rows", () => {
   );
   const rows = rowsOf(groups);
 
-  it("walks the entries of every group and a more row where a prefix can narrow", () => {
-    expect(rows.map((r) => r.key)).toEqual(["a", "b", "c", "t1", "more:terminal"]);
+  it("walks the entries of every group; the more count sits in the group head, not in the rows", () => {
+    expect(rows.map((r) => r.key)).toEqual(["a", "b", "c", "t1"]);
+    expect(groups.find((g) => g.id === "terminal")?.more).toBe(8);
+    expect(resultCount(groups)).toBe(12);
   });
 
   it("jumps to the next group with Tab and back with Shift+Tab, and wraps", () => {
     expect(groupJump(rows, 0, 1)).toBe(2);
     expect(groupJump(rows, 1, 1)).toBe(2);
     expect(groupJump(rows, 2, 1)).toBe(3);
-    expect(groupJump(rows, 4, 1)).toBe(0);
-    expect(groupJump(rows, 4, -1)).toBe(3);
+    expect(groupJump(rows, 3, 1)).toBe(0);
     expect(groupJump(rows, 3, -1)).toBe(2);
     expect(groupJump(rows, 0, -1)).toBe(3);
     expect(groupJump([], 0, 1)).toBe(0);

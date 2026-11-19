@@ -4,17 +4,17 @@ import type { SearchHit, SearchSource } from "./generated";
 export type Scope = "all" | "commands" | "files" | "tags" | "sessions" | "terminal";
 
 /** The first character of the query narrows the search to one scope. The palette footer shows this table. */
-export const PREFIXES: readonly { prefix: string; scope: Exclude<Scope, "all">; label: string }[] = [
-  { prefix: ">", scope: "commands", label: "commands" },
-  { prefix: "/", scope: "files", label: "files" },
-  { prefix: "#", scope: "tags", label: "tags" },
-  { prefix: "@", scope: "sessions", label: "sessions" },
-  { prefix: "$", scope: "terminal", label: "terminal" },
+export const PREFIXES: readonly { prefix: string; scope: Exclude<Scope, "all">; label: string; title: string }[] = [
+  { prefix: ">", scope: "commands", label: "commands", title: "Commands" },
+  { prefix: "/", scope: "files", label: "files", title: "Files" },
+  { prefix: "#", scope: "tags", label: "tags", title: "Tags" },
+  { prefix: "@", scope: "sessions", label: "sessions", title: "Sessions" },
+  { prefix: "$", scope: "terminal", label: "terminal", title: "Terminal" },
 ];
 
 /** The daemon sources of each scope. Commands, worktrees, tags, and addon items are in the store already. */
 export const SOURCES: Record<Scope, readonly SearchSource[]> = {
-  all: ["file", "session", "terminal", "activity"],
+  all: ["file", "session", "terminal"],
   commands: [],
   files: ["file"],
   tags: [],
@@ -28,7 +28,8 @@ const SOURCE_SCOPE: Partial<Record<SearchSource, Scope>> = { file: "files", sess
 export const DEBOUNCE_MS = 60;
 /** Terminal and session text need this many characters, as in the daemon. */
 export const CONTENT_MIN = 3;
-export const GROUP_LIMIT = 5;
+/** A group of everything shows this many rows, then "+N more". */
+export const GROUP_LIMIT = 3;
 export const SCOPED_LIMIT = 50;
 
 export function parseQuery(input: string): { scope: Scope; text: string } {
@@ -37,6 +38,15 @@ export function parseQuery(input: string): { scope: Scope; text: string } {
 }
 
 export const prefixOf = (scope: Scope): string => PREFIXES.find((p) => p.scope === scope)?.prefix ?? "";
+
+export const scopeTitle = (scope: Scope): string => PREFIXES.find((p) => p.scope === scope)?.title ?? "";
+
+/** A typed prefix becomes the scope chip, so the query stays clean: `$vitest` is the terminal scope and `vitest`. */
+export function chipFor(scope: Scope, input: string): { scope: Scope; text: string } {
+  if (scope !== "all") return { scope, text: input };
+  const found = PREFIXES.find((p) => input.startsWith(p.prefix));
+  return found ? { scope: found.scope, text: input.slice(found.prefix.length).trimStart() } : { scope, text: input };
+}
 
 export interface SourceResult {
   hits: SearchHit[];
@@ -70,7 +80,7 @@ export interface LocalGroup {
   id: string;
   label: string;
   entries: PaletteEntry[];
-  /** Enter on the "more" row narrows the query to this scope. */
+  /** "+N more" opens this scope. Without one, it shows the whole group in place. */
   scope?: Scope;
 }
 
@@ -88,14 +98,16 @@ const bestTier = (entries: PaletteEntry[], text: string): number => Math.max(MAT
 
 /**
  * The groups of a typed query: local groups first, the best match first, then the daemon sources in a fixed
- * order. The daemon groups come last so that a late answer never moves the rows above it.
+ * order. The daemon groups come last so that a late answer never moves the rows above it. A local group in
+ * `expanded` shows every match. `hitLimit` is the count that the daemon was asked for; hits of several machines
+ * together stay within it.
  */
-/** `hitLimit` is the count that the daemon was asked for; hits of several machines together stay within it. */
-export function groupsFor(local: LocalGroup[], results: Results, text: string, recent: string[], limit: number, toEntry: (hit: SearchHit) => PaletteEntry, hitLimit = limit): Group[] {
+export function groupsFor(local: LocalGroup[], results: Results, text: string, recent: string[], limit: number, toEntry: (hit: SearchHit) => PaletteEntry, hitLimit = limit, expanded: readonly string[] = []): Group[] {
   const ranked = local
     .map((g, order) => {
       const all = rankEntries(g.entries, text, recent);
-      return { group: { id: g.id, label: g.label, entries: all.slice(0, limit), more: Math.max(0, all.length - limit), scope: g.scope, pending: false }, tier: bestTier(all, text), order };
+      const cap = expanded.includes(g.id) ? all.length : limit;
+      return { group: { id: g.id, label: g.label, entries: all.slice(0, cap), more: Math.max(0, all.length - cap), scope: g.scope, pending: false }, tier: bestTier(all, text), order };
     })
     .filter((g) => g.group.entries.length > 0)
     .sort((a, b) => b.tier - a.tier || a.order - b.order)
@@ -109,21 +121,22 @@ export function groupsFor(local: LocalGroup[], results: Results, text: string, r
   return [...ranked, ...remote];
 }
 
-export type Row = { kind: "entry"; key: string; entry: PaletteEntry; group: string } | { kind: "more"; key: string; group: Group };
+/** Every match of a query, also the ones past a group's limit. The palette footer shows it. */
+export const resultCount = (groups: readonly Group[]): number => groups.reduce((n, g) => n + g.entries.length + g.more, 0);
 
-/** The rows that the arrow keys walk, in screen order. A "more" row exists only for a group that a prefix can narrow to. */
-export const rowsOf = (groups: Group[]): Row[] =>
-  groups.flatMap((g): Row[] => [
-    ...g.entries.map((entry): Row => ({ kind: "entry", key: entry.key, entry, group: g.id })),
-    ...(g.more > 0 && g.scope ? [{ kind: "more", key: `more:${g.id}`, group: g } as Row] : []),
-  ]);
+export interface Row {
+  key: string;
+  entry: PaletteEntry;
+  group: string;
+}
 
-const groupOf = (row: Row): string => (row.kind === "entry" ? row.group : row.group.id);
+/** The rows that the arrow keys walk, in screen order. */
+export const rowsOf = (groups: readonly Group[]): Row[] => groups.flatMap((g) => g.entries.map((entry): Row => ({ key: entry.key, entry, group: g.id })));
 
 /** The first row of the next group (`dir` 1) or of this or the previous group (`dir` -1), as Tab and Shift+Tab move. */
 export function groupJump(rows: Row[], at: number, dir: 1 | -1): number {
   if (rows.length === 0) return 0;
-  const starts = rows.flatMap((r, i) => (i === 0 || groupOf(rows[i - 1]) !== groupOf(r) ? [i] : []));
+  const starts = rows.flatMap((r, i) => (i === 0 || rows[i - 1].group !== r.group ? [i] : []));
   const current = starts.filter((s) => s <= at).pop() ?? 0;
   if (dir === 1) return starts.find((s) => s > at) ?? starts[0];
   const before = starts.filter((s) => s < current);

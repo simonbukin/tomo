@@ -26,8 +26,8 @@ or a function from `actions.ts`. To add a command, add it to a file in
 `app/src/commands/` and give it a `group`. A test fails when a registry
 command has no group.
 
-Groups, in display order: `Navigation`, `Worktrees`, `Tabs`, `Panes`,
-`Agents`, `Editor`, `General`. `COMMAND_GROUPS` in `actions.ts` gives
+Groups, in display order: `Navigation`, `Spaces`, `Worktrees`, `Tabs`,
+`Panes`, `Agents`, `Editor`, `General`. `COMMAND_GROUPS` in `actions.ts` gives
 the groups for the commands in the `actions` list.
 
 ## Keybindings
@@ -62,89 +62,144 @@ the line ends and do not change the tab.
 ## Shortcut reference
 
 Press `?` when the focus is not in a terminal and not in a text field.
-Or run `Keyboard shortcuts` from the palette or the Help menu. The
-dialog lists every command that has a key, in groups. It also lists the
-keys of the repo Actions of the worktree on screen. Type to filter by
-label, command id, group, or key text (for example `mod+h`).
+Type `?` in an empty palette, or run `Keyboard shortcuts` from the
+palette or the Help menu. The sheet lists every command that has a key,
+in two columns. It also lists the keys of the repo Actions of the
+worktree on screen. Type to filter by label, command id, group, or key
+text (for example `mod+h`). The footer says where to rebind a key.
+
+The sheet has its own groups, in this order: Go, Make, Tabs, Layout,
+Editor, More. `sheetGroupOf` in `shortcuts.ts` puts a command in a group
+by its id, else by its registry group. A few commands have a shorter
+name on the sheet, for example `Sidebar` and `Right panel`.
 
 ## Command palette
 
-Cmd+K opens the palette. It lists:
+Cmd+K opens the palette. The iris grows from the middle in 200 ms and
+closes over the result in 140 ms. The input takes keys on the first
+frame.
 
-- the tabs and panes of the worktree on screen
-- live agents in all worktrees (`focus Claude · aogashima`)
-- the repo Actions of the worktree on screen (`start App`,
-  `focus App logs`, `restart App`, `stop App`)
-- runtime endpoints (`open App :3000`)
-- every registry command, with its group and key. `Open file...`
-  (Cmd+P) opens the palette at the file list of the worktree on screen:
-  the files of `fs_recent`, newest change first. Enter opens the file in
-  an editor pane.
-- worktrees and repos
+### Just opened
+
+The palette is never blank. It shows two groups:
+
+1. Needs you: the spaces of `needsYouOf`, each with its tile, what it
+   asks in grey (`claude asks for a review`), and its glyph.
+2. Recent: what you used last, from `ui.paletteRecent` (12 keys at
+   most). With fewer than three, the spaces that were active last fill
+   the group.
+
+The footer teaches the prefixes and `?` for the shortcut sheet.
+
+### Typing
+
+A typed query searches everything and shows groups: Spaces, Commands,
+the addon groups, then Files, Sessions, and Terminal from the daemon.
+The group with the best match comes first. A group shows three rows.
+Its head shows `+N more`: on Files, Sessions, or Terminal it opens that
+scope with the same query; on a store group it shows the whole group.
+The footer counts the results. See [search.md](search.md).
+
+The store groups list:
+
+- spaces by name, repo, branch, or tag, and repos
+- the tabs of the worktree on screen
+- live agents in all spaces (`Go to Claude in Aogashima`)
+- the repo Actions of the worktree on screen and runtime endpoints
+- every registry command, with its key
 
 The ranking is a pure function, `rankEntries` in `paletteModel.ts`.
 It sorts by these keys, in this order:
 
 1. context: the entry belongs to the worktree on screen
-2. recency: the position in `ui.paletteRecent` (12 keys at most, kept
-   in UI state)
-3. match: exact, then prefix or word prefix, then substring
-4. fuzzy match, fewer gaps first
+2. match: exact, then prefix or word prefix, then substring
+3. fuzzy match, fewer gaps first
+4. recency: the position in `ui.paletteRecent`
 
-A match in the hint text counts as a fuzzy match. An entry that does not
-match the query does not show.
+A match in the hint text (repo, branch, tags, command group) counts as a
+fuzzy match. An entry that does not match the query does not show.
 
-### Search
+### Scopes
 
-A typed query searches everything and shows the hits in groups: Commands,
-Worktrees, the addon groups, then Files, Sessions, Terminal, and Activity
-from the daemon. A first character narrows the scope: `>` commands, `/`
-files, `#` tags, `@` sessions, `$` terminal. The footer lists the prefixes
-while the query is empty. See [search.md](search.md).
+A prefix typed as the first character becomes a chip in the input, so
+the query stays clean: `>` commands, `/` files, `#` tags, `@` sessions,
+`$` terminal. Backspace on an empty query leaves the scope. `Open
+file...` (Cmd+P) opens the file scope: with no query it lists the files
+of the worktree on screen, newest change first (`fs_recent`).
 
-| Key | In a search |
-|-----|-------------|
-| Up, Down | move over every row of every group |
+The terminal scope needs three characters. A row shows the line with the
+match, the space's tile, and the pane and space on a second line
+(`zsh, Higashiura`). Enter opens the tab, scrolls the pane to the line,
+and keeps it selected for a moment.
+
+### Actions
+
+The Right arrow on a row opens its action list, when the caret is at the
+end of the query. The name shows as a crumb in the input. A space's list
+is its row menu, item for item and in the same order: `worktreeMenu`
+builds both (rule 01 of the System board, "one list, two doors").
+`menuEntries` in `paletteModel.ts` turns a menu into palette rows. A
+disabled item stays out. A submenu row, for example `New` or `Copy`,
+opens one more level with Enter or Right. Left or Backspace in an empty
+input goes back one level. A repo, a file and a tag have lists too.
+
+| Key | In the palette |
+|-----|----------------|
+| Up, Down | move over every row of every group; the highlight glides in 80 ms |
 | Tab | the first row of the next group |
 | Shift+Tab | the first row of this group, or of the group before |
-| Enter | run or open the hit; on `+N more in files`, narrow to that group |
-| Cmd+Enter | on a worktree, open it at once |
+| Enter | open or run the row; on a submenu row, open the submenu |
+| Right | open the action list of the row |
+| Left | go back one level of an action list |
+| Backspace | in an empty query: go back one level, or leave the scope |
+| `?` | in an empty query: open the shortcut sheet |
+| Esc | close |
 
-The selection stays on its hit when later hits arrive. A hit that the
+The selection stays on its row when later hits arrive. A hit that the
 daemon found does not go into `ui.paletteRecent`.
 
-### Nested actions
+## Menus
 
-A worktree or a repo entry shows `›`. Enter opens a sub-list of its
-actions, and the name shows as a breadcrumb in the input. The sub-list
-comes from the same builder as the context menu (`worktreeMenu`,
-`repoMenu`), plus the worktree's Actions and endpoints. A submenu, for
-example `copy`, opens one more level. Backspace in an empty input goes
-back one level. Cmd+Enter on a nested entry runs its first action at
-once (for a worktree, `open`).
+One primitive draws every menu: `MenuItems` in
+`components/ui/menu.tsx`. A row has a 16px icon column, the label in
+sentence case, and a right column for a key, a grey hint or a submenu
+chevron. Rules separate the groups. An ellipsis means the item asks
+first. Only a destructive item is red.
 
-## Context menus
+- A menu opens at once on a click. A trigger with `HOVER_OPEN` also
+  opens after a 150 ms rest, and gives the pointer 120 ms to cross the
+  gap. The menu fades in and drops 4px in 100 ms, and fades out in 80
+  ms.
+- A submenu opens on a 100 ms rest. Base UI keeps it open while the
+  pointer aims at it.
+- An item with `accel` shows that key in its right column. The key
+  picks the item while its menu is open (`pickByKey`).
 
 `menus.ts` builds every menu as a `MenuItem[]`. The builders take the
 store state as a parameter, so tests call them with a fixture state.
 
 | Object | Items |
 |--------|-------|
-| Worktree | open, new tab, new terminal, new claude, new codex, new pi · tags ›, rename · open in (editor), reveal in finder, copy › (path, branch, worktree id) · archive or restore |
-| Tab | rename, pin tab or unpin tab · move left, move right · close, close others |
-| Pane | split right, split down, zoom, equalize, rotate, swap with › · send to › · rename pane, copy › (cwd, session id) · kill process tree, close |
-| Editor pane | save · open in (editor), reveal in finder, copy › (path, relative path) · send to › · close |
-| File (inspector) | open in pane, open in editor, reveal in finder · copy path, copy relative path |
+| Space | Open, New › · Pin, Rename…, Tags › · Open in (editor), Reveal in Finder, Copy › (Path, Branch, Worktree ID) · Close space… (keeps files), Archive… (keeps branch) or Restore |
+| Inbox row | Dismiss · then the space menu |
+| New › and the tab row's + | Claude Code 1, Codex 2, OpenCode 3, Pi 4 · Terminal T |
+| Tab | Rename, Pin tab or Unpin tab · Move left, Move right · Close, Close others |
+| Pane | Wake, Keep awake (agent panes) · Rename…, Copy › (Folder, Session ID) · Kill process tree, Close |
+| Editor pane | Save · Open in (editor), Reveal in Finder, Copy › (Path, Relative path) · Close |
+| File (inspector) | Open in Tomo, Open in (editor), Reveal in Finder · Copy path, Copy relative path |
 | Running Action | open, focus logs, restart, stop · copy › (url, port) |
 | Runtime endpoint row | open, focus logs, restart, stop · copy › (url, port) |
 
-`move left` and `move right` call `tab_move` with the new 0-based
+In this table `·` stands for a rule. `newTabItems` is the one list
+behind the New submenu and the tab row's `+` flyout. On a space of
+another machine, Reveal in Finder becomes `Copy path on <machine>`.
+
+`Move left` and `Move right` call `tab_move` with the new 0-based
 position. They are off at the edge between pinned and unpinned tabs.
-`pin tab` and `unpin tab` call `tab_pin`; the palette has the same two
-commands in the `Tabs` group, with no default key. `send to` lists the other tabs of the worktree and calls
-`pane_move` with `tab_id` and `place: "right"`. A menu item shows a key
-only when the registry command acts on that object: for example, the
-pane menu shows `⌘D` on `split right` only for the focused pane.
+`Pin tab` and `Unpin tab` call `tab_pin`; the palette has the same two
+commands in the `Tabs` group, with no default key. A menu item shows a
+key only when the registry command acts on that object: for example, the
+pane menu shows `⌘W` on `Close` only for the focused pane.
 
 ## Tooltips
 
@@ -180,5 +235,5 @@ the menu spec. Do these checks in the installed app:
   item must not both run it). Do this in a terminal and outside it.
 - Cmd+C and Cmd+V work in a text field and in a terminal.
 - `?` opens the reference outside text fields, and types `?` in them.
-- `send to` and `move left` or `move right` work after the daemon calls
-  `pane_move` and `tab_move` are done.
+- `Move left` or `Move right` work after the daemon call `tab_move` is
+  done.

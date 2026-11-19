@@ -2,6 +2,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Palette } from "./Palette";
+import { worktreeMenu } from "./menus";
 import { getState, setState } from "./store";
 import type { Repo, Worktree } from "./types";
 
@@ -10,7 +11,8 @@ const repo = { id: "r1", name: "tomo", path: "/src/tomo" } as unknown as Repo;
 const initial = getState();
 
 const optionLabels = () => screen.queryAllByRole("option").map((o) => o.querySelector(".palette-label")?.textContent);
-const crumbs = () => [...document.querySelectorAll(".palette-crumb")].map((c) => c.textContent);
+const groupHeads = () => [...document.querySelectorAll(".palette-group")].map((g) => g.firstElementChild?.textContent);
+const crumbs = () => [...document.querySelectorAll(".palette-crumb-name")].map((c) => c.textContent);
 
 async function openPalette() {
   const user = userEvent.setup();
@@ -23,27 +25,29 @@ async function openPalette() {
 beforeEach(() => setState({ ...initial, loaded: true, worktrees: [worktree], repos: [repo], ui: { ...initial.ui, paletteRecent: [] } }));
 afterEach(cleanup);
 
-describe("palette nested actions", () => {
-  it("opens a worktree's actions with a breadcrumb and goes back with Backspace", async () => {
+describe("palette actions", () => {
+  it("Right opens a space's actions, the same list as its menu, and Left goes back", async () => {
     const { user, input } = await openPalette();
     await user.type(input, "aoga");
     expect(optionLabels()[0]).toBe("aogashima");
 
-    await user.keyboard("{Enter}");
+    await user.keyboard("{ArrowRight}");
     expect(crumbs()).toEqual(["aogashima"]);
     expect(input).toHaveValue("");
-    expect(optionLabels()).toEqual(expect.arrayContaining(["Open", "New", "Copy", "Archive…"]));
+    const menu = worktreeMenu(worktree).flatMap((it) => ("separator" in it || it.disabled ? [] : [it.label]));
+    expect(optionLabels()).toEqual(menu);
+    expect(optionLabels().slice(0, 3)).toEqual(["Open", "New", "Pin"]);
+    expect(screen.getByText("keeps branch")).toBeTruthy();
 
-    await user.keyboard("{Backspace}");
+    await user.keyboard("{ArrowLeft}");
     expect(crumbs()).toEqual([]);
-    expect(optionLabels()[0]).toBe("aogashima");
     expect(getState().ui.paletteRecent[0]).toBe("wt:w1");
   });
 
-  it("goes two levels deep into a submenu", async () => {
+  it("goes two levels deep into a submenu, and Backspace on an empty query goes back", async () => {
     const { user, input } = await openPalette();
     await user.type(input, "aogashima");
-    await user.keyboard("{Enter}");
+    await user.keyboard("{ArrowRight}");
     await user.type(input, "Copy");
     await user.keyboard("{Enter}");
     expect(crumbs()).toEqual(["aogashima", "Copy"]);
@@ -52,22 +56,40 @@ describe("palette nested actions", () => {
     expect(crumbs()).toEqual(["aogashima"]);
   });
 
-  it("Backspace with text in the query edits the text and stays in the sub-list", async () => {
+  it("New lists the agents with their keys, then Terminal", async () => {
     const { user, input } = await openPalette();
     await user.type(input, "aogashima");
+    await user.keyboard("{ArrowRight}");
+    await user.type(input, "New");
     await user.keyboard("{Enter}");
+    expect(optionLabels()).toEqual(["Claude Code", "Codex", "OpenCode", "Pi", "Terminal"]);
+    expect([...document.querySelectorAll(".palette-item .kbd")].map((k) => k.textContent)).toEqual(["1", "2", "3", "4", "T"]);
+  });
+
+  it("Backspace with text in the query edits the text and stays in the list", async () => {
+    const { user, input } = await openPalette();
+    await user.type(input, "aogashima");
+    await user.keyboard("{ArrowRight}");
     await user.type(input, "op");
     await user.keyboard("{Backspace}");
     expect(input).toHaveValue("o");
     expect(crumbs()).toEqual(["aogashima"]);
   });
 
-  it("Cmd+Enter runs the first action of a nested entry at once", async () => {
+  it("Enter on a space opens it at once", async () => {
     const { user, input } = await openPalette();
     await user.type(input, "aogashima");
-    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await user.keyboard("{Enter}");
     expect(getState().paletteOpen).toBe(false);
     expect(getState().ui.activeWorktreeId).toBe("w1");
     expect(getState().ui.view).toBe("worktree");
+  });
+});
+
+describe("palette, just opened", () => {
+  it("is never blank: with nothing used yet, Recent lists the spaces active last", async () => {
+    await openPalette();
+    expect(groupHeads()).toEqual(["Recent"]);
+    expect(optionLabels()).toEqual(["aogashima"]);
   });
 });
