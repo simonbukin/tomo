@@ -60,3 +60,10 @@ export const takesNote = ({ pane, agent, daemonUp, machine }: NoteFacts): boolea
   agent.state !== "exited" &&
   agent.state !== "dead" &&
   agent.sleep == null;
+
+/** Why the changed files could not be read: the folder is outside git, or git failed this time. */
+export type ChangesFailure = "not-git" | "failed";
+
+export const changesFailure = (message: string): ChangesFailure => (message.includes("is not a git folder") ? "not-git" : "failed");
+
+export const CHANGES_FAILURE_TEXT: Record<ChangesFailure, string> = { "not-git": "Not a git folder", failed: "Could not read the changes" };

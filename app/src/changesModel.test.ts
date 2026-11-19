@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChangedFile } from "./generated";
-import { changesText, remoteOf, seenText, splitPath, takesNote, totals, type NoteFacts } from "./changesModel";
+import { changesFailure, changesText, remoteOf, seenText, splitPath, takesNote, totals, type NoteFacts } from "./changesModel";
 import { sectionOpen, toggledSections } from "./sectionState";
 
 const file = (path: string, insertions: number, deletions: number): ChangedFile => ({ path, change: "modified", insertions, deletions });
@@ -62,5 +62,12 @@ describe("a note to the reviewing agent", () => {
     expect(takesNote({ ...ready, daemonUp: false })).toBe(false);
     expect(takesNote({ ...ready, machine: "unreachable" })).toBe(false);
     expect(takesNote({ ...ready, machine: "removed" })).toBe(false);
+  });
+});
+
+describe("changes that could not be read", () => {
+  it("tells a folder outside git from a git command that failed", () => {
+    expect(changesFailure("/Users/you/notes is not a git folder")).toBe("not-git");
+    expect(changesFailure("git status did not answer in 20s")).toBe("failed");
   });
 });

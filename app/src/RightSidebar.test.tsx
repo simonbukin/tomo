@@ -116,6 +116,16 @@ describe("agent sessions", () => {
   });
 });
 
+describe("Changes", () => {
+  it("says a loose folder outside git is not a git folder, instead of loading for ever", async () => {
+    mocked.mockImplementation((method: string) => (method === "git_changes" ? Promise.reject(new Error("/Users/you/notes is not a git folder")) : Promise.resolve(null)));
+    const { container } = render(<RightSidebar worktree={wt} />);
+    const section = container.querySelector('[data-section="changes"]') as HTMLElement;
+    expect(await within(section).findByText("Not a git folder")).toBeTruthy();
+    expect(section.querySelector(".skeleton, [aria-label='reading changes']")).toBeNull();
+  });
+});
+
 describe("Review", () => {
   const ask: AttentionItem = { id: "c1", worktree_id: "w1", pane_id: "p1", level: "attention", message: "Renamed the echo layer.", created_at_ms: now - 40 * 60_000, viewed_at_ms: null, kind: "checkpoint", url: null, agent_kind: "claude", resolved_at_ms: null };
   const claude = { pane_id: "p1", worktree_id: "w1", kind: "claude", state: "waiting", sleep: null } as unknown as AgentPresence;
