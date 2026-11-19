@@ -1,149 +1,19 @@
-import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
-import { useGlide } from "./glide";
-import { rpc, rpcParsed } from "./api";
+import { rpcParsed } from "./api";
 import { openWorktree } from "./actions";
 import { Button, DialogActions, DialogTitle, SkeletonRows } from "./components/ui";
-import { CreateWorktree } from "./Dialogs";
 import { ProcessIcon } from "./ProcessIcon";
 import { ago } from "./previewModel";
-import { scannedSessionSchema, spaceImportedSchema, worktreeSchema } from "./schemas";
+import { scannedSessionSchema, spaceImportedSchema } from "./schemas";
 import { agentName, chosenSession, filterSessions, groupByFolder, importableRows, moveSelection, sessionKey, splitFolder } from "./sessionImport";
 import { closedSpaces, machineOf } from "./spaces";
 import { InlineError } from "./states";
-import { failToast, setState, useStore } from "./store";
-import type { AgentKind, ScannedSession, SpaceImported, Worktree } from "./types";
+import { useStore } from "./store";
+import type { ScannedSession, SpaceImported, Worktree } from "./types";
 
-export type NewSpaceMode = "loose" | "worktree" | "reopen" | "import";
-
-const MODES: readonly { mode: NewSpaceMode; label: string }[] = [
-  { mode: "loose", label: "Loose" },
-  { mode: "worktree", label: "Worktree" },
-  { mode: "reopen", label: "Reopen" },
-  { mode: "import", label: "Import" },
-];
-
-const STARTS: readonly { kind: AgentKind | null; label: string }[] = [
-  { kind: null, label: "Terminal" },
-  { kind: "claude", label: "Claude" },
-  { kind: "codex", label: "Codex" },
-  { kind: "pi", label: "Pi" },
-];
-
-function Segmented<T>({ label, role, options, value, onPick, className }: { label: string; role: "tablist" | "radiogroup"; options: readonly { value: T; label: string; icon?: ReactNode }[]; value: T; onPick: (v: T) => void; className?: string }) {
-  const ref = useGlide<HTMLSpanElement>(".seg-active");
-  return (
-    <span ref={ref} className={`segmented choice-row${className ? ` ${className}` : ""}`} role={role} aria-label={label}>
-      <span className="glide" aria-hidden />
-      {options.map((o) => {
-        const on = o.value === value;
-        return (
-          <button key={o.label} type="button" role={role === "tablist" ? "tab" : "radio"} aria-selected={role === "tablist" ? on : undefined} aria-checked={role === "radiogroup" ? on : undefined} className={`seg${on ? " seg-active" : ""}`} onClick={() => onPick(o.value)}>
-            {o.icon}
-            {o.label}
-          </button>
-        );
-      })}
-    </span>
-  );
-}
-
-/** ⌘N: make a loose space, make a worktree of a project, open a closed space again, or resume an agent session. */
-export function NewSpace({ close, mode: initial = "loose", machine: initialMachine = null }: { close: () => void; mode?: NewSpaceMode; machine?: string | null }) {
-  const [mode, setMode] = useState<NewSpaceMode>(initial);
-  const [machine, setMachine] = useState<string | null>(initialMachine);
-  const machines = useStore((s) => s.machines);
-  const places = [{ value: null, label: "This Mac" }, ...machines.filter((m) => m.state === "connected" || m.name === machine).map((m) => ({ value: m.name, label: m.name }))];
-  return (
-    <>
-      <DialogTitle>New space</DialogTitle>
-      {places.length > 1 && (
-        <>
-          <label>Machine</label>
-          <Segmented<string | null> label="Machine" role="radiogroup" className="new-space-machines" options={places} value={machine} onPick={setMachine} />
-          <label>Kind</label>
-        </>
-      )}
-      <Segmented label="Kind of space" role="tablist" className="new-space-modes" options={MODES.map((m) => ({ value: m.mode, label: m.label }))} value={mode} onPick={setMode} />
-      {mode === "loose" && <LooseSpace key={machine ?? ""} close={close} machine={machine} />}
-      {mode === "worktree" && <CreateWorktree key={machine ?? ""} close={close} prefill={{}} titled={false} machine={machine} />}
-      {mode === "reopen" && <Reopen close={close} machine={machine} />}
-      {mode === "import" && <ImportSession key={machine ?? ""} close={close} machine={machine} />}
-    </>
-  );
-}
-
-async function startSpace(id: string, agent: AgentKind | null, task: string): Promise<void> {
-  if (agent) {
-    await rpc("agent_spawn", { kind: agent, worktree_id: id, cwd: null, tab_id: null, split_from: null, resume: null, new_tab: true, extra_args: task.trim() ? [task.trim()] : [] });
-  }
-  await openWorktree(id);
-}
-
-function createSpace(machine: string | null, params: { name: string | null; folder: string | null }): Promise<Worktree> {
-  return machine ? rpcParsed("on_machine", worktreeSchema, { machine, call: { method: "space_create", params } }) : rpcParsed("space_create", worktreeSchema, params);
-}
-
-function LooseSpace({ close, machine }: { close: () => void; machine: string | null }) {
-  const [name, setName] = useState("");
-  const [folder, setFolder] = useState("");
-  const [agent, setAgent] = useState<AgentKind | null>(null);
-  const [task, setTask] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const choose = async () => {
-    const picked = await pickFolder({ directory: true, multiple: false, title: "Folder for the space" }).catch(() => null);
-    if (typeof picked === "string") setFolder(picked);
-  };
-  const create = async () => {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const w = await createSpace(machine, { name: name.trim() || null, folder: folder.trim() || null });
-      close();
-      await startSpace(w.id, agent, task).catch(failToast("Could not start the space"));
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy(false);
-    }
-  };
-  const onEnter = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      void create();
-    }
-  };
-  return (
-    <>
-      <label htmlFor="new-space-name">Name</label>
-      <input id="new-space-name" autoFocus value={name} placeholder="side stuff" onChange={(e) => setName(e.target.value)} onKeyDown={onEnter} />
-      <label htmlFor="new-space-folder">Folder</label>
-      <div className="field-row">
-        <input id="new-space-folder" className="mono" value={folder} placeholder="~" onChange={(e) => setFolder(e.target.value)} onKeyDown={onEnter} />
-        {!machine && <Button onClick={choose}>Choose…</Button>}
-      </div>
-      <p className="field-note">
-        {machine ? `A full path on ${machine}, or empty for its home folder. ` : ""}Each tab starts here and can go anywhere. With no name, the space is named after the folder.
-      </p>
-      <label>Start with</label>
-      <Segmented label="Start with" role="radiogroup" options={STARTS.map((s) => ({ value: s.kind, label: s.label, icon: <ProcessIcon agent={s.kind} size={12} className="seg-icon" /> }))} value={agent} onPick={setAgent} />
-      {agent && (
-        <textarea aria-label="First message" rows={3} value={task} placeholder="What should it do first? (optional)" onChange={(e) => setTask(e.target.value)} onKeyDown={onEnter} />
-      )}
-      {error && <InlineError>{error}</InlineError>}
-      <DialogActions>
-        <Button onClick={close}>Cancel</Button>
-        <Button variant="default" disabled={busy} onClick={create}>
-          Create
-        </Button>
-      </DialogActions>
-    </>
-  );
-}
-
-function Reopen({ close, machine }: { close: () => void; machine: string | null }) {
+/** The closed spaces of a machine, newest first; Return opens the first match. */
+export function ReopenSpaces({ close, machine }: { close: () => void; machine: string | null }) {
   const all = useStore((s) => s.worktrees);
   const worktrees = useMemo(() => all.filter((w) => machineOf(w.id) === machine), [all, machine]);
   const repos = useStore((s) => s.repos);
@@ -159,6 +29,7 @@ function Reopen({ close, machine }: { close: () => void; machine: string | null 
   const where = (w: Worktree) => (w.kind === "loose" ? "space" : (repos.find((r) => r.id === w.repo_id)?.name ?? ""));
   return (
     <>
+      <DialogTitle>Reopen a space</DialogTitle>
       <input autoFocus value={query} placeholder="Filter by name or branch" onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && closed[0] && open(closed[0])} />
       <div className="reopen-list" role="listbox" aria-label="Closed spaces">
         {closed.length === 0 && <p className="field-note">No closed space matches.</p>}
@@ -171,7 +42,9 @@ function Reopen({ close, machine }: { close: () => void; machine: string | null 
         ))}
       </div>
       <DialogActions>
-        <Button onClick={() => setState({ dialog: null })}>Cancel</Button>
+        <Button variant="ghost" onClick={close}>
+          Cancel
+        </Button>
       </DialogActions>
     </>
   );
@@ -189,7 +62,8 @@ const scanSessions = (machine: string | null): Promise<ScannedSession[]> =>
 const importSession = (machine: string | null, s: ScannedSession): Promise<SpaceImported> =>
   onMachine(machine, "space_import", spaceImportedSchema, { kind: s.kind, session_id: s.session_id, folder: s.folder });
 
-function ImportSession({ close, machine }: { close: () => void; machine: string | null }) {
+/** The agent sessions of a machine that Tomo does not run, by folder; picking one resumes it in a new tab. */
+export function ImportSession({ close, machine }: { close: () => void; machine: string | null }) {
   const [found, setFound] = useState<ScannedSession[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -242,6 +116,7 @@ function ImportSession({ close, machine }: { close: () => void; machine: string 
   const place = machine ?? "this Mac";
   return (
     <>
+      <DialogTitle>Import a session</DialogTitle>
       <input autoFocus value={query} placeholder="Filter by folder, title or agent" aria-label="Filter sessions" onChange={(e) => setQuery(e.target.value)} onKeyDown={onKey} />
       <div ref={list} className="reopen-list import-list" role="listbox" aria-label={`Agent sessions on ${place}`}>
         {found === null && <SkeletonRows count={3} className="compact" label="looking for sessions" />}
@@ -285,7 +160,9 @@ function ImportSession({ close, machine }: { close: () => void; machine: string 
       {error && <InlineError>{error}</InlineError>}
       <p className="field-note">The agent resumes in a new tab, in the space of the folder. A folder with no space gets a loose space.</p>
       <DialogActions>
-        <Button onClick={close}>Cancel</Button>
+        <Button variant="ghost" onClick={close}>
+          Cancel
+        </Button>
         <Button variant="default" disabled={!chosen || busy} onClick={() => chosen && void start(chosen)}>
           Import
         </Button>

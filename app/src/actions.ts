@@ -11,6 +11,8 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { RpcFailure, rpc, rpcParsed } from "./api";
 import { isDirty } from "./editor/sessions";
 import {activeTab, agentsOf, clearSelection, errorText, failQuietly, failToast, getState, needsMe, paneIds, setRowError, setState, setUi, showStatus, splitsAllowed, queryContext, toast, type State} from "./store";
+import { newSpace, openImportSessions, openReopenSpaces } from "./spaceOpeners";
+import { archiveBody } from "./createWorktree";
 import { focusTerminal, neighbor } from "./terminals";
 import type { AgentKind, CheckpointMode, Id, Machine, SidebarSort, SplitDirection, Tab, Worktree } from "./types";
 
@@ -81,7 +83,7 @@ export function closeSpace(w: Worktree | null): void {
   if (!w) return;
   const agents = Object.values(getState().agents).filter((a) => a.worktree_id === w.id && a.state !== "exited").length;
   const tabs = w.tab_count === 1 ? "Its tab ends" : `Its ${w.tab_count} tabs end`;
-  const body = `${tabs}${agents ? `, with ${agents === 1 ? "an agent" : `${agents} agents`}` : ""}. The space stays: reopen it from New space.`;
+  const body = `${tabs}${agents ? `, with ${agents === 1 ? "an agent" : `${agents} agents`}` : ""}. The space stays: reopen it from Home.`;
   setState({
     dialog: {
       kind: "confirm",
@@ -364,8 +366,9 @@ export function archiveWorktree(worktreeId: Id): void {
     dialog: {
       kind: "confirm",
       title: `Archive ${w.name}?`,
-      body: ARCHIVE_BODY + unsavedIn([worktreeId]),
+      body: archiveBody(w) + unsavedIn([worktreeId]),
       confirmLabel: "Archive",
+      destructive: true,
       check: DISCARD_LABEL,
       onConfirm: (discard) => {
         if (getState().ui.activeWorktreeId === worktreeId) setUi({ view: "home" });
@@ -668,9 +671,9 @@ export const actions: Action[] = [
   { id: "spawn_pi", label: "Start Pi here", run: () => spawnAgent("pi"), whenWorktree: true },
   { id: "spawn_opencode", label: "Start OpenCode here", run: () => spawnAgent("opencode"), whenWorktree: true },
   { id: "add_repo", label: "Add repository...", run: () => setState({ dialog: { kind: "add-repo" } }) },
-  { id: "new_space", label: "New space...", run: () => setState({ dialog: { kind: "new-space", mode: "loose" } }) },
-  { id: "reopen_space", label: "Reopen a space...", run: () => setState({ dialog: { kind: "new-space", mode: "reopen" } }) },
-  { id: "import_session", label: "Import an agent session...", run: () => setState({ dialog: { kind: "new-space", mode: "import" } }) },
+  { id: "new_space", label: "New space", run: () => void newSpace() },
+  { id: "reopen_space", label: "Reopen a space...", run: () => openReopenSpaces() },
+  { id: "import_session", label: "Import an agent session...", run: () => openImportSessions() },
   { id: "close_space", label: "Close this space", whenWorktree: true, run: () => closeSpace(currentWorktree()) },
   { id: "create_worktree", label: "Create worktree...", run: () => setState({ dialog: { kind: "create-worktree", repoId: currentWorktree()?.repo_id } }) },
   { id: "refresh", label: "Refresh repositories and worktrees", run: () => rpc("worktree_refresh").then(() => undefined) },

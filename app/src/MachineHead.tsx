@@ -5,11 +5,12 @@ import { dotClass } from "./glyphs";
 import { openMenu } from "./contextMenu";
 import { RowError } from "./RowError";
 import { machineOf } from "./spaces";
-import { setState, useStore } from "./store";
+import { newSpace } from "./spaceOpeners";
+import { useStore } from "./store";
 import type { Machine } from "./types";
 import { latencyMark, MACHINE_STATUS, machineTitle, STATE_TEXT } from "./machineText";
 
-const newSpaceOn = (name: string | null) => setState({ dialog: { kind: "new-space", mode: "loose", machine: name } });
+const newSpaceOn = (name: string | null) => void newSpace(name);
 
 /** The plain head over the spaces of one machine. It does not fold. `machine` is `null` for this Mac. */
 export function MachineHead({ machine: m, flip }: { machine: Machine | null; flip?: string }) {

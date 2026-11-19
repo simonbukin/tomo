@@ -15,7 +15,8 @@ import { SpaceAvatar } from "./SpaceAvatar";
 import { closedSpaces, machineOf } from "./spaces";
 import { StateMark, WorktreeMark } from "./StateMark";
 import { sinceLabel, sinceOnReturn, sinceStart, sinceYouLeft, type SinceItem, type SinceTarget } from "./sinceYouLeft";
-import { getState, queryContext, repoName, setState, useStore } from "./store";
+import { newSpace, openImportSessions, openReopenSpaces } from "./spaceOpeners";
+import { getState, queryContext, repoName, useStore } from "./store";
 import { agentMark, dotClass, STATUS_LABEL, type Status } from "./glyphs";
 import { worktreeLead } from "./homeQuery";
 import { openMenu } from "./contextMenu";
@@ -138,7 +139,7 @@ function MachineLabel({ machine, open }: { machine: Machine | null; open: number
       <span className="home-machine-name">{machine?.name ?? "this Mac"}</span>
       {down && <span className="home-machine-state">{STATE_TEXT[machine.state]}</span>}
       <span className="home-machine-count">{open > 0 ? `${open} open` : ""}</span>
-      <IconButton label={machine ? `New space on ${machine.name}` : "New space"} disabled={!!down} onClick={() => setState({ dialog: { kind: "new-space", mode: "loose", machine: machine?.name ?? null } })}>
+      <IconButton label={machine ? `New space on ${machine.name}` : "New space"} disabled={!!down} onClick={() => void newSpace(machine?.name ?? null)}>
         <Plus className="icon" />
       </IconButton>
     </div>
@@ -232,12 +233,12 @@ function ReopenSection() {
   const aside = (
     <>
       {closed.length > REOPEN_SHOWN && (
-        <button type="button" className="home-sec-link" onClick={() => setState({ dialog: { kind: "new-space", mode: "reopen" } })}>
+        <button type="button" className="home-sec-link" onClick={() => openReopenSpaces()}>
           <RotateCcw className="icon" />
           all {closed.length} closed
         </button>
       )}
-      <button type="button" className="home-sec-link" onClick={() => setState({ dialog: { kind: "new-space", mode: "import" } })}>
+      <button type="button" className="home-sec-link" onClick={() => openImportSessions()}>
         <Download className="icon" />
         import a session{importable ? <span className="home-sec-count">{importable}</span> : null}
       </button>
