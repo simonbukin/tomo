@@ -1,4 +1,6 @@
 import { WifiOff } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { GlyphText } from "./GlyphText";
 import type { RowState, StateWord } from "./rowModel";
 import { StateMark } from "./StateMark";
 
@@ -10,7 +12,17 @@ export function StateWordView({ word }: { word: StateWord }) {
         <span className="word-ok">+{word.add}</span> <span className="word-bad">−{word.del}</span>
       </span>
     );
-  return <span className={`state-word word-${word.tone}`}>{word.text}</span>;
+  return <ToneWord text={word.text} tone={word.tone} />;
+}
+
+/** A state word that scrambles into the next one when the state changes, and changes quietly when only the time does. */
+function ToneWord({ text, tone }: { text: string; tone: string }) {
+  const last = useRef(tone);
+  const changed = last.current !== tone;
+  useEffect(() => {
+    last.current = tone;
+  }, [tone]);
+  return <GlyphText text={text} quiet={!changed} className={`state-word word-${tone}`} />;
 }
 
 /** The glyph of the state column: the state mark of the lead agent, or the machine-down mark. */
