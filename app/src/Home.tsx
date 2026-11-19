@@ -1,151 +1,190 @@
-import { GitBranch, ListFilter, Plus, Search, SlidersHorizontal, Star, X } from "lucide-react";
-import { addonApps, branchMark } from "./addons";
-import { Wordmark } from "./Brand";
+import { ChevronDown, ListFilter, Plus, Search, SlidersHorizontal, Star, X } from "lucide-react";
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { openWorktree, setMetadata } from "./actions";
-import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, IconButton, MenuItems, type MenuItem } from "./components/ui";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { worktreeLinks } from "./addons";
+import { Wordmark } from "./Brand";
+import { bulkArchive, bulkPromptTags, openWorktree, setMetadata } from "./actions";
+import { Button, IconButton, Popover, PopoverContent, PopoverTrigger } from "./components/ui";
 import { homeEmpty } from "./emptyStates";
 import { EmptyState } from "./states";
 import { openMenu } from "./contextMenu";
-import { filterWorktrees, groupWorktrees, movedTags, sortWorktrees, tagPrefill, worktreeStatus } from "./homeQuery";
-import { ALL, scopeKind, scopeTitle, scopeWorktrees, statusLine, tally } from "./homeScope";
-import { HomeOverview } from "./HomeOverview";
-import { onListKey } from "./listKeys";
-import { worktreeMenu } from "./menus";
-import { WorktreeMark } from "./StateMark";
-import { queryContext, repoName, setState, setUi, useStore, visibleRepos } from "./store";
+import { agentsOf, allGroupKeys, filterSpaces, groupLabel, groupSpaces, movedTags, prFactOf, sortWorktrees, STATE_MARK, ticketOf, townOf, worktreeStatus, type HomeContext, type PrFact, type SpaceGroup, type StateValue } from "./homeQuery";
+import { deleteView, homeKey, homeViews, isBuiltin, listColumns, openView, renameView, saveView, suggestedName, viewCount, viewEdited, viewTitle, type HomeKey } from "./homeScope";
+import { FilterChip, FilterMenu, type FilterScope } from "./HomeFilter";
+import { DisplayMenu } from "./HomeDisplay";
+import { HomeOverview, ReopenSection } from "./HomeOverview";
+import { bulkMenu, worktreeMenu } from "./menus";
+import { ago } from "./previewModel";
+import { ProcessIcon } from "./ProcessIcon";
+import { branchText } from "./rowModel";
+import { machineOf } from "./spaces";
+import { SpaceAvatar } from "./SpaceAvatar";
+import { StateMark, WorktreeMark } from "./StateMark";
+import { clearSelection, getState, queryContext, repoName, setSelection, setState, setUi, useStore, visibleRepos, type State } from "./store";
 import { RepoAvatar } from "./Sidebar";
-import { WorktreeLines, WorktreeLinks } from "./WorktreeLines";
-import type { Filter, FilterKind, HomeOptions, Worktree, WorktreePrefill } from "./types";
+import { ALL_VIEW } from "./uiState";
 import { useGlide } from "./glide";
 import { useFlip } from "./useFlip";
+import type { AgentKind, HomeOptions, HomeProperty, Id, Worktree } from "./types";
+import type { WorktreeLink } from "./addons/types";
 
-const LENS_TABS: readonly { group: HomeOptions["group"]; label: string }[] = [
-  { group: "none", label: "All" },
-  { group: "repo", label: "Repositories" },
-  { group: "tag", label: "Tags" },
-];
+const NO_LINKS: readonly WorktreeLink[] = [];
 
-const KIND_LABEL: Record<FilterKind, string> = { repo: "repo", tag: "tag", agent: "agent", archived: "archived", attention: "attention" };
+const linksOf = (s: State, w: Worktree): readonly WorktreeLink[] => (w.archived_at_ms ? NO_LINKS : worktreeLinks(s, w));
 
+const prFacts = (s: State, list: readonly Worktree[]): Record<Id, PrFact> =>
+  Object.fromEntries(list.flatMap((w) => {
+    const pr = prFactOf(linksOf(s, w));
+    return pr ? [[w.id, pr]] : [];
+  }));
+
+const typing = (el: EventTarget | null): boolean => el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || !!el.closest(".xterm, .cm-editor"));
+
+const floating = (el: EventTarget | null): boolean => el instanceof HTMLElement && !!el.closest(".popover, .menu-popup, .select-popup, .dialog, [role='dialog']");
+
+const ROWS = ".home-row, .home-card";
+
+/** Moves the focus to the next or the previous row of Home, or to the first one when no row has it. */
+function stepRow(root: HTMLElement, by: 1 | -1): void {
+  const rows = [...root.querySelectorAll<HTMLElement>(ROWS)];
+  const at = rows.findIndex((r) => r === document.activeElement);
+  const next = rows[at < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, at + by))];
+  next?.focus();
+  next?.scrollIntoView({ block: "nearest" });
+}
+
+function toggleSelected(id: Id): void {
+  const sel = new Set(getState().selection);
+  if (sel.has(id)) sel.delete(id);
+  else sel.add(id);
+  setSelection(sel, id);
+}
+
+/** Home: views across the top, Search, Filter and Display, a chip row, then the spaces as a list or a board. */
 export function Home() {
-  const lenses = useGlide<HTMLSpanElement>(".seg-active");
   const s = useStore((x) => x);
   const o = s.ui.home;
-  const set = (patch: Partial<HomeOptions>) => setUi({ home: { ...o, ...patch } });
-  const ctx = useMemo(() => queryContext(s), [s.repos, s.agents, s.attention]);
+  const set = (patch: Partial<HomeOptions>) => setUi({ home: { ...getState().ui.home, ...patch } });
   const repos = visibleRepos(s);
-  const known = s.worktrees.filter((w) => (repos.some((r) => r.id === w.repo_id) || !s.repos.some((r) => r.id === w.repo_id)) && (s.ui.showMain || !w.is_main));
-  const inScope = scopeWorktrees(known, o.scope);
-  const visible = sortWorktrees(filterWorktrees(inScope, o, ctx), o.sort, ctx);
-  const searching = o.query.trim().length > 0 || o.filters.length > 0;
-  const overview = o.scope.kind === "all" && !searching;
-  const scopePage = o.scope.kind !== "all" && !searching;
-  const apps = addonApps(s);
-  const counts = tally(inScope, ctx, apps);
-  const scope = o.scope;
-  const scopeRepo = scope.kind === "repo" ? repos.find((r) => r.id === scope.repoId) : undefined;
-  const scopePrefill: WorktreePrefill = scope.kind === "repo" ? { repoId: scope.repoId } : scope.kind === "tag" ? tagPrefill(scope.tag, inScope) : {};
-  const repoFor = (key: string) => (o.group === "repo" ? repos.find((r) => r.name === key) : undefined);
-  const groups = groupWorktrees(visible, o.group, ctx);
-  const empty = homeEmpty(s.repos.length, s.worktrees.filter((w) => !w.archived_at_ms).length, visible.length);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
-  const [dragged, setDragged] = useState<Worktree | null>(null);
+  const known = useMemo(
+    () => s.worktrees.filter((w) => (repos.some((r) => r.id === w.repo_id) || !s.repos.some((r) => r.id === w.repo_id)) && (s.ui.showMain || !w.is_main)),
+    [s.worktrees, s.repos, s.ui.hiddenRepos, s.ui.showHiddenRepos, s.ui.showMain],
+  );
+  const ctx: HomeContext = useMemo(() => ({ ...queryContext(s), pulls: prFacts(s, known), machines: s.machines.map((m) => m.name), nowMs: Date.now() }), [s, known]);
+  const input = { chips: o.chips, query: o.query, showArchived: o.showArchived };
+  const scope: FilterScope = { list: known, input, ctx };
+  const visible = sortWorktrees(filterSpaces(known, input, ctx), o.order, ctx);
+  const groups = groupSpaces(visible, o.group, ctx, o.showEmpty ? allGroupKeys(known, o.group, ctx) : []);
+  const overview = o.view === ALL_VIEW && o.chips.length === 0 && !o.query.trim();
+  const live = s.worktrees.filter((w) => !w.archived_at_ms).length;
+  const empty = homeEmpty(s.repos.length, live, visible.length);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
-  const layout = `${JSON.stringify(o.scope)}|${o.view}|${o.group}|${searching}`;
-  const shownLayout = useRef(layout);
-  useFlip(root, undefined, shownLayout.current === layout);
-  useLayoutEffect(() => {
-    shownLayout.current = layout;
+  const views = homeViews(o);
+  const layoutKey = `${o.view}|${o.layout}|${o.group}|${JSON.stringify(o.chips)}`;
+  const shown = useRef(layoutKey);
+  useFlip(root, undefined, shown.current === layoutKey);
+  useEffect(() => {
+    shown.current = layoutKey;
   });
-  const cardOf = (data: Record<string, unknown> | undefined) => ({ w: s.worktrees.find((x) => x.id === data?.worktreeId), from: data?.from as string | undefined });
-  const onDragStart = ({ active }: DragStartEvent) => setDragged(cardOf(active.data.current).w ?? null);
-  const onDragEnd = ({ active, over }: DragEndEvent) => {
-    setDragged(null);
-    const to = over?.data.current?.key as string | undefined;
-    const { w, from } = cardOf(active.data.current);
-    if (w && from !== undefined && to !== undefined && from !== to) setMetadata(w.id, { tags: movedTags(w.metadata.tags, from, to) });
-  };
 
-  const addFilter = (f: Filter) => set({ filters: o.filters.some((x) => x.kind === f.kind && x.value === f.value) ? o.filters : [...o.filters, f] });
-  const removeFilter = (f: Filter) => set({ filters: o.filters.filter((x) => !(x.kind === f.kind && x.value === f.value)) });
-  const values = (kind: FilterKind): { value: string; label: string }[] => {
-    switch (kind) {
-      case "repo":
-        return s.repos.map((r) => ({ value: r.id, label: r.name }));
-      case "tag":
-        return [...new Set(s.worktrees.flatMap((w) => w.metadata.tags))].sort().map((t) => ({ value: t, label: `#${t}` }));
-      case "agent":
-        return ["waiting", "working", "idle", "none"].map((v) => ({ value: v, label: v }));
-      case "archived":
-        return [{ value: "yes", label: "archived" }, { value: "no", label: "active" }];
-      case "attention":
-        return [{ value: "yes", label: "needs attention" }];
+  const act = useRef<(k: HomeKey) => void>(() => {});
+  act.current = (k) => {
+    if (k.kind === "search") {
+      setSearching(true);
+      requestAnimationFrame(() => searchRef.current?.focus());
+    } else if (k.kind === "filter") setFilterOpen(true);
+    else if (k.kind === "clear") set({ chips: [], query: "" });
+    else if (k.kind === "view") views[k.index] && set(openView(o, views[k.index].id));
+    else if (root.current && (k.kind === "next" || k.kind === "prev")) stepRow(root.current, k.kind === "next" ? 1 : -1);
+    else if (k.kind === "select") {
+      const id = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(ROWS)?.dataset.id;
+      if (id) toggleSelected(id);
     }
   };
-  const filterMenu = (): MenuItem[] =>
-    (Object.keys(KIND_LABEL) as FilterKind[]).map((kind) => ({
-      label: KIND_LABEL[kind],
-      submenu: values(kind).map((v) => ({ label: v.label, checked: o.filters.some((f) => f.kind === kind && f.value === v.value), run: () => addFilter({ kind, value: v.value }) })),
-    }));
-  const displayMenu = (): MenuItem[] => [
-    { label: "view", submenu: (["list", "board"] as const).map((v) => ({ label: v, checked: o.view === v, run: () => set({ view: v }) })) },
-    { label: "group by", submenu: (["tag", "repo", "none"] as const).map((g) => ({ label: g, checked: o.group === g, run: () => set({ group: g }) })) },
-    { label: "sort", submenu: (["recent", "created", "name"] as const).map((v) => ({ label: v, checked: o.sort === v, run: () => set({ sort: v }) })) },
-    { separator: true },
-    { label: "show main worktree", checked: s.ui.showMain, run: () => setUi({ showMain: !s.ui.showMain }) },
-    { label: "show archived", checked: o.showArchived, run: () => set({ showArchived: !o.showArchived }) },
-  ];
-  const label = (f: Filter) => {
-    const v = values(f.kind).find((x) => x.value === f.value);
-    return `${KIND_LABEL[f.kind]}: ${v?.label ?? f.value}`;
-  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || floating(e.target)) return;
+      if (e.key === "Escape" && getState().selection.size > 0) return clearSelection();
+      const k = homeKey(e.key, e.shiftKey);
+      if (!k) return;
+      e.preventDefault();
+      act.current(k);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const showSearch = searching || o.query.length > 0;
+  const chipRow = o.chips.length > 0 || o.query.trim().length > 0;
+  const total = known.filter((w) => o.showArchived || !w.archived_at_ms).length;
 
   return (
-    <div className="home" ref={root} onKeyDown={onListKey}>
+    <div className="home" ref={root}>
       <div className="home-bar">
-        <label className="home-search">
-          <Search className="icon" />
-          <input placeholder="search worktrees, branches, tags" value={o.query} onChange={(e) => set({ query: e.target.value })} autoFocus />
-        </label>
-        <DropdownMenu>
-          <DropdownMenuTrigger className="ghost"><ListFilter className="icon" /> filter</DropdownMenuTrigger>
-          <DropdownMenuContent><MenuItems items={filterMenu} /></DropdownMenuContent>
-        </DropdownMenu>
-        <DropdownMenu>
-          <DropdownMenuTrigger className="ghost"><SlidersHorizontal className="icon" /> display</DropdownMenuTrigger>
-          <DropdownMenuContent><MenuItems items={displayMenu} /></DropdownMenuContent>
-        </DropdownMenu>
-        {o.filters.map((f) => (
-          <span key={`${f.kind}:${f.value}`} className="chip rise">
-            {label(f)}
-            <IconButton label="Remove filter" onClick={() => removeFilter(f)}><X className="icon" /></IconButton>
-          </span>
-        ))}
-        {(o.query || o.filters.length > 0) && <button className="link" onClick={() => set({ query: "", filters: [] })}>clear</button>}
+        <ViewTabs o={o} list={known} ctx={ctx} set={set} />
         <span className="spacer" />
-        <span className="faint">{visible.length} of {s.worktrees.length}</span>
+        {showSearch ? (
+          <label className="home-search">
+            <Search className="icon" />
+            <input
+              ref={searchRef}
+              aria-label="Search spaces"
+              placeholder="Search spaces"
+              value={o.query}
+              onChange={(e) => set({ query: e.target.value })}
+              onBlur={() => setSearching(false)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  set({ query: "" });
+                  e.currentTarget.blur();
+                } else if (e.key === "ArrowDown" && root.current) {
+                  e.preventDefault();
+                  stepRow(root.current, 1);
+                }
+              }}
+            />
+          </label>
+        ) : (
+          <button type="button" className="home-tb" onClick={() => act.current({ kind: "search" })}>
+            <Search className="icon" />
+            Search
+            <kbd className="home-kbd">/</kbd>
+          </button>
+        )}
+        <Popover open={filterOpen} onOpenChange={setFilterOpen}>
+          <PopoverTrigger className="home-tb" data-open={filterOpen || undefined}>
+            <ListFilter className="icon" />
+            Filter
+            <kbd className="home-kbd">F</kbd>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="home-pop home-pop-filter">
+            <FilterMenu scope={scope} chips={o.chips} onChips={(chips) => set({ chips })} />
+          </PopoverContent>
+        </Popover>
+        <Popover>
+          <PopoverTrigger className="home-tb">
+            <SlidersHorizontal className="icon" />
+            Display
+          </PopoverTrigger>
+          <PopoverContent align="end" className="home-pop home-pop-display">
+            <DisplayMenu o={o} showMain={s.ui.showMain} set={set} setShowMain={(showMain) => setUi({ showMain })} />
+          </PopoverContent>
+        </Popover>
       </div>
-      {!overview && !scopePage && <div className="home-lenses">
-        <span className="segmented" ref={lenses}>
-          <span className="glide" aria-hidden />
-          {LENS_TABS.map((t) => (
-            <button key={t.group} className={`seg${o.group === t.group ? " seg-active" : ""}`} onClick={() => set({ group: t.group })}>{t.label}</button>
-          ))}
-        </span>
-      </div>}
-      {scope.kind !== "all" && (
-        <header className="scope-home">
-          <span className="scope-kind">{scopeKind(scope)}</span>
-          <h1 className="scope-name">{scopeTitle(scope, s.repos)}</h1>
-          {scopeRepo && <div className="scope-path mono">{scopeRepo.path}</div>}
-          <p className="scope-tagline">{statusLine(counts)}</p>
-          <div className="scope-actions">
-            <Button variant="default" onClick={() => setState({ dialog: { kind: "create-worktree", ...scopePrefill } })}>New worktree</Button>
-            <button className="link" onClick={() => setUi({ view: "home", home: { ...o, scope: ALL } })}>all work</button>
-          </div>
-        </header>
+      {chipRow && (
+        <div className="home-chips">
+          {o.chips.map((c) => <FilterChip key={c.field} chip={c} chips={o.chips} scope={scope} onChips={(chips) => set({ chips })} />)}
+          <IconButton label="Add a filter" shortcut="F" className="home-chip-add" onClick={() => setFilterOpen(true)}>
+            <Plus className="icon" />
+          </IconButton>
+          <span className="spacer" />
+          <span className="home-count">{visible.length} of {total}</span>
+          <button type="button" className="home-link" onClick={() => set({ chips: [], query: "" })}>Clear</button>
+          {viewEdited(o) && o.chips.length > 0 && <SaveView o={o} list={known} ctx={ctx} set={set} />}
+        </div>
       )}
       {overview && empty !== "no-repos" && <HomeOverview />}
       {empty === "no-repos" && (
@@ -154,146 +193,368 @@ export function Home() {
           <EmptyState title="No repositories yet." detail="Add a Git repository. Tomo finds its worktrees." action={<Button variant="default" onClick={() => setState({ dialog: { kind: "add-repo" } })}>Add repository</Button>} />
         </div>
       )}
-      {o.scope.kind === "all" && empty === "no-worktrees" && <EmptyState title="No active worktrees." action={<Button variant="default" onClick={() => setState({ dialog: { kind: "create-worktree" } })}>New worktree</Button>} />}
-      {o.scope.kind !== "all" && visible.length === 0 && !searching && <EmptyState title="No worktrees." action={<Button variant="default" onClick={() => setState({ dialog: { kind: "create-worktree", ...scopePrefill } })}>New worktree</Button>} />}
-      {searching && visible.length === 0 && <EmptyState title="No worktrees match." action={<Button variant="link" onClick={() => set({ query: "", filters: [] })}>clear search and filters</Button>} />}
-      {scopePage && visible.length > 0 && (
-        <>
-          <div className="scope-cards">
-            {visible.map((w) => <WorktreeCard key={w.id} w={w} flip={`card:${w.id}`} />)}
-            <button type="button" className="card-new" data-flip="card:new" onClick={() => setState({ dialog: { kind: "create-worktree", ...scopePrefill } })}>
-              <Plus className="icon" /> create worktree
-            </button>
-          </div>
-        </>
-      )}
-      {!overview && !scopePage && (o.view === "board" ? (
-        <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragged(null)}>
-          <div className="board">
-            {groups.map((g) => (
-              <BoardColumn key={g.key || "all"} groupKey={g.key} droppable={o.group === "tag"}>
-                <div className="section-label">{repoFor(g.key) && <RepoAvatar repo={repoFor(g.key)!} />}{g.key || "all"}<span className="right">{g.items.length}</span></div>
-                <div className="board-cards">{g.items.map((w) => <WorktreeCard key={w.id} w={w} column={o.group === "tag" ? g.key : undefined} />)}</div>
-              </BoardColumn>
-            ))}
-          </div>
-          <DragOverlay dropAnimation={null}>
-            {dragged && (
-              <div className="card card-overlay">
-                <div className="card-title"><span className="state state-none" /><span className="name">{dragged.name}</span></div>
-              </div>
-            )}
-          </DragOverlay>
-        </DndContext>
-      ) : (
-        groups.map((g) => (
-          <section key={g.key || "all"} className="home-group" data-flip={`group:${g.key}`}>
-            {g.key && <div className="section-label">{repoFor(g.key) && <RepoAvatar repo={repoFor(g.key)!} />}{g.key}<span className="right">{g.items.length}</span></div>}
-            <div className="wt-list">{g.items.map((w) => <Row key={w.id} w={w} />)}</div>
-          </section>
-        ))
-      ))}
+      {empty === "no-worktrees" && overview && <EmptyState title="No active spaces." action={<Button variant="default" onClick={() => setState({ dialog: { kind: "create-worktree" } })}>New worktree…</Button>} />}
+      {empty !== "no-repos" && visible.length === 0 && !overview && <EmptyState title="No spaces match." action={<Button variant="link" onClick={() => set({ chips: [], query: "" })}>Clear filters</Button>} />}
+      {visible.length > 0 && (o.layout === "board" ? <Board groups={groups} o={o} /> : <SpaceList groups={groups} o={o} set={set} />)}
+      {overview && empty !== "no-repos" && <ReopenSection />}
+      <SelectionBar />
     </div>
   );
 }
 
-function Row({ w }: { w: Worktree }) {
-  const flip = `row:${w.id}`;
-  const repo = useStore((s) => repoName(s, w.repo_id));
-  const attention = useStore((s) => worktreeStatus(w, queryContext(s)) === "needs");
+/** The views across the top. The selected one slides; a saved one renames in place on a double click. */
+function ViewTabs({ o, list, ctx, set }: { o: HomeOptions; list: readonly Worktree[]; ctx: HomeContext; set: (patch: Partial<HomeOptions>) => void }) {
+  const glide = useGlide<HTMLDivElement>(".home-view-on");
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const views = homeViews(o);
+  const menu = (e: MouseEvent, id: string) =>
+    !isBuiltin(id) &&
+    openMenu(
+      e,
+      [
+        { label: "Rename", run: () => setRenaming(id) },
+        { label: "Delete view", danger: true, run: () => set(deleteView(o, id)) },
+      ],
+      "home-view",
+    );
+  return (
+    <div className="home-views" role="tablist" aria-label="Views" ref={glide}>
+      <span className="glide" aria-hidden />
+      {views.map((v, i) =>
+        renaming === v.id ? (
+          <NameField key={v.id} initial={viewTitle(v, list, ctx)} label="View name" onDone={(name) => (name && set(renameView(o, v.id, name)), setRenaming(null))} />
+        ) : (
+          <button
+            key={v.id}
+            type="button"
+            role="tab"
+            aria-selected={o.view === v.id}
+            title={i < 9 ? `${viewTitle(v, list, ctx)}, key ${i + 1}` : undefined}
+            className={`home-view${o.view === v.id ? " home-view-on" : ""}`}
+            onClick={() => set(openView(o, v.id))}
+            onDoubleClick={() => !isBuiltin(v.id) && setRenaming(v.id)}
+            onContextMenu={(e) => menu(e, v.id)}
+          >
+            {viewTitle(v, list, ctx)}
+            <span className="home-view-n">{viewCount(list, v, o.showArchived, ctx)}</span>
+          </button>
+        ),
+      )}
+      {adding ? (
+        <NameField initial={suggestedName(o.chips, list, ctx)} label="New view name" onDone={(name) => (name && set(saveView(o, name)), setAdding(false))} />
+      ) : (
+        <IconButton label="New view" className="home-view-add" onClick={() => setAdding(true)}>
+          <Plus className="icon" />
+        </IconButton>
+      )}
+    </div>
+  );
+}
+
+/** A name edited in place: Return keeps it, Escape and a click away drop it. */
+function NameField({ initial, label, onDone }: { initial: string; label: string; onDone: (name: string | null) => void }) {
+  const [name, setName] = useState(initial);
+  const done = useRef(false);
+  const finish = (value: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(value?.trim() || null);
+  };
+  return (
+    <input
+      className="home-name-field"
+      aria-label={label}
+      autoFocus
+      value={name}
+      size={Math.max(6, name.length + 1)}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setName(e.target.value)}
+      onBlur={() => finish(null)}
+      onKeyDown={(e: ReactKeyboardEvent<HTMLInputElement>) => {
+        if (e.key === "Enter") finish(name);
+        else if (e.key === "Escape") finish(null);
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    />
+  );
+}
+
+function SaveView({ o, list, ctx, set }: { o: HomeOptions; list: readonly Worktree[]; ctx: HomeContext; set: (patch: Partial<HomeOptions>) => void }) {
+  const [naming, setNaming] = useState(false);
+  return naming ? (
+    <NameField initial={suggestedName(o.chips, list, ctx)} label="View name" onDone={(name) => (name && set(saveView(o, name)), setNaming(false))} />
+  ) : (
+    <button type="button" className="home-link home-link-accent" onClick={() => setNaming(true)}>
+      Save as view
+    </button>
+  );
+}
+
+const collapseKey = (o: HomeOptions, key: string): string => `${o.group}:${key}`;
+
+function GroupMark({ group, groupKey }: { group: HomeOptions["group"]; groupKey: string }) {
+  const repo = useStore((s) => (group === "repo" ? s.repos.find((r) => r.name === groupKey) : undefined));
+  if (group === "state") return <StateMark mark={STATE_MARK[groupKey as StateValue] ?? null} hidden />;
+  if (repo) return <RepoAvatar repo={repo} />;
+  return null;
+}
+
+function SpaceList({ groups, o, set }: { groups: SpaceGroup[]; o: HomeOptions; set: (patch: Partial<HomeOptions>) => void }) {
+  const style = { "--home-cols": listColumns(o.properties) } as CSSProperties;
+  const order = groups.flatMap((g) => g.items.map((w) => w.id));
+  const fold = (key: string) => {
+    const k = collapseKey(o, key);
+    set({ collapsed: o.collapsed.includes(k) ? o.collapsed.filter((x) => x !== k) : [...o.collapsed, k] });
+  };
+  return (
+    <div className="home-list" style={style}>
+      {groups.map((g) => {
+        const folded = o.collapsed.includes(collapseKey(o, g.key));
+        return (
+          <section key={g.key || "all"} className="home-group" data-flip={`group:${g.key}`} data-folded={folded || undefined}>
+            {o.group !== "none" && (
+              <button type="button" className="home-group-head" aria-expanded={!folded} onClick={() => fold(g.key)}>
+                <ChevronDown className="icon home-group-chevron" />
+                <span className="home-group-mark">
+                  <GroupMark group={o.group} groupKey={g.key} />
+                </span>
+                <span className="home-group-name">{groupLabel(g.key, o.group)}</span>
+                <span className="home-group-count">{g.items.length}</span>
+              </button>
+            )}
+            <div className="home-group-body">
+              <div className="home-group-rows">
+                {g.items.map((w) => <HomeRow key={w.id} w={w} o={o} order={order} />)}
+              </div>
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+const hasProp = (o: HomeOptions, p: HomeProperty): boolean => o.properties.includes(p);
+
+/** Cmd-click toggles a space in the selection, Shift-click adds the run from the anchor. A plain click returns false. */
+function selectClick(e: MouseEvent, w: Worktree, order: readonly Id[]): boolean {
+  if (e.metaKey) {
+    toggleSelected(w.id);
+    return true;
+  }
+  if (!e.shiftKey) {
+    clearSelection();
+    return false;
+  }
+  const s = getState();
+  const [a, b] = [order.indexOf(s.selectionAnchor ?? ""), order.indexOf(w.id)];
+  const run = a >= 0 ? order.slice(Math.min(a, b), Math.max(a, b) + 1) : [w.id];
+  setSelection(new Set([...s.selection, ...run]), s.selectionAnchor ?? w.id);
+  return true;
+}
+
+function rowMenu(e: MouseEvent, w: Worktree): void {
+  const sel = getState().selection;
+  const many = sel.size > 1 && sel.has(w.id);
+  openMenu(e, many ? bulkMenu([...sel]) : worktreeMenu(w), many ? "worktrees" : "worktree");
+}
+
+const open = (w: Worktree) => !w.archived_at_ms && !w.archiving && void openWorktree(w.id);
+
+function useRowFacts(w: Worktree) {
+  const links = useStore((s) => linksOf(s, w));
+  const repo = useStore((s) => (w.kind === "loose" || !w.repo_id ? null : repoName(s, w.repo_id)));
+  const selected = useStore((s) => s.selection.has(w.id));
+  const selecting = useStore((s) => s.selection.size > 0);
+  const kinds = useStore((s) => [...new Set(agentsOf(Object.values(s.agents), w.id).map((a) => a.kind))]);
+  return { pr: prFactOf(links), ticket: ticketOf(links), town: townOf(links), repo, selected, selecting, kinds };
+}
+
+function Agents({ kinds }: { kinds: readonly AgentKind[] }) {
+  return (
+    <span className="home-agents">
+      {kinds.map((k) => <ProcessIcon key={k} agent={k} size={12} />)}
+    </span>
+  );
+}
+
+const machineLabel = (w: Worktree): string => machineOf(w.id) ?? "This Mac";
+
+/** A dense Home row: one line, every property in a fixed column. */
+function HomeRow({ w, o, order }: { w: Worktree; o: HomeOptions; order: readonly Id[] }) {
+  const f = useRowFacts(w);
   const g = w.git;
   const archived = !!w.archived_at_ms;
-  const busy = w.archiving;
-  const branch = w.detached ? `detached ${w.head.slice(0, 7)}` : (w.branch ?? "");
+  const branch = branchText(w);
   return (
     <div
-      data-flip={flip}
-      className={`wt-list-row${attention ? " row-attention" : ""}${w.exists || archived ? "" : " row-missing"}${archived ? " row-archived" : ""}${busy ? " row-archiving" : ""}`}
-      onClick={() => !archived && !busy && openWorktree(w.id)}
-      onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && !archived && !busy && openWorktree(w.id)}
-      onContextMenu={(e) => openMenu(e, worktreeMenu(w), "worktree")}
-      title={w.path}
+      role="button"
       tabIndex={0}
       data-nav
+      data-id={w.id}
+      data-flip={`row:${w.id}`}
+      className="home-row"
+      data-selected={f.selected || undefined}
+      data-archived={archived || undefined}
+      data-missing={(!w.exists && !archived) || undefined}
+      title={w.path}
+      onClick={(e) => selectClick(e, w, order) || open(w)}
+      onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && open(w)}
+      onContextMenu={(e) => rowMenu(e, w)}
     >
-      <WorktreeMark w={w} />
-      <span className="name">{w.name}{w.is_main && <Star className="wt-main-star" aria-label="main worktree" />}</span>
-      <span className="muted">{repo}</span>
-      <span className="muted">{busy ? "archiving..." : archived ? "archived" : ""}</span>
-      <span className="branch">{branch}{g?.dirty ? " *" : ""}{!w.exists && !archived ? " · missing" : ""}</span>
-      <span className="agents">
-        <WorktreeLinks w={w} />
-        {w.metadata.tags.length > 0 && <span className="tag">{w.metadata.tags.map((t) => `#${t}`).join(" ")}</span>}
+      <span className="home-row-state">{f.selecting ? <span className="home-check" data-on={f.selected || undefined} aria-label={f.selected ? "selected" : "not selected"} /> : <WorktreeMark w={w} />}</span>
+      <SpaceAvatar w={w} />
+      <span className="home-row-name">
+        <span className="home-row-title">{w.name}</span>
+        {w.is_main && <Star className="wt-main-star" aria-label="main worktree" />}
+        {hasProp(o, "repo") && f.repo && <span className="home-row-repo">{f.repo}</span>}
+        {archived && <span className="home-row-repo">{w.archiving ? "archiving…" : "archived"}</span>}
       </span>
-      <span className="runtime">
-        {g && (g.insertions > 0 || g.deletions > 0) && <span><span className="ins">+{g.insertions}</span> <span className="del">−{g.deletions}</span></span>}
-      </span>
-      <span className="wt-list-lines">
-        <WorktreeLines w={w} />
-      </span>
+      {hasProp(o, "branch") && <span className="home-row-branch mono">{branch}{g?.dirty ? " *" : ""}</span>}
+      {hasProp(o, "agents") && <Agents kinds={f.kinds} />}
+      {hasProp(o, "pr") && <span className="home-row-pr mono" style={{ color: f.pr?.color }} title={f.pr ? `${f.pr.text} ${f.pr.state}` : undefined}>{f.pr?.text ?? ""}</span>}
+      {hasProp(o, "ticket") && <span className="home-row-quiet mono">{f.ticket ?? ""}</span>}
+      {hasProp(o, "tags") && (
+        <span className="home-row-tags">
+          {w.metadata.tags.map((t) => <span key={t} className="home-tag">#{t}</span>)}
+        </span>
+      )}
+      {hasProp(o, "town") && <span className="home-row-quiet">{f.town ?? ""}</span>}
+      {hasProp(o, "diff") && (
+        <span className="home-row-diff mono">
+          {g && (g.insertions > 0 || g.deletions > 0) && (
+            <>
+              <span className="ins">+{g.insertions}</span> <span className="del">−{g.deletions}</span>
+            </>
+          )}
+        </span>
+      )}
+      {hasProp(o, "machine") && <span className="home-row-quiet">{machineLabel(w)}</span>}
+      {hasProp(o, "active") && <span className="home-row-age">{w.last_active_ms ? ago(w.last_active_ms) : ""}</span>}
     </div>
+  );
+}
+
+function Board({ groups, o }: { groups: SpaceGroup[]; o: HomeOptions }) {
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  const [dragged, setDragged] = useState<Worktree | null>(null);
+  const worktrees = useStore((s) => s.worktrees);
+  const byTag = o.group === "tag";
+  const cardOf = (data: Record<string, unknown> | undefined) => ({ w: worktrees.find((x) => x.id === data?.worktreeId), from: data?.from as string | undefined });
+  const onDragStart = ({ active }: DragStartEvent) => setDragged(cardOf(active.data.current).w ?? null);
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    setDragged(null);
+    const to = over?.data.current?.key as string | undefined;
+    const { w, from } = cardOf(active.data.current);
+    if (w && from !== undefined && to !== undefined && from !== to) void setMetadata(w.id, { tags: movedTags(w.metadata.tags, from, to) });
+  };
+  const order = groups.flatMap((g) => g.items.map((w) => w.id));
+  return (
+    <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragged(null)}>
+      <div className="home-board" data-dragging={dragged ? "" : undefined}>
+        {groups.map((g) => (
+          <BoardColumn key={g.key || "all"} groupKey={g.key} droppable={byTag}>
+            <div className="home-col-head">
+              <span className="home-group-mark">
+                <GroupMark group={o.group} groupKey={g.key} />
+              </span>
+              <span className="home-group-name">{o.group === "none" ? "All" : groupLabel(g.key, o.group)}</span>
+              <span className="home-group-count">{g.items.length}</span>
+            </div>
+            <div className="home-col-cards">
+              {g.items.map((w) => <WorktreeCard key={`${g.key}|${w.id}`} w={w} column={byTag ? g.key : undefined} order={order} />)}
+            </div>
+          </BoardColumn>
+        ))}
+      </div>
+      <DragOverlay dropAnimation={null}>{dragged && <CardFace w={dragged} lifted />}</DragOverlay>
+    </DndContext>
   );
 }
 
 /** A drop between tag columns swaps the source tag for the target tag. Order inside a column stays the configured sort. */
 function BoardColumn({ groupKey, droppable, children }: { groupKey: string; droppable: boolean; children: ReactNode }) {
-  const { setNodeRef, isOver } = useDroppable({ id: `col:${groupKey}`, data: { key: groupKey }, disabled: !droppable });
+  const { setNodeRef, isOver, active } = useDroppable({ id: `col:${groupKey}`, data: { key: groupKey }, disabled: !droppable });
+  const from = active?.data.current?.from as string | undefined;
   return (
-    <section ref={setNodeRef} className={`board-col${isOver ? " board-col-over" : ""}`}>
+    <section ref={setNodeRef} className="home-col" data-over={(isOver && from !== groupKey) || undefined}>
       {children}
     </section>
   );
 }
 
+function CardFace({ w, lifted = false }: { w: Worktree; lifted?: boolean }) {
+  const f = useRowFacts(w);
+  const branch = branchText(w);
+  return (
+    <div className="home-card-face" data-lifted={lifted || undefined}>
+      <div className="home-card-top">
+        <SpaceAvatar w={w} />
+        <span className="home-card-name">{w.name}</span>
+        {w.is_main && <Star className="wt-main-star" aria-label="main worktree" />}
+        <Agents kinds={f.kinds} />
+        <span className="home-card-mark">{f.selecting ? <span className="home-check" data-on={f.selected || undefined} /> : <WorktreeMark w={w} />}</span>
+      </div>
+      <div className="home-card-sub">
+        <span className="home-card-branch mono">{branch}</span>
+        {f.pr && <span className="home-row-pr mono" style={{ color: f.pr.color }}>{f.pr.text}</span>}
+        <span className="home-row-age">{w.last_active_ms ? ago(w.last_active_ms) : ""}</span>
+      </div>
+    </div>
+  );
+}
+
 /**
- * A card with a `column` can be dragged to another tag column. A worktree with two tags has a card in each.
- * A card with a `flip` key moves with `useFlip` instead of its own entrance.
+ * A board card: the same who, state glyph and branch as a sidebar row. A card with a `column` drags to another tag
+ * column; a space with two tags has a card in each.
  */
-export function WorktreeCard({ w, column, flip }: { w: Worktree; column?: string; flip?: string }) {
-  const repo = useStore((s) => repoName(s, w.repo_id));
-  const attention = useStore((s) => worktreeStatus(w, queryContext(s)) === "needs");
-  const mark = useStore((s) => branchMark(s, w));
-  const g = w.git;
+export function WorktreeCard({ w, column, order = [] }: { w: Worktree; column?: string; order?: readonly Id[] }) {
   const archived = !!w.archived_at_ms;
-  const busy = w.archiving;
-  const sub = [repo, busy ? "archiving..." : archived ? "archived" : null].filter(Boolean).join(" · ");
-  const branch = w.detached ? `detached ${w.head.slice(0, 7)}` : (w.branch ?? "");
-  const drag = useDraggable({ id: `${column ?? ""}|${w.id}`, data: { worktreeId: w.id, from: column }, disabled: column === undefined || archived || busy });
+  const drag = useDraggable({ id: `${column ?? ""}|${w.id}`, data: { worktreeId: w.id, from: column }, disabled: column === undefined || archived || w.archiving });
+  const selected = useStore((s) => s.selection.has(w.id));
+  const needs = useStore((s) => worktreeStatus(w, queryContext(s)) === "needs");
   return (
     <div
       ref={drag.setNodeRef}
       {...drag.attributes}
       {...drag.listeners}
-      data-flip={flip}
-      className={`card${flip ? "" : " rise"}${attention ? " card-attention" : ""}${w.exists || archived ? "" : " card-missing"}${archived ? " card-archived" : ""}${busy ? " card-archiving" : ""}${drag.isDragging ? " card-dragging" : ""}`}
-      onClick={() => !archived && !busy && openWorktree(w.id)}
-      onContextMenu={(e) => openMenu(e, worktreeMenu(w), "worktree")}
-      title={[w.path, busy ? "archiving..." : null].filter(Boolean).join("\n")}
+      role="button"
+      tabIndex={0}
+      data-nav
+      data-id={w.id}
+      data-flip={`card:${column ?? ""}:${w.id}`}
+      className="home-card"
+      data-needs={needs || undefined}
+      data-selected={selected || undefined}
+      data-archived={archived || undefined}
+      data-dragging={drag.isDragging || undefined}
+      title={w.path}
+      onClick={(e) => selectClick(e, w, order) || open(w)}
+      onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && open(w)}
+      onContextMenu={(e) => rowMenu(e, w)}
     >
-      <div className="card-title">
-        <WorktreeMark w={w} />
-        <span className="name">{w.name}{w.is_main && <Star className="wt-main-star" aria-label="main worktree" />}</span>
-        <span className="card-links">
-          <WorktreeLinks w={w} />
-        </span>
-      </div>
-      {branch && (
-        <div className="card-branch" title={mark ? `${branch} — ${mark.text}` : branch}>
-          <GitBranch className={`icon branch-${mark?.tone ?? "plain"}`} aria-label={mark?.text ?? "branch"} />
-          <span className="card-branch-name">{branch}</span>
-          {g?.dirty && <span className="card-dirty" aria-label="uncommitted changes">*</span>}
-        </div>
-      )}
-      <div className="card-sub">{sub}{!w.exists && !archived && " · missing"}</div>
-      <div className="card-lines">
-        <WorktreeLines w={w} />
-      </div>
-      {w.metadata.tags.length > 0 && <div className="card-tags">{w.metadata.tags.map((t) => <span key={t} className="tag-chip">#{t}</span>)}</div>}
-      {g && (g.insertions > 0 || g.deletions > 0) && (
-        <div className="card-foot">
-          <span><span className="ins">+{g.insertions}</span> <span className="del">−{g.deletions}</span></span>
-        </div>
-      )}
+      <CardFace w={w} />
     </div>
   );
 }
+
+/** The bar at the foot of Home while spaces are selected: the count and the two common actions. */
+function SelectionBar() {
+  const count = useStore((s) => s.selection.size);
+  if (count === 0) return null;
+  const ids = () => [...getState().selection];
+  return (
+    <div className="home-selection rise" role="toolbar" aria-label="Selected spaces">
+      <span className="home-selection-count">{count} selected</span>
+      <Button size="sm" onClick={() => bulkPromptTags(ids())}>Tag…</Button>
+      <Button size="sm" onClick={() => bulkArchive(ids())}>Archive…</Button>
+      <IconButton label="Clear selection" shortcut="Esc" onClick={clearSelection}>
+        <X className="icon" />
+      </IconButton>
+    </div>
+  );
+}
+

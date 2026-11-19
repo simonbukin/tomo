@@ -23,44 +23,55 @@ checked it out, left it, or made a commit on it.
 | Repo avatar (sidebar, Home) | the image of the owner, for an `origin` remote on `github.com` |
 | Hook | `github.pr_merged`, with the same rule as the activity event; see [../hooks.md](../hooks.md) |
 | Activity | one `pr_merged` event when an answer shows a merged pull request and the cached answer did not |
-| Home, section `pull requests` | the open pull requests in each repository of Tomo that has a GitHub `origin`, and yours that merged in the last 7 days. See [Reviews](#reviews). |
+| Home, card `Pull requests for you` | the open pull requests in each repository of Tomo that has a GitHub `origin`, and yours that merged in the last 7 days. See [Reviews](#reviews). |
 | CLI | `tomo pr [worktree] [--json]`, `tomo reviews [--refresh]`, and `tomo review-open <repo> <number>` (see [cli.md](../cli.md#pr)) |
 
 ## Reviews
 
-The pull requests are a section of Home, after the spaces. There is no
-Reviews view: the palette command `Pull requests to review` opens Home at
-the section. The groups follow who acts next:
+The pull requests are a card on Home, beside "Since you left" on the All
+view. There is no Reviews view: the palette command `Pull requests to
+review` opens Home at the card. The head says `Pull requests for you` and
+how many. The groups follow who acts next:
 
 | Group | A pull request is here when |
 |---|---|
 | needs your review | `asked you`: the author asked you by name.<br>`new commits`: the author pushed after your last review, and that review did not approve.<br>`asked your team`: the author asked a team that you are in. |
 | your pull requests | you wrote it, and it is open (`why: mine`) |
 | recently merged | you wrote it, and it merged in the last 7 days (`why: merged`), the newest first. A search (`is:pr is:merged author:@me`) finds them, so the pull requests of other authors do not fill the page. |
-| other open pull requests | you reviewed it, it has approval, or it does not involve you. The group starts closed. |
+| other open pull requests | you reviewed it, it has approval, or it does not involve you. |
 
-In a group, a draft comes after the others, then the newest activity comes
-first. Activity is the last commit, or the last comment or review of a
-person; a bot does not count.
+The card lists the first two groups, the ones for you. The other two wait
+behind `Show N more`. In a group, a draft comes after the others, then the
+newest activity comes first. Activity is the last commit, or the last
+comment or review of a person; a bot does not count.
 
-A row shows the icon (red for a problem, amber when it waits for you, green
-when approved, purple when merged), the title, the number, the author, why it
-is here, the size, then the facts, the worst first: `conflicts`,
-`changes asked`, the checks (`checks fail`, `checks run`, `checks pass`), the
-approvals, the comments, and `draft`. Then the age: the last activity, or
-when it merged.
+A row shows the author's two letters, the title, then the number, the repo,
+and the age: the last activity, or when it merged. The number is red for a
+problem, amber when it waits for you, and green when approved. The tooltip
+adds the author, why it is here, and the facts, the worst first:
+`conflicts`, `changes asked`, the checks, the approvals, the comments, and
+`draft`. The button at the right says what happens:
 
-- A click on the row, or Enter, opens it on GitHub.
-- The play button, or `r` on the row, calls `review_open`, then starts
-  Claude in a new tab of that space with a review prompt. On your own pull
-  request, the prompt asks to fix the review comments and the failed checks.
-  When the space existed and an agent runs in it, Tomo only opens the space.
-  A merged pull request has no play button, and `review_open` refuses it.
-- Up and Down move between the rows, as everywhere on Home.
+- `Review in a space` for the pull request of another person.
+- `Fix in a space` for your own.
+- `Go to space` when a space has its branch already.
+
+- A click on the row, or Return, opens it on GitHub.
+- The button, or `r` on the row, calls `review_open`, then starts Claude in
+  a new tab of that space with a review prompt. On your own pull request,
+  the prompt asks to fix the review comments and the failed checks. When
+  the space existed and an agent runs in it, Tomo only opens the space. A
+  merged pull request has no button, and `review_open` refuses it.
+- Up and Down move between the rows.
 - The refresh button calls `review_list` with `refresh: true`. The rows
-  stay while it runs; the head says `updating`.
-- With nothing to show, the section is one quiet line:
-  `No pull requests need you.`, or why GitHub is not available.
+  stay while it runs; the head says `Updating`.
+- While the list loads, three skeleton rows show.
+- Without a gh login, one line says `Log in to GitHub to see reviews`, with
+  the command `gh auth login`; a click copies it. Without gh, the line says
+  `Install gh to see reviews`, with `brew install gh`. Another reason shows
+  as `GitHub is not available: …`.
+- With nothing for you, the card is one quiet line: `No pull requests need
+  you.`
 
 The "since you left" summary on Home gets a line for a review that someone
 asked for after the mark, for a pull request of yours that opened, and for

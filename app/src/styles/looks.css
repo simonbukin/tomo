@@ -243,76 +243,11 @@
    is pill rows in an 8px inset with no rules, and meta text is in the text face with even digits. */
 [data-look="herdr"] .center { background: var(--canvas); }
 [data-look="herdr"] .home { margin: var(--pane-pad); border-radius: var(--pane-radius); background: var(--bg); box-shadow: var(--pane-frame); }
-[data-look="herdr"] :is(.home-bar, .home-lenses) { align-items: center; gap: 6px; height: 44px; padding: 0 8px; box-shadow: none; color: var(--fg-2); }
-[data-look="herdr"] :is(.home-bar, .home-lenses) > * { align-self: center; box-shadow: none; }
 [data-look="herdr"] .skeleton-row { margin: 0 8px; padding: 0 10px; border-bottom: none; }
-[data-look="herdr"] .home-bar > :is(.ghost, button) { height: 28px; padding: 0 10px; border-radius: var(--control-radius); color: var(--fg-2); }
-[data-look="herdr"] .home-bar > :is(.ghost, button):hover { background: var(--tint-hover); color: var(--fg); }
-[data-look="herdr"] .home-bar > .faint { padding-left: 4px; font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
-[data-look="herdr"] .home-search { align-self: center; height: 30px; padding: 0 10px; border-radius: 8px; background: var(--chrome); box-shadow: inset 0 0 0 1px var(--line); }
-[data-look="herdr"] .home-search input { height: 30px; background: none; }
-[data-look="herdr"] .home-search:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
 [data-look="herdr"] .segmented { align-self: center; gap: 2px; padding: 3px; border-radius: 8px; background: var(--chrome); box-shadow: none; }
 [data-look="herdr"] .seg { height: 24px; min-height: 24px; padding: 0 10px; border-radius: 6px; font-weight: 500; }
 [data-look="herdr"] .seg:hover { background: none; color: var(--fg); }
 [data-look="herdr"] .segmented > .glide { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
-[data-look="herdr"] .scope-home { padding: 16px 18px 12px; box-shadow: none; }
-[data-look="herdr"] :is(.scope-kind, .scope-path) { font-family: var(--font-ui); }
-[data-look="herdr"] .scope-actions { gap: 6px; height: auto; margin: 12px 0 0; box-shadow: none; }
-[data-look="herdr"] .scope-actions > :is(*, button.link) { height: 28px; padding: 0 10px; border-radius: var(--control-radius); }
-[data-look="herdr"] .scope-actions > :not(.btn-default, .primary) { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
-[data-look="herdr"] .home .section-label { height: 34px; padding: 0 10px; box-shadow: none; font-size: 11.5px; font-weight: 500; color: var(--fg-3); }
-/* Pull requests on Home: group heads like the section heads, rows as pills, the facts as soft round tags. */
-[data-look="herdr"] .review-group-head { height: 30px; padding: 0 10px; border-radius: var(--row-radius); box-shadow: none; font-size: 11.5px; font-weight: 500; color: var(--fg-3); }
-[data-look="herdr"] .review-group-head:hover { background: var(--tint-hover); color: var(--fg); }
-[data-look="herdr"] .review-group + .review-group { margin-top: 6px; }
-[data-look="herdr"] .review-row { min-height: 50px; padding: 0 10px; border-radius: var(--row-radius); box-shadow: none; }
-[data-look="herdr"] .review-row:hover { background: var(--tint-hover); }
-[data-look="herdr"] .review-title { font-size: 13px; }
-[data-look="herdr"] :is(.review-number, .review-size, .review-age) { font-family: var(--font-ui); }
-[data-look="herdr"] .review-fact { height: 20px; padding: 0 8px; border-radius: 10px; box-shadow: none; background: var(--tint-hover); font-size: 11px; font-weight: 500; line-height: 20px; }
-[data-look="herdr"] .review-fact[data-tone="good"] { background: color-mix(in srgb, var(--success) 13%, transparent); }
-[data-look="herdr"] .review-fact[data-tone="bad"] { background: color-mix(in srgb, var(--danger) 14%, transparent); box-shadow: none; }
-[data-look="herdr"] .review-fact[data-tone="wait"] { background: color-mix(in srgb, var(--working) 13%, transparent); }
-[data-look="herdr"] .review-actions .btn-icon { width: 28px; height: 28px; border-radius: var(--control-radius); }
-[data-look="herdr"] .review-actions .review-start { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
-[data-look="herdr"] :is(.review-keys, .review-updated) { font-size: 11.5px; }
-[data-look="herdr"] .home-sec-aside .btn-icon { width: 26px; height: 26px; border-radius: var(--control-radius); }
-/* The Home overview: each section a run of pill rows in the 8px inset, with no rules; the meta in the text face. */
-[data-look="herdr"] .home-sec { padding: 0 8px; }
-[data-look="herdr"] .home-sec + .home-sec { margin-top: 14px; }
-[data-look="herdr"] .home .home-sec-head { height: 34px; padding: 0 10px; }
-[data-look="herdr"] .home-sec-when { font-family: var(--font-ui); font-size: 11.5px; font-weight: 400; }
-[data-look="herdr"] .home-sec-link { height: 26px; padding: 0 8px; border-radius: var(--control-radius); color: var(--fg-3); font-size: 11.5px; font-weight: 500; }
-[data-look="herdr"] .home-sec-link:hover { background: var(--tint-hover); color: var(--fg); }
-[data-look="herdr"] .home-sec-count { font-family: var(--font-ui); }
-[data-look="herdr"] .home-quiet { padding: 0 10px; line-height: 32px; }
-[data-look="herdr"] :is(.since-row, .space-line, .reopen-chip) { border-radius: var(--row-radius); box-shadow: none; transition: none; }
-[data-look="herdr"] .since-row { height: 32px; padding: 0 10px; }
-[data-look="herdr"] :is(.since-row:hover:not(:disabled), .space-line:hover, .reopen-chip:hover) { background: var(--tint-hover); }
-[data-look="herdr"] .space-line { height: 34px; padding: 0 10px; }
-[data-look="herdr"] .space-line-name { font-weight: 500; }
-[data-look="herdr"] .since-count { font-size: 11.5px; }
-[data-look="herdr"] :is(.since-age, .reopen-chip-age, .space-line-age, .space-line-where) { font-family: var(--font-ui); }
-[data-look="herdr"] .since-row .mark, [data-look="herdr"] .since-row .state { justify-self: center; }
-[data-look="herdr"] .home-machine { height: 30px; padding: 0 4px 0 10px; box-shadow: none; }
-[data-look="herdr"] .home-machine .btn-icon { width: 26px; height: 26px; border-radius: var(--control-radius); }
-[data-look="herdr"] .home-machine-name { font-weight: 500; }
-[data-look="herdr"] .reopen-grid { gap: 2px 8px; }
-[data-look="herdr"] .reopen-chip { height: 32px; padding: 0 10px; }
-[data-look="herdr"] .reopen-chip .space-avatar { width: 18px; height: 18px; font-size: 10.5px; }
-[data-look="herdr"] :is(.scope-cards, .board-cards) { gap: 8px; padding: 8px; }
-[data-look="herdr"] :is(.scope-cards, .board-cards) > :is(.card, .card-new), [data-look="herdr"] .board-col { box-shadow: none; }
-[data-look="herdr"] .card { padding: 10px 12px 12px; border-radius: var(--pane-radius); background: var(--chrome); box-shadow: inset 0 0 0 1px var(--line); transition: none; }
-[data-look="herdr"] .card:hover { background: color-mix(in srgb, var(--fg) 4%, var(--chrome)); }
-[data-look="herdr"] .card-attention::after { border-radius: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--waiting) 55%, transparent); }
-[data-look="herdr"] :is(.card-sub, .card-branch) { font-family: var(--font-ui); }
-[data-look="herdr"] .card-new { border-radius: var(--pane-radius); box-shadow: inset 0 0 0 1px var(--line); }
-[data-look="herdr"] .card-new:hover { background: var(--tint-hover); color: var(--fg); }
-[data-look="herdr"] .wt-list-row { margin: 0 8px; padding: 0 10px; border-radius: var(--row-radius); background: none; box-shadow: none; }
-[data-look="herdr"] .wt-list-row:hover { background: var(--tint-hover); }
-[data-look="herdr"] :is(.wt-list-row .branch, .home-bar > .chip) { font-family: var(--font-ui); }
-[data-look="herdr"] .home-bar > .chip { height: 24px; padding-left: 8px; border-radius: var(--control-radius); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
 /* ---- Settings: a card on the canvas like the other views. The sections are pill rows like the sidebar. A setting
    is a row of at least 52px: its name on the left in the text color, its control on the right, a hairline above. */
 [data-look="herdr"] .settings-page { margin: var(--pane-pad); border-radius: var(--pane-radius); background: var(--bg); box-shadow: var(--pane-frame); overflow: hidden; }

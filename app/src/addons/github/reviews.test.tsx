@@ -13,7 +13,7 @@ const { applyFrame } = await import("../../daemonSync");
 const { defaultUi } = await import("../../uiState");
 const { Reviews } = await import("./Reviews");
 const { Sidebar } = await import("../../Sidebar");
-const { prFacts, prTone, reviewCount, reviewGroups, reviewNews, reviewPrompt, reviewWorktree } = await import("./reviewModel");
+const { forYou, initials, notForYou, prFacts, prTone, reviewAction, reviewBlock, reviewCount, reviewGroups, reviewNews, reviewPrompt, reviewWorktree } = await import("./reviewModel");
 
 const review = (number: number, patch: Partial<ReviewPr> = {}): ReviewPr => ({
   repo_id: "r1",
@@ -123,6 +123,28 @@ describe("review model", () => {
     expect(reviewNews(undefined, [], 0)).toEqual([]);
   });
 
+  it("lists the ones for you first, then the rest", () => {
+    const prs = [review(1, { why: "other" }), review(2, { why: "mine" }), review(3, { why: "requested" }), review(4, { why: "merged", merged_ms: 1 })];
+    expect(forYou(prs).map((p) => p.number)).toEqual([3, 2]);
+    expect(notForYou(prs).map((p) => p.number)).toEqual([4, 1]);
+  });
+
+  it("tells a missing login and a missing gh from another reason", () => {
+    const off = (reason: string | null) => reviewBlock({ available: false, reason, prs: [], fetched_at_ms: 1 });
+    expect(off("gh: To get started, run gh auth login")).toEqual({ kind: "login" });
+    expect(off("gh is not installed")).toEqual({ kind: "missing" });
+    expect(off("rate limited")).toEqual({ kind: "other", reason: "rate limited" });
+    expect(reviewBlock(list([]))).toBeNull();
+  });
+
+  it("gives the author two letters, and each row the action that says what happens", () => {
+    expect([initials("ana-kim"), initials("jo_rivera"), initials("you"), initials("")]).toEqual(["AK", "JR", "YO", "?"]);
+    expect(reviewAction(review(1, { why: "requested" }), false)).toBe("Review in a space");
+    expect(reviewAction(review(1, { why: "mine" }), false)).toBe("Fix in a space");
+    expect(reviewAction(review(1, { why: "mine" }), true)).toBe("Go to space");
+    expect(reviewAction(review(1, { why: "merged" }), false)).toBeNull();
+  });
+
   it("types no control key of the author into the agent, and puts the title last as data", () => {
     const pr = review(9, { title: "Fix\r/exit\u001b[201~\u009b\u007fnow", author: "ana\n", url: "https://github.com/acme/acme/pull/9\u0003" });
     const prompt = reviewPrompt(pr);
@@ -134,15 +156,21 @@ describe("review model", () => {
 });
 
 describe("pull requests on Home", () => {
-  it("asks the daemon for the list when it mounts and shows each group, the others closed", async () => {
+  it("shows three skeleton rows while it loads", () => {
+    render(<Reviews />);
+    expect(screen.getByRole("status", { name: "Loading pull requests" }).children).toHaveLength(3);
+  });
+
+  it("asks the daemon for the list when it mounts and shows the ones for you, the rest behind Show more", async () => {
     replies.review_list = list([review(1, { why: "requested", title: "Add the parser" }), review(2), review(3, { why: "mine", title: "My change" })]);
     render(<Reviews />);
     expect(vi.mocked(rpc).mock.calls.find(([m]) => m === "review_list")).toEqual(["review_list", { refresh: false }]);
     expect(await screen.findByText("Add the parser")).toBeTruthy();
-    expect(screen.getByText("asked you")).toBeTruthy();
     expect(screen.getByText("My change")).toBeTruthy();
-    expect(screen.queryByText("Fix the thing 2"), "the others start closed").toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /other open pull requests/ }));
+    expect(document.querySelector(".home-sec-n")?.textContent).toBe("2");
+    expect(screen.getByRole("button", { name: "Fix in a space" })).toBeTruthy();
+    expect(screen.queryByText("Fix the thing 2"), "the others start hidden").toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show 1 more" }));
     expect(screen.getByText("Fix the thing 2")).toBeTruthy();
   });
 
@@ -194,7 +222,8 @@ describe("pull requests on Home", () => {
   it("has no button to review a merged pull request", async () => {
     replies.review_list = list([review(8, { why: "merged", merged_ms: Date.now() })]);
     render(<Reviews />);
-    await screen.findByText("Fix the thing 8");
+    fireEvent.click(await screen.findByRole("button", { name: "Show 1 more" }));
+    expect(screen.getByText("Fix the thing 8")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /in a space/ })).toBeNull();
   });
 
@@ -205,16 +234,21 @@ describe("pull requests on Home", () => {
     let finish = () => {};
     vi.mocked(rpc).mockImplementationOnce(() => new Promise((done) => (finish = () => done(list([review(1, { why: "requested" })])))));
     fireEvent.click(screen.getByRole("button", { name: "Refresh pull requests" }));
-    expect(screen.getByText("updating")).toBeTruthy();
+    expect(screen.getByText("Updating")).toBeTruthy();
     expect(screen.getByText("Fix the thing 1")).toBeTruthy();
     await act(async () => finish());
     expect(screen.getByText("Fix the thing 1")).toBeTruthy();
   });
 
-  it("says why GitHub is not available, and is quiet when nothing is open", async () => {
-    replies.review_list = { available: false, reason: "gh is not installed", prs: [], fetched_at_ms: 1 };
+  it("asks for a login with the command, says why GitHub is not available, and is quiet when nothing is open", async () => {
+    replies.review_list = { available: false, reason: "gh: To get started, run gh auth login", prs: [], fetched_at_ms: 1 };
     render(<Reviews />);
-    expect(await screen.findByText("GitHub is not available: gh is not installed")).toBeTruthy();
+    expect(await screen.findByText("Log in to GitHub to see reviews")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "gh auth login" })).toBeTruthy();
+    cleanup();
+    replies.review_list = { available: false, reason: "rate limited", prs: [], fetched_at_ms: 1 };
+    render(<Reviews />);
+    expect(await screen.findByText("GitHub is not available: rate limited")).toBeTruthy();
     cleanup();
     replies.review_list = list([]);
     render(<Reviews />);

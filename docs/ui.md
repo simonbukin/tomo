@@ -80,6 +80,10 @@ and a group with nothing in it does not show:
    and its facts, and the short text at the right (`#412`). A click opens the
    link, and a right click gives Open, Copy link, and Copy. The servers of the
    space show as port chips with `↗`.
+A Home row and a Home board card keep their own dense layout: one line for a
+row, two for a card. They show the same who (the tile and the agent logos),
+the same state glyph (`WorktreeMark`), and the same branch as the sidebar row.
+The sentence of a state is in the tooltip.
 
 Session ids, kill, and subagents are in the right panel.
 
@@ -153,53 +157,115 @@ click on a head gives the sort, `show hidden repos`, `add repository…`, and
 
 ## Home
 
-Home answers "where was I". The global views are `home`, `worktree`, and
-`settings`, and the views of addons. Activity, Agents, and Apps are not
-views: their data shows on Home, on the rows, and in the palette. A saved
-`view` that is not a view now opens Home.
+Home answers "where was I" and "which spaces are these". The global views
+are `home`, `worktree`, and `settings`, and the views of addons. Activity,
+Agents, and Apps are not views: their data shows on Home, on the rows, and
+in the palette. A saved `view` that is not a view now opens Home.
 
-With no search, no filter, and no scope, Home shows these sections, in this
-order (`app/src/HomeOverview.tsx`). Loose spaces are enough: Home shows
-`No repositories yet.` only when there is no repository and no active space.
+Home is built around filtering (`app/src/Home.tsx`). From the top:
 
-1. **Since you left.** `now` lists what needs you and what ended without
-   you: waiting agents, open checkpoints, crashes, finished turns, and agents
-   that died unseen. The worst comes first: needs you, failed, finished. Then
-   come the news after the mark, the newest first: the events whose kind view
-   has `since: true` (`hook_failed`, `action_crashed`, `pr_merged`), and the
-   lines of the `homeSince` addon slot. The head shows the counts. Six lines
-   show, then `show N more`. With nothing to show, one line says
-   `Nothing new since 14:02.` A click goes to the pane, the space, the
-   address, or a section of Home.
-2. **Spaces.** The open spaces of this Mac, then of each machine, with the
-   state of each machine. A machine with no open space still has its head.
-   In a machine, a space that needs you comes first, then failed, working,
-   finished, then the most recently used. A row is one line: the avatar with
-   the lead mark, the name, the repo and the branch, what the lead agent
-   does (`Claude needs you`), the links, and the age.
-3. **Reopen.** The six most recently used closed spaces, and `all N closed`,
-   which opens the Reopen mode of ⌘N. `import a session` opens the Import
-   mode, with the number of sessions that `session_scan` finds on this Mac.
-4. **The sections of addons** (`homeSections`), such as the pull requests of
-   the GitHub addon. See [features/github.md](features/github.md#reviews).
+1. **The bar.** The views on the left, each with its count, then `+`.
+   Search, Filter, and Display on the right.
+2. **The chip row**, when a chip or a search is on. Each chip, then `+`,
+   then `9 of 23`, `Clear`, and `Save as view` when the chips or the
+   display differ from the selected view.
+3. **The overview**, only on the All view with no chip and no search:
+   "Since you left" beside the sections of addons, such as "Pull requests
+   for you".
+4. **The spaces**, as a list or a board.
+5. **Reopen**, on the All view: the six most recently used closed spaces.
+
+### Views
+
+A view is a saved filter. `All` and `Needs you` are built in. Needs you is
+"Agent state is waiting, exited", like the needs-you group of the sidebar.
+`Save as view` and `+` keep the chips, the grouping, the order, and the
+properties, and add a tab. The name is edited in place:
+Return keeps it, Escape drops it. Double-click a saved tab to rename it.
+Right-click it to rename or delete it. The selected tab slides (160 ms).
+A view tab counts the spaces that its chips leave, before a search.
+
+The views live in `ui.home` and pass `sanitizeHome` in `uiState.ts`. The
+repo or tag page of the old Home loads as a saved view with no name; its
+tab is named after its one value (`tomo`, `#sidebar`, `On jimbo`). The old
+filters load as chips.
+
+### Filter
+
+`F` or the Filter button opens the field list: Agent state, Agent, Repo,
+Tag, Machine, Pull request, Branch, Last active, and Archived. Typed text
+finds fields and values together: `wai` finds `Agent state › waiting`. A
+field shows its values with a checkbox and a live count: how many spaces
+the value would leave, given the other chips. Space or Return toggles the
+highlighted value. Backspace in an empty field goes back to the fields.
+`Switch to is not` turns the chip over.
+
+A chip reads as a sentence: field, `is` or `is not`, values, `×`. The
+field and the values open the values; the verb flips; `×` removes the
+chip. Values in one chip are any of. Different chips must all match. An
+archived space shows only with Show archived on, or with a chip on
+Archived. The rules are pure functions in `app/src/homeQuery.ts`
+(`valuesOf`, `filterSpaces`, `valueCounts`, `findInFilter`) with unit
+tests. The pull request of a space comes from its links, so the GitHub
+addon supplies it.
+
+### Display
+
+Layout (List or Board), Grouping (Agent state, Repo, Tag, Machine, or none),
+Ordering (Last active, Created, Name), the toggles Show archived, Show main
+worktrees, and Show empty groups, then the properties: Repo, Branch, Agents,
+PR, Tags, Machine, Last active, Town, Ticket, and Diff. A property is a
+fixed column of a row (`listColumns` in `app/src/homeScope.ts`); the repo
+sits quietly after the name.
+
+### List and board
+
+A row is one line, 40 px: the state glyph, the tile, the name, then one
+column for each property that shows. A group head has a chevron, the glyph
+of its state, the name, and the count. A click folds the group with an
+eased motion; the folds stay in `ui.home.collapsed`.
+
+The board has one column for each group. A card shows the same who, state
+glyph, and branch as a sidebar row. Grouped by tag, a drag of a card to
+another column moves its tag: the source tag goes, the target tag comes.
+A drop on `no tag` only removes the source tag. A space with two tags has a
+card in each column. A dragged card lifts with no tilt, and the column it
+will land in lights up.
+
+### Keys
+
+When no field has the focus: `/` search, `F` filter, `J` and `K` move down
+and up the rows, `X` selects the row, Return opens it, `⇧F` clears the chips
+and the search, `1` to `9` switch views, and Escape clears the selection.
+Cmd-click and Shift-click select too. While spaces are selected, the state
+column shows a checkbox, and a bar at the foot says `3 selected` with
+`Tag…`, `Archive…`, and `×`. Right-click a selected row for the rest.
+
+### Since you left
+
+The overview card lists what needs you and what ended without you: waiting
+agents, open checkpoints, crashes, finished turns, and agents that died
+unseen. The worst comes first: needs you, failed, finished. Then come the
+news after the mark, the newest first: the events whose kind view has
+`since: true` (`hook_failed`, `action_crashed`, `pr_merged`), and the lines
+of the `homeSince` addon slot. The head says how long you were away
+(`2h 14m ago`) and the counts (`1 need you`, `3 new`). Five lines show,
+then `Show N more`. A click goes to the pane, the space, the address, or a
+section of Home.
 
 The mark of the summary is `homeSeenMs` in UI state. Tomo sets it when the
 person leaves Home (`setUi` changes `view` from `home`) and when the window
-loses focus. A search or a scope inside Home hides the overview and does not
-move the mark. While Home shows, the mark stays the same, so a line does not
-leave while a person reads it. When the window gets focus back after 60 s or
-more, the summary starts from the moment that it lost focus. With no mark yet, the summary looks back 12 h. The
-pure rules are in `app/src/sinceYouLeft.ts` with unit tests.
-
-A search, a filter, or a scope (a repo or a tag) shows the list or the board
-of worktrees as before. Up and Down move the focus between the rows of Home,
-Home and End go to the first and the last row, and Down in the search field
-goes to the first row (`app/src/listKeys.ts`). Enter opens the row.
+loses focus. A filter or a search inside Home hides the overview and does
+not move the mark. While Home shows, the mark stays the same, so a line does
+not leave while a person reads it. When the window gets focus back after
+60 s or more, the summary starts from the moment that it lost focus. With
+no mark yet, the summary looks back 12 h. The pure rules are in
+`app/src/sinceYouLeft.ts` with unit tests.
 
 The palette keeps `Since you left` (the command `activity`) and
-`Pull requests to review` (`reviews`). Each opens Home at its section.
-`tomo activity` prints the events, and the palette search finds an activity
-detail.
+`Pull requests to review` (`reviews`). Each opens the All view of Home at
+its section. `tomo activity` prints the events, and the palette search
+finds an activity detail.
 
 The store loads 200 events with `activity_list` when Home opens, prepends
 `activity_added` events, and keeps at most 500 in memory. Every daemon call
@@ -351,11 +417,7 @@ so a branch name from a pull request works with one paste.
   before the file name while the buffer has edits. See [editor.md](editor.md).
 - Rest the pointer on a background terminal tab to see the last lines of
   its output (`pane_tail`, plain text, no terminal rendering).
-- Home board: group by `tag` gives one column for each tag and one column
-  for no tag. A worktree with two tags has a card in each column. Drag a
-  card from column A to column B to replace tag A with tag B. A drop on the
-  no-tag column only removes tag A. The order inside a column stays the
-  configured sort.
+- Home board: see "List and board" under Home.
 
 Keyboard parity (palette group `Tabs`, defaults in
 [data-model.md](data-model.md)): `move_tab_left` and `move_tab_right`.
@@ -416,7 +478,7 @@ attention list.
 
 `useAgentSeen` in `app/src/agentSeen.ts` calls `agent_seen` when an agent
 pane has focus in a focused, visible window. When the turn ends while you
-look, it waits 1.5 s first, so the done mark is visible. A sidebar row, a Home card, and a Home list row each grow one 20px line
+look, it waits 1.5 s first, so the done mark is visible. A sidebar row grows one 20px line
 for each subagent, one level in under its agent. They show every subagent,
 with no count of the rest.
 
@@ -701,9 +763,9 @@ reduce` no cover is drawn and text changes at once.
   while it refreshes.
 - **Empty.** Use `EmptyState` from `app/src/states.tsx`: one short sentence,
   an optional detail, at most one action. Home shows `No repositories yet.`,
-  `No active worktrees.`, or `No worktrees match.` A Home section with
-  nothing in it shows one quiet line, such as `No closed spaces.` The copy of
-  the empty states lives in `emptyStates.ts`.
+  `No active spaces.`, or `No spaces match.` A Home section with nothing in
+  it shows one quiet line, such as `No pull requests need you.` The choice of
+  the empty state lives in `emptyStates.ts`.
 - **Error.** Show the error on the object that failed. A dialog shows
   `InlineError` above its buttons. A failed archive, restore, or Action run
   puts the reason on the worktree row in the sidebar and on Home, under the
@@ -720,7 +782,7 @@ reduce` no cover is drawn and text changes at once.
   area of at least 24 px. The visual size stays compact. Resize handles are
   8 px wide.
 - Lists scroll inside their panel with `overscroll-behavior: contain`. The
-  page itself never scrolls. Home rows drop the branch and diff columns
+  page itself never scrolls. Home rows drop the branch, tag, PR, and diff columns
   below 760 px, so Home has no horizontal scroll bar.
 
 ## Shell geometry

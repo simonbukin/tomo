@@ -118,27 +118,48 @@ export interface UiState {
   homeSeenMs: number | null;
 }
 
-export type FilterKind = "repo" | "tag" | "agent" | "archived" | "attention";
+/** A property of a space that Home filters on. */
+export type HomeField = "state" | "agent" | "repo" | "tag" | "machine" | "pr" | "branch" | "active" | "archived";
 
-export interface Filter {
-  kind: FilterKind;
-  value: string;
+/** One filter chip: a field, is or is not, then values. Values in one chip are any of; chips are all of. */
+export interface HomeChip {
+  field: HomeField;
+  negate: boolean;
+  values: string[];
 }
 
-/** Which slice of the workspace Home shows. A scope filters; it names no new object. */
-export type HomeScope =
-  | { kind: "all" }
-  | { kind: "repo"; repoId: Id }
-  | { kind: "tag"; tag: string };
+export type HomeGroup = "state" | "repo" | "tag" | "machine" | "none";
+
+export type HomeOrder = "recent" | "created" | "name";
+
+/** A column of a Home row and a line of a Home card. */
+export type HomeProperty = "repo" | "branch" | "agents" | "pr" | "tags" | "machine" | "active" | "town" | "ticket" | "diff";
+
+/** A saved filter: a tab across the top of Home. */
+export interface HomeView {
+  id: string;
+  name: string;
+  chips: HomeChip[];
+  group: HomeGroup;
+  order: HomeOrder;
+  properties: HomeProperty[];
+}
 
 export interface HomeOptions {
   query: string;
-  scope: HomeScope;
-  filters: Filter[];
-  view: "list" | "board";
-  sort: "recent" | "created" | "name";
-  group: "tag" | "repo" | "none";
+  /** The id of the view tab that is selected. The chips and the display below can differ from it until saved. */
+  view: string;
+  chips: HomeChip[];
+  group: HomeGroup;
+  order: HomeOrder;
+  properties: HomeProperty[];
+  layout: "list" | "board";
   showArchived: boolean;
+  showEmpty: boolean;
+  /** The views that the person saved, after the built-in ones. */
+  views: HomeView[];
+  /** Group keys whose rows are folded. */
+  collapsed: string[];
 }
 
 export type Frame = { seq: number; event: string; data?: unknown };

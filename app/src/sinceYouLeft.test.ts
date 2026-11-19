@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AWAY_MS, FIRST_LOOK_BACK_MS, markOnLeave, sinceLabel, sinceOnReturn, sinceStart, sinceYouLeft, type KindRule, type SinceInput, type SinceItem } from "./sinceYouLeft";
+import { AWAY_MS, awayFor, FIRST_LOOK_BACK_MS, markOnLeave, sinceLabel, sinceOnReturn, sinceStart, sinceYouLeft, type KindRule, type SinceInput, type SinceItem } from "./sinceYouLeft";
 import type { ActivityEvent, AgentPresence, AgentState, AttentionItem } from "./types";
 
 const agent = (pane: string, state: AgentState, over: Partial<AgentPresence> = {}): AgentPresence =>
@@ -130,5 +130,12 @@ describe("sinceLabel", () => {
     expect(sinceLabel(new Date(2026, 10, 18, 14, 2).getTime(), now)).toBe("14:02");
     expect(sinceLabel(new Date(2026, 10, 17, 18, 10).getTime(), now)).toBe("yesterday 18:10");
     expect(sinceLabel(new Date(2026, 10, 14, 9, 30).getTime(), now)).toBe("Sat 14 Nov 09:30");
+  });
+});
+
+describe("awayFor", () => {
+  it("says how long the person was away in minutes, hours and minutes, or days", () => {
+    const MIN = 60_000;
+    expect([0, 14, 60, 134, 24 * 60 + 5].map((m) => awayFor(0, m * MIN))).toEqual(["now", "14m", "1h", "2h 14m", "1d"]);
   });
 });

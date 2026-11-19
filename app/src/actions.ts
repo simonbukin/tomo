@@ -54,9 +54,9 @@ export async function openWorktree(worktreeId: Id, paneId?: Id): Promise<void> {
 /** The element id of a Home section, so a command can scroll to it. */
 export const homeSectionId = (id: string): string => `home-${id}`;
 
-/** Shows Home with no search and no scope, then scrolls to one of its sections and focuses its first row. */
+/** Shows the All view of Home with no search and no filter, then scrolls to one of its sections and focuses its first row. */
 export function showHomeSection(id: string): void {
-  setUi({ view: "home", home: { ...getState().ui.home, scope: { kind: "all" }, query: "", filters: [] } });
+  setUi({ view: "home", home: { ...getState().ui.home, view: "all", query: "", chips: [] } });
   window.requestAnimationFrame(() =>
     window.requestAnimationFrame(() => {
       const section = document.getElementById(homeSectionId(id));
@@ -623,7 +623,7 @@ export const actions: Action[] = [
   { id: "new_worktree_here", label: "New worktree in this repo...", run: () => setState({ dialog: { kind: "create-worktree", repoId: currentWorktree()!.repo_id } }), whenWorktree: true },
   { id: "hide_repo", label: "Hide this repo", run: () => setRepoHidden(currentWorktree()!.repo_id, true), whenWorktree: true, when: () => !getState().ui.hiddenRepos.includes(currentWorktree()?.repo_id ?? "") },
   { id: "unhide_repo", label: "Unhide this repo", run: () => setRepoHidden(currentWorktree()!.repo_id, false), whenWorktree: true, when: () => getState().ui.hiddenRepos.includes(currentWorktree()?.repo_id ?? "") },
-  { id: "toggle_board", label: "Home: toggle board / list", run: () => setUi({ home: { ...getState().ui.home, view: getState().ui.home.view === "board" ? "list" : "board" }, view: "home" }) },
+  { id: "toggle_board", label: "Home: toggle board / list", run: () => setUi({ home: { ...getState().ui.home, layout: getState().ui.home.layout === "board" ? "list" : "board" }, view: "home" }) },
   { id: "show_archived", label: "Show archived worktrees", run: () => setUi({ showArchivedInSidebar: true, home: { ...getState().ui.home, showArchived: true } }) },
   { id: "hide_archived", label: "Hide archived worktrees", run: () => setUi({ showArchivedInSidebar: false, home: { ...getState().ui.home, showArchived: false } }) },
   { id: "clear_selection", label: "Clear selection", run: clearSelection, when: () => getState().selection.size > 0 },
