@@ -193,6 +193,12 @@ fn daemon_connected(link: State<'_, Arc<Link>>) -> bool {
     link.tx.lock().unwrap().is_some()
 }
 
+/// Starts the daemon now, for "Try again" in the bottom bar. The connect loop picks it up.
+#[tauri::command]
+fn daemon_start() {
+    start_daemon();
+}
+
 /// Writes the image on a pasteboard to the file in argv[0] as PNG. argv[1] names a private pasteboard for tests;
 /// without it the script reads the general clipboard. Many apps put only TIFF on the pasteboard, so TIFF is converted.
 const SAVE_PASTEBOARD_PNG: &str = r#"ObjC.import('AppKit');
@@ -390,6 +396,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             rpc,
             daemon_connected,
+            daemon_start,
             clipboard_image,
             open_folder,
             splash_ready,

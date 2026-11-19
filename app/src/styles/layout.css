@@ -43,20 +43,36 @@
 .center { grid-area: center; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
 .center-empty { flex: 1; display: flex; align-items: center; justify-content: center; }
 
-/* ---- worktree identity row: name, branch, and tags, then the actions as cells */
-.wt-header { display: flex; align-items: stretch; flex: 1; min-width: 0; }
-.wt-header-name { display: flex; align-items: center; padding: 0 0 0 var(--inset); font-size: var(--fs-3); font-weight: 700; color: var(--fg); white-space: nowrap; }
-.wt-header-branch { display: flex; align-items: center; padding: 0 0 0 var(--inset); font-family: var(--font-meta); font-weight: 400; font-size: var(--fs-1); color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.wt-header-tags { display: flex; align-items: center; padding: 0 var(--inset); min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-weight: 400; font-size: var(--fs-1); color: var(--fg-2); white-space: nowrap; }
-.actionbar { margin-left: auto; display: flex; align-items: stretch; flex: none; }
-.actionbar > * { box-shadow: inset 1px 0 0 var(--line); }
-.actionbar .btn, .actionbar button { height: var(--head-h); padding: 0 var(--inset); color: var(--fg); font-weight: 500; }
-.actionbar .btn-icon { width: var(--head-h); padding: 0; color: var(--fg-2); }
-.action-btn { position: relative; }
-.action-btn .state { margin-right: 2px; }
+/* ---- the space's head: one row with who, a rule, the tabs and the new tab button, then the actions. Nothing in it
+   moves when tabs are added: the tabs scroll sideways inside their own box, and the new tab button stays at their end. */
+.wt-header { display: flex; align-items: center; flex: 1; min-width: 0; gap: var(--sp-2); padding-left: var(--inset); }
+.wt-header > .space-avatar { width: 22px; height: 22px; border-radius: var(--radius-sm); font-size: var(--fs-0); }
+.wt-header-name { display: flex; align-items: center; flex: none; max-width: 24ch; overflow: hidden; font-size: var(--fs-2); font-weight: 500; color: var(--fg); white-space: nowrap; }
+.wt-machine-chip { flex: none; padding: 3px var(--sp-2); border-radius: var(--radius-sm); background: var(--bg-1); color: var(--fg-2); font-size: var(--fs-0); white-space: nowrap; }
+.wt-header-rule { flex: none; width: 1px; height: 20px; margin: 0 var(--sp-1); background: var(--line-strong); }
+.actionbar { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
+.actionbar .action-btn { gap: var(--sp-2); height: var(--tab-h); padding: 0 var(--sp-3); border-radius: var(--control-radius, var(--radius-sm)); font-size: var(--fs-1); font-weight: 400; }
+.actionbar .btn-icon { width: 30px; height: 30px; border-radius: var(--tab-radius); }
+.center-head > .side-toggle { align-self: center; width: 30px; height: 30px; border-radius: var(--tab-radius); }
+.center-head > .side-toggle:last-child { margin-left: 2px; margin-right: var(--sp-2); }
+.center-head .center-new { align-self: center; width: 30px; height: 30px; margin-left: auto; margin-right: var(--sp-2); border-radius: var(--tab-radius); }
+.action-slot { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 11px; height: 11px; color: var(--fg-3); }
+.action-slot .icon { width: 11px; height: 11px; }
+.action-slot .state { width: 11px; height: 11px; }
+.action-btn[data-slot="failed"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 55%, transparent); color: var(--danger); }
 .action-warn { color: var(--waiting); }
 .action-live { display: inline-flex; color: var(--fg-2); margin-left: 1px; }
 .action-live .icon { width: 11px; height: 11px; }
+
+/* The herdr head is 8px taller than the sidebar head, so the pane cards start under a gap and the rows line up. */
+[data-look="herdr"] .center-head { height: calc(var(--head-h) + 8px); padding-bottom: 8px; box-shadow: none; }
+[data-look="herdr"] .center-head .side-toggle + :is(.center-title, .wt-header) { box-shadow: none; }
+[data-look="herdr"] .center-title { padding-left: var(--inset); font-size: var(--fs-2); }
+[data-look="herdr"] .actionbar .action-btn { height: 28px; background: var(--tint); font-size: var(--fs-2); }
+[data-look="herdr"] .actionbar .action-btn:hover { background: color-mix(in srgb, var(--fg) 13%, transparent); }
+[data-look="herdr"] .actionbar .action-btn[data-slot="failed"] { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+[data-look="herdr"] .wt-machine-chip { background: var(--tint); }
+[data-look="herdr"] .wt-header-rule { background: var(--line-strong); }
 .runtime-row { display: grid; grid-template-columns: minmax(96px, 1fr) 7ch 9ch 56px; align-items: center; column-gap: var(--sp-3); min-height: var(--u); }
 .runtime-row > :last-child { justify-self: end; }
 .runtime-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -68,28 +84,62 @@
 .checkpoint-banner { display: flex; align-items: center; gap: var(--inset); height: var(--u); padding: 0 var(--inset); box-shadow: inset 0 -1px 0 var(--line); background: var(--bg-1); font-size: var(--fs-2); color: var(--fg); }
 .checkpoint-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ---- tabs: 140 px cells that shrink to 72 px, then the row scrolls. The active tab is inverted. */
-.tabbar { display: flex; align-items: center; gap: var(--tab-gap); flex: none; height: var(--tabbar-h); padding: 0 var(--tabbar-pad); background: var(--chrome); box-shadow: inset 0 -1px 0 var(--line); overflow-x: auto; scrollbar-width: none; }
-.tab-newdrop { display: inline-flex; align-items: center; flex: none; align-self: stretch; padding: 0 var(--inset); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--fg-3); font-size: var(--fs-0); white-space: nowrap; }
-.tab-newdrop-over { background: var(--select-bg); color: var(--select-fg); box-shadow: none; }
-.tab { position: relative; display: flex; align-items: center; flex: 0 1 140px; min-width: 72px; height: var(--tab-h); gap: 6px; padding: 0 0 0 var(--tab-pad); border-radius: var(--tab-radius); color: var(--fg-2); font-size: var(--fs-1); box-shadow: var(--tab-rule); cursor: pointer; }
+/* ---- tabs: pills that fit their label, one trailing mark slot that the close button takes on hover, so a tab
+   never grows. The strip scrolls sideways; an edge that hides tabs fades, and holds an arrow on hover. */
+.tab-strip { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; gap: var(--sp-1); }
+.tab-view { position: relative; display: flex; flex: 0 1 auto; min-width: 0; height: 100%; align-items: center; }
+.tab-scroll { min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
+.tab-scroll::-webkit-scrollbar { display: none; }
+.tab-view[data-fade-start] .tab-scroll { mask-image: linear-gradient(to right, transparent 0, black 32px); }
+.tab-view[data-fade-end] .tab-scroll { mask-image: linear-gradient(to left, transparent 0, black 32px); }
+.tab-view[data-fade-start][data-fade-end] .tab-scroll { mask-image: linear-gradient(to right, transparent 0, black 32px, black calc(100% - 32px), transparent 100%); }
+.tab-edge { position: absolute; top: 50%; width: 22px; height: 22px; translate: 0 -50%; border-radius: var(--radius-sm); background: var(--raised, var(--bg-2)); box-shadow: inset 0 0 0 1px var(--line); color: var(--fg-2); opacity: 0; transition: opacity var(--dur-fast) var(--ease-out); }
+.tab-edge .icon { width: 13px; height: 13px; }
+.tab-edge-start { left: 2px; }
+.tab-edge-end { right: 2px; }
+.tab-view:hover .tab-edge, .tab-edge:focus-visible { opacity: 1; }
+.tabbar { position: relative; display: flex; align-items: center; gap: 6px; width: max-content; height: var(--tab-h); }
+.tab { position: relative; z-index: 1; display: flex; align-items: center; flex: none; height: var(--tab-h); gap: var(--sp-2); padding: 0 6px 0 var(--tab-pad); border-radius: var(--tab-radius); color: var(--fg-2); font-size: var(--fs-1); white-space: nowrap; cursor: pointer; transition: color var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
 .tab:hover { color: var(--fg); background: var(--bg-1); }
-.tab-active, .tab-active:hover { background: var(--tab-active-bg); color: var(--tab-active-fg); box-shadow: var(--tab-active-frame); }
-.tab-pinned { flex: none; width: var(--tab-h); min-width: var(--tab-h); padding: 0; justify-content: center; }
-.tab-pinned .tab-pin-mark { position: absolute; right: 3px; bottom: 3px; }
-.tab-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.tab-edit { width: 100%; height: 20px; padding: 0 4px; font-size: var(--fs-1); }
-.tab-close { flex: none; width: var(--tab-h); height: var(--tab-h); opacity: 0; color: inherit; }
-.tab-close:hover { background: transparent; color: inherit; }
-.tab:hover .tab-close, .tab-active .tab-close, .tab-close:focus-visible { opacity: 1; }
-.tab-dragging { z-index: 2; background: var(--bg-2); color: var(--fg); box-shadow: var(--shadow-pop); }
-.tab-drop-before::before, .tab-drop-after::before { content: ""; position: absolute; top: 0; bottom: 0; width: 2px; background: var(--select-bg); }
-.tab-drop-before::before { left: 0; }
-.tab-drop-after::before { right: 0; }
+.tab-active, .tab-active:hover { background: transparent; color: var(--tab-active-fg); }
+.tab .tab-icon { flex: none; width: 14px; height: 14px; color: inherit; }
+.tab-title { min-width: 0; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; }
+.tab-trail { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 16px; height: 16px; }
+.tab-mark { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; }
+.tab-mark .state { width: 14px; height: 14px; }
+.tab-port { font-size: var(--fs-0); color: var(--success); font-variant-numeric: tabular-nums; }
+.tab-unsaved { width: 6px; height: 6px; border-radius: 50%; background: var(--fg-2); }
+.tab-close { position: absolute; top: 50%; right: 0; width: 16px; height: 16px; translate: 0 -50%; border-radius: 4px; color: var(--fg-2); opacity: 0; }
+.tab-close .icon { width: 12px; height: 12px; }
+.tab-close:hover { background: var(--bg-2); color: var(--fg); }
+.tab:hover .tab-close, .tab-close:focus-visible { opacity: 1; }
+.tab:hover .tab-trail:has(.tab-close) .tab-mark, .tab-trail:has(.tab-close:focus-visible) .tab-mark { visibility: hidden; }
+.tab-edit { width: 14ch; height: 20px; margin: 0 -2px; padding: 0 4px; border-radius: 4px; font-size: var(--fs-1); box-shadow: inset 0 0 0 1px var(--accent); }
+.tab-editing { cursor: text; }
+.tab-pinned { width: var(--tab-h); padding: 0; justify-content: center; }
+.tab-pinned .tab-pin-mark { position: absolute; right: 2px; bottom: 2px; }
+.tab-pin-rule { flex: none; width: 1px; height: 16px; margin: 0 2px; background: var(--line-strong); }
+.tab-dragging { z-index: 3; cursor: grabbing; background: var(--raised, var(--bg-2)); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line), var(--shadow-pop); }
+.tab-drop-before::before, .tab-drop-after::before { content: ""; position: absolute; top: 4px; bottom: 4px; width: 2px; border-radius: 1px; background: var(--accent); }
+.tab-drop-before::before { left: -4px; }
+.tab-drop-after::before { right: -4px; }
 .tab-pane-over { background: var(--select-bg); color: var(--select-fg); }
 .tab-tail { max-width: min(520px, var(--available-width)); }
 .tab-tail-lines { margin: 0; max-height: 12em; overflow: hidden; font-family: var(--mono); font-size: var(--fs-0); line-height: 1.45; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.tabbar .tab-new { position: sticky; right: 0; flex: none; width: var(--tab-h); height: var(--tab-h); border-radius: var(--tab-radius); background: var(--chrome); }
+.tabbar > .glide[data-ready] { transition: transform var(--dur-select) var(--ease-out), width var(--dur-select) var(--ease-out), height var(--dur-select) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
+.tab-new { flex: none; width: 28px; height: 28px; border-radius: var(--tab-radius); color: var(--fg-2); }
+.tab-new[data-popup-open] { background: var(--bg-1); color: var(--fg); }
+.new-tab-menu { width: 208px; }
+.new-tab-menu:focus-visible { outline: none; }
+.new-tab-menu .menu-item-last:not([data-highlighted]) { background: var(--bg-1); }
+.new-tab-menu .menu-shortcut { font-family: var(--mono); }
+.new-tab-menu .menu-check { display: inline-flex; align-items: center; justify-content: center; width: 16px; color: var(--fg-2); }
+.new-tab-menu .menu-check .icon { width: 14px; height: 14px; }
+.new-tab-menu .menu-item { grid-template-columns: 16px minmax(0, 1fr) auto auto; }
+[data-look="herdr"] .tab { font-size: var(--fs-2); }
+[data-look="herdr"] .tab-close:hover { background: var(--tint); }
+[data-look="herdr"] .tab-new:hover, [data-look="herdr"] .tab-new[data-popup-open] { background: var(--tint-hover); }
+[data-look="herdr"] .new-tab-menu .menu-item-last:not([data-highlighted]) { background: var(--tint); }
 
 /* ---- right inspector */
 .rightbar { grid-area: right; display: flex; flex-direction: column; background: var(--chrome); border-left: 1px solid var(--line); overflow: hidden; }

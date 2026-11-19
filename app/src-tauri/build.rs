@@ -1,6 +1,7 @@
 const COMMANDS: &[&str] = &[
     "rpc",
     "daemon_connected",
+    "daemon_start",
     "clipboard_image",
     "open_folder",
     "splash_ready",

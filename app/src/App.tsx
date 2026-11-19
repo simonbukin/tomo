@@ -27,7 +27,6 @@ import { Sidebar } from "./Sidebar";
 import { activeTab, failQuietly, getState, setState, useStore } from "./store";
 import { applyFrame, applySnapshot } from "./daemonSync";
 import { keyBindings } from "./bindings";
-import { TabBar } from "./Tabs";
 import { MachineBanner } from "./MachineHead";
 import { LayoutDnd } from "./LayoutDnd";
 import { focusTerminal } from "./terminals";
@@ -209,7 +208,6 @@ export function ShellFrame() {
           <LayoutDnd>
             <MachineBanner worktreeId={worktree.id} />
             <CheckpointBanner worktree={worktree} />
-            <TabBar worktreeId={worktree.id} />
             {tab ? <LayoutStack active={tab} /> : <div className="center-empty muted">Opening...</div>}
           </LayoutDnd>
         )}

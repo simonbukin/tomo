@@ -53,26 +53,34 @@ describe("bottom strip", () => {
     expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
   });
 
-  it("puts new repo last on the left and settings on the right, beside the version", () => {
+  it("puts the New menu first on the left, then help and settings at the left part's end", () => {
     const { container } = show("open");
-    const add = screen.getByRole("button", { name: "New repo" });
-    expect(container.querySelector(".bottom-left")!.lastElementChild).toBe(add);
-    expect(add.querySelector(".btn-reveal-label")).toHaveTextContent("new repo");
-    const right = container.querySelector(".bottom-right")!;
-    expect(right.contains(screen.getByRole("button", { name: "Settings" }))).toBe(true);
+    const left = container.querySelector(".bottom-left")!;
+    expect(left.firstElementChild).toBe(screen.getByRole("button", { name: "New" }));
+    expect(left.lastElementChild).toBe(screen.getByRole("button", { name: "Settings" }));
+    expect(container.querySelector(".bottom-right")!.contains(screen.getByRole("button", { name: "Settings" }))).toBe(false);
   });
 
-  it("opens the add repository dialog from the bottom strip", async () => {
-    const { container } = show("open");
-    (container.querySelector(".bottom-add") as HTMLButtonElement).click();
-    expect(getState().dialog).toEqual({ kind: "add-repo" });
+  it("opens the New menu: a space, a worktree, a machine", async () => {
+    setState({ config: { keybindings: { new_space: "mod+n", create_worktree: "mod+shift+n" } } as never });
+    show("open");
+    await userEvent.click(screen.getByRole("button", { name: "New" }));
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((i) => i.textContent)).toEqual(["New space⌘N", "New worktree…⇧⌘N", "Add machine…"]);
   });
 
-  it("drops the bottom-left section when the left sidebar is closed", () => {
+  it("keeps the left part when the left sidebar is closed", () => {
     const { container } = show("closed");
-    expect(container.querySelector(".bottom-left")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Keyboard shortcuts" })).toBeNull();
-    expect(container.querySelector(".bottom-items")).not.toBeNull();
+    expect(container.querySelector(".bottom-left")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Keyboard shortcuts" })).toBeInTheDocument();
+  });
+
+  it("says the daemon is not responding in the bar, with the reconnecting ring, and no metrics", () => {
+    const { container } = show("open", { connected: false, daemonHealth: "disconnected" });
+    expect(container.querySelector(".bottom-strip")).toHaveAttribute("data-daemon", "lost");
+    expect(screen.getByText("Daemon not responding")).toBeInTheDocument();
+    expect(container.querySelector(".daemon-retry [data-mark='waking']")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
   it("names the disconnected state in text and hides stale metrics", async () => {

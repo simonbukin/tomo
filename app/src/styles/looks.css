@@ -137,45 +137,17 @@
 [data-look="herdr"] .wt-active .space-avatar { color: #ffffff; }
 [data-look="herdr"] .space-avatar-badge, [data-look="herdr"] .wt-active .space-avatar-badge { background: var(--chrome); border-radius: 50%; }
 
-/* ---- heads and the tab bar: one dark band, pill tabs, no rule between the head and the tabs */
-[data-look="herdr"] .center-head { box-shadow: none; }
-[data-look="herdr"] .actionbar > * { box-shadow: none; }
-[data-look="herdr"] .actionbar { align-items: center; gap: 2px; padding-right: 6px; }
-[data-look="herdr"] .actionbar .btn, [data-look="herdr"] .actionbar button { height: 28px; padding: 0 10px; border-radius: var(--control-radius); }
-[data-look="herdr"] .actionbar .btn-icon { width: 28px; padding: 0; }
-[data-look="herdr"] .center-head .side-toggle + .center-title, [data-look="herdr"] .center-head .side-toggle + .wt-header { box-shadow: none; }
+/* ---- heads: one dark band. The space head, the tabs and the bottom bar have their herdr rules in layout.css and bottom.css. */
 [data-look="herdr"] .side-head .side-toggle { width: 28px; height: 28px; align-self: center; margin-right: calc(var(--row-inset) + var(--lead-pad) + var(--lead) / 2 - 14px); border-radius: var(--control-radius); }
 [data-look="herdr"] .top-brand { margin: 6px 0; height: 28px; border-radius: var(--control-radius); }
-[data-look="herdr"] .tabbar { box-shadow: inset 0 -1px 0 var(--line); }
-[data-look="herdr"] .tab { flex: 0 1 auto; max-width: 220px; font-size: 12.5px; }
-[data-look="herdr"] .tab-title { flex: 0 1 auto; padding-right: 4px; }
-[data-look="herdr"] .tab-close { width: 20px; height: 20px; margin-right: 4px; border-radius: 5px; color: var(--fg-3); }
-[data-look="herdr"] .tab-close:hover { background: var(--tint-hover); color: var(--fg); }
-[data-look="herdr"] .tab:not(.tab-active) { padding-right: 10px; }
-[data-look="herdr"] .tab:not(.tab-active) .tab-close { position: absolute; top: 4px; right: 0; background: color-mix(in srgb, var(--fg) 5.5%, var(--chrome)); }
-[data-look="herdr"] .tab:not(.tab-active) .tab-close:hover { background: color-mix(in srgb, var(--fg) 11%, var(--chrome)); }
-[data-look="herdr"] .tab-close .icon { width: 12px; height: 12px; }
-[data-look="herdr"] .tab-newdrop { align-self: center; height: var(--tab-h); border-radius: var(--tab-radius); }
-[data-look="herdr"] .tab-dragging { border-radius: var(--tab-radius); }
 
 /* ---- panes: cards on the canvas, a gap instead of a rule, the focused card framed in the accent */
 [data-look="herdr"] .pane { overflow: hidden; }
 [data-look="herdr"] .pane-legend { box-shadow: inset 0 -1px 0 var(--line); font-size: var(--fs-1); }
-/* The centre column has one text edge too: the title in the head, the mark of the first tab, the mark in the pane
-   header and the terminal text all start 18px in from the column, 10px inside a tab or a card. */
-[data-look="herdr"] .center-head :is(.wt-header-name, .center-title) { padding-left: calc(var(--tabbar-pad) + var(--tab-pad)); }
 [data-look="herdr"] .pane-legend .chip { padding-left: var(--tab-pad); }
 [data-look="herdr"] .pane-legend .chip strong { font-weight: 500; }
 [data-look="herdr"] .splitter:hover { background: transparent; }
 [data-look="herdr"] body.resizing-h .splitter-horizontal, [data-look="herdr"] body.resizing-v .splitter-vertical { background: color-mix(in srgb, var(--accent) 35%, transparent); }
-
-/* ---- status bar: plain text on the chrome, no cells */
-[data-look="herdr"] .bottom-strip { box-shadow: inset 0 1px 0 var(--line); }
-[data-look="herdr"] .bottom-left, [data-look="herdr"] .bottom-right { box-shadow: none; }
-[data-look="herdr"] .bottom-item { margin: 3px 0; height: 22px; border-radius: var(--control-radius); }
-[data-look="herdr"] .bottom-left .btn-icon, [data-look="herdr"] .bottom-right .btn-icon { width: 24px; height: 22px; margin: 3px 2px; border-radius: var(--control-radius); }
-[data-look="herdr"] .bottom-strip:not([data-left="minimal"]) .bottom-left > .btn-icon:first-child { margin-left: calc(var(--row-inset) + var(--lead-pad) + var(--lead) / 2 - 12px); }
-[data-look="herdr"] .bottom-strip:not([data-left="minimal"]) .bottom-left > .bottom-add { margin-left: auto; margin-right: calc(var(--row-inset) + var(--lead-pad) + var(--lead) / 2 - 12px + 1px); }
 
 /* ---- controls: in a form, rounded fields and a segmented control as a sunken track with a raised pill.
    A toolbar keeps its flat cells, so its row height stays the same. */

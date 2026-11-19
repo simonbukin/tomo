@@ -1,21 +1,20 @@
 import { actionSetSchema } from "../../schemas";
 import { TriangleAlert } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { rpcParsed } from "../../api";
+import { ActionSlot } from "../../ActionSlot";
 import { Button, IconButton, Popover, PopoverContent, PopoverTitle, PopoverTrigger, Tooltip } from "../../components/ui";
 import { describeBinding } from "../../keys";
 import { openMenu } from "../../contextMenu";
-import {failQuietly, useStore} from "../../store";
-import { sourceMarks } from "../index";
+import { failQuietly, useStore } from "../../store";
 import type { TopbarProps } from "../types";
-import { StateMark } from "../../StateMark";
-import { adoptedActionItems, crashedActions, runningActionIds, runningActionItems, runWorktreeAction, SOURCE_KIND } from "./commands";
+import { actionCrashes, adoptedActionItems, buttonState, failedActionItems, idleActionItems, runningActionIds, runningActionItems, runWorktreeAction } from "./commands";
 import { putActionSet, useActionSet } from "./state";
 
 /**
- * The `show = "topbar"` actions. A running one has a dot and a right-click menu. An Action whose package script
- * already runs in another pane, for example a dev server that an agent started, counts as running: a click shows
- * that pane, and the menu cannot stop it, because the pane is not the Action's.
+ * The `show = "topbar"` actions. Each keeps one slot on its right for what it does or how its tab stands. An Action
+ * whose package script already runs in another pane, for example a dev server that an agent started, counts as
+ * running: a click shows that pane, and the menu cannot stop it, because the pane is not the Action's.
  */
 export function ActionButtons({ worktree: w }: TopbarProps) {
   const set = useActionSet(w.id);
@@ -26,22 +25,34 @@ export function ActionButtons({ worktree: w }: TopbarProps) {
       .catch(failQuietly("action_list"));
   }, [w.id, set === null]);
   const running = useStore((s) => runningActionIds(s, w.id));
-  const crashed = useStore((s) => crashedActions(s, w.id));
+  const crashes = useStore((s) => actionCrashes(s, w.id));
+  const [starting, setStarting] = useState<readonly string[]>([]);
+  const now = Date.now();
+  const run = (id: string) => {
+    setStarting((ids) => [...ids, id]);
+    void runWorktreeAction(w.id, id).finally(() => setStarting((ids) => ids.filter((x) => x !== id)));
+  };
   const topbar = (set?.actions ?? []).filter((a) => a.show === "topbar");
   return topbar.map((a) => {
     const adopted = !running.includes(a.id) && !!set?.adopted?.[a.id];
     const live = running.includes(a.id) || adopted;
-    const crash = live ? undefined : crashed[a.id];
-    const state = adopted ? "running in another pane" : "running (right-click for more)";
-    const hint = [a.command, crash, a.shortcut ? describeBinding(a.shortcut) : null, set?.from_repo ? "from the repository" : null].filter(Boolean).join(" · ");
+    const crash = live ? undefined : crashes[a.id];
+    const state = buttonState(a, { live, adopted, starting: starting.includes(a.id), crash }, now);
+    const items = () => (adopted ? adoptedActionItems(w.id, a.id) : live ? runningActionItems(w.id, a.id) : crash ? failedActionItems(w.id, a, crash, Date.now()) : idleActionItems(w.id, a.id));
+    const key = a.shortcut ? describeBinding(a.shortcut) : null;
     return (
-      <Tooltip key={a.id} content={live ? `${hint} · ${state}` : hint}>
-        <Button variant="ghost" size="sm" className="action-btn" onClick={() => runWorktreeAction(w.id, a.id)} onContextMenu={(e) => live && openMenu(e, adopted ? adoptedActionItems(w.id, a.id) : runningActionItems(w.id, a.id), "action")}>
-          {(live || crash) && <StateMark mark={live ? "working" : "failed"} hidden />}
+      <Tooltip
+        key={a.id}
+        content={
+          <span className="tip-row">
+            {state.tip}
+            {key && <kbd className="tip-kbd">{key}</kbd>}
+          </span>
+        }
+      >
+        <Button variant="subtle" size="sm" className="action-btn" data-slot={state.slot} aria-label={a.label} onClick={() => run(a.id)} onContextMenu={(e) => openMenu(e, items(), "action")}>
           {a.label}
-          {sourceMarks().map(({ id, Mark }) => (
-            <Mark key={id} worktreeId={w.id} source={{ kind: SOURCE_KIND, id: a.id }} />
-          ))}
+          <ActionSlot kind={state.slot} />
         </Button>
       </Tooltip>
     );

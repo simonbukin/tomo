@@ -39,6 +39,11 @@ replaces the default key for that command id. `effectiveBindings` in
 Cmd with `=`, `-`, and `0` for window zoom, and `?` for the shortcut
 reference.
 
+`default_keybindings()` in `crates/tomod/src/config.rs` holds the default
+keys. Cmd+N runs `new_space` and Shift+Cmd+N runs `create_worktree`
+(New worktree…). The New menu in the bottom bar and on Home shows both
+keys.
+
 ## Keys in an editor pane
 
 An editor pane (see [editor.md](editor.md)) is a CodeMirror view. A key

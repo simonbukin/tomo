@@ -53,7 +53,7 @@ describe("runtime header popover", () => {
   it("appears from the snapshot after the editor button, lists each endpoint, and goes away when the list empties", async () => {
     act(() => store.applySnapshot(snapshot([app, db])));
     render(<WorktreeHeader worktree={worktree} />);
-    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Zed", "Reveal in Finder", "Ports", "More actions"]);
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["New tab", "Zed", "Finder", "Ports", "More actions"]);
     await userEvent.setup().click(screen.getByRole("button", { name: "Ports" }));
     await screen.findByText("ports");
     const rows = [...document.querySelectorAll(".runtime-row")];
