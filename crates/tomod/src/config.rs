@@ -269,6 +269,7 @@ pub fn default_keybindings() -> BTreeMap<String, String> {
         ("split_vertical", "mod+shift+d"),
         ("new_tab", "mod+t"),
         ("new_space", "mod+n"),
+        ("create_worktree", "mod+shift+n"),
         ("close_pane", "mod+w"),
         ("focus_left", "mod+alt+left"),
         ("focus_right", "mod+alt+right"),
