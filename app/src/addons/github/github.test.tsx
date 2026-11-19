@@ -123,15 +123,15 @@ describe("GitHub marks outside the inspector", () => {
   it("gives the hover card the title, the state, the checks, and the review", () => {
     prChanged(pr({ checks_passed: 3, review_decision: "review_required" }));
     const { container } = render(<WorktreePreview w={wt} />);
-    expect(container.querySelector(".link-line")).toHaveTextContent("#12Add kobe · open · checks passing · review requested");
+    expect(container.querySelector(".hc-link")).toHaveTextContent("Add kobe open, checks passing, review requested#12");
     prChanged(pr({ checks_failed: 2 }));
-    expect(screen.getByText("· 2 checks failing")).toHaveClass("wt-tone-bad");
+    expect(screen.getByText(/2 checks failing/)).toHaveClass("word-bad");
   });
 
   it("opens a pull request on a click in the hover card, and offers its menu on a right click", () => {
     prChanged(pr());
     const { container } = render(<WorktreePreview w={wt} />);
-    const line = container.querySelector(".link-line")!;
+    const line = container.querySelector(".hc-link")!;
     expect(line).toHaveAttribute("href", "https://github.com/acme/acme/pull/12");
     fireEvent.click(line);
     expect(openUrl).toHaveBeenCalledWith("https://github.com/acme/acme/pull/12");
@@ -147,8 +147,7 @@ describe("GitHub marks outside the inspector", () => {
     expect(container.querySelectorAll(".wt-link-stack .wt-link-icon")).toHaveLength(2);
     expect(container.textContent).toBe("#12+1");
     const card = render(<WorktreePreview w={wt} />).container;
-    expect([...card.querySelectorAll(".link-id")].map((e) => e.textContent)).toEqual(["#12", "#9"]);
-    expect(card.querySelector(".link-now")).toHaveTextContent("this branch");
+    expect([...card.querySelectorAll(".hc-link .hc-meta")].map((e) => e.textContent)).toEqual(["#12", "#9"]);
   });
 
   it("shows the owner avatar for a GitHub remote only", () => {

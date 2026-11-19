@@ -74,19 +74,18 @@ describe("runtime header popover", () => {
 });
 
 describe("runtime app lines", () => {
-  it("gives a line for each HTTP port, with the port on the row and the address and uptime in the hover card", () => {
+  it("gives a line for each HTTP port on a Home card, and a chip that opens it in the hover card", () => {
     act(() => store.setState({ worktrees: [worktree] }));
     changed([db, app]);
     const { container } = render(<WorktreeLines w={worktree} />);
     expect([...container.querySelectorAll(".wt-group-apps .wt-line-text")].map((l) => l.textContent)).toEqual(["node:3000"]);
     cleanup();
     render(<WorktreePreview w={worktree} />);
-    const line = document.querySelector(".wt-hover-line .wt-line-text")!.closest(".wt-hover-line")!;
-    expect(line.querySelector(".wt-line-text")!.textContent).toBe("nodehttp://localhost:3000");
-    expect(line.querySelector(".wt-line-meta")!.textContent).toMatch(/^up \d+ d$/);
-    expect(line.querySelector(".wt-hover-kill")).not.toBeNull();
+    const chip = document.querySelector(".hc-chip")!;
+    expect(chip.textContent).toBe(":3000node");
+    expect(chip).toHaveAttribute("title", "http://localhost:3000");
     changed([db]);
-    expect(document.querySelector(".wt-hover-line")).toBeNull();
+    expect(document.querySelector(".hc-chip")).toBeNull();
   });
 });
 
