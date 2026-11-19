@@ -71,6 +71,9 @@
 .wt-row:hover .wt-more, .wt-more:focus-visible, .wt-more[data-popup-open] { visibility: visible; }
 .wt-active .wt-more { background: var(--select-bg); color: var(--select-fg); }
 .wt-selected .wt-more { background: var(--surface-3); }
+.wt-row > .wt-dismiss { position: absolute; top: 6px; right: 36px; width: 24px; height: 24px; visibility: hidden; background: var(--bg-2); }
+.wt-row:hover .wt-dismiss, .wt-dismiss:focus-visible { visibility: visible; }
+.wt-active .wt-dismiss { background: var(--select-bg); color: var(--select-fg); }
 
 /* A group spans the row and repeats its first two columns, so a line mark sits under the row mark. */
 .wt-group { grid-column: 1 / 4; display: grid; grid-template-columns: 9px minmax(0, 1fr); column-gap: 9px; margin-top: 4px; }

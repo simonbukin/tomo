@@ -1,4 +1,4 @@
-import { needsYouOf, needsYouPane, nextNeedsYou } from "./needsYou";
+import { dismissal, needsYouOf, needsYouPane, nextNeedsYou } from "./needsYou";
 import { flatSpaces, sidebarList, type SidebarList } from "./sidebarList";
 import { isOpenSpace, machineOf } from "./spaces";
 import { track, type Via } from "./insights";
@@ -258,6 +258,18 @@ export async function goToNextNeedsYou(): Promise<void> {
   await openWorktree(next.id);
   const pane = needsYouPane(Object.values(s.agents), (id) => Boolean(s.panes[id]), next.id);
   if (pane) await focusPane(pane);
+}
+
+/**
+ * Takes spaces out of the needs-you list: resolves their checkpoints, marks their crashes as viewed and their dead
+ * agents as seen. It stops no process, and an agent that waits now stays in the list.
+ */
+export function dismissNeeds(worktreeIds: readonly Id[]): void {
+  const s = getState();
+  const d = dismissal(worktreeIds, { agents: Object.values(s.agents), attention: s.attention });
+  d.resolve.forEach(resolveCheckpoint);
+  d.view.forEach((id) => void rpc("attention_view", { id }).catch(failQuietly("attention_view")));
+  d.seen.forEach((pane_id) => void rpc("agent_seen", { pane_id }).catch(failQuietly("agent_seen")));
 }
 
 export async function nextAttention(): Promise<void> {

@@ -109,6 +109,9 @@
 [data-look="herdr"] .wt-group > .wt-line > .wt-mcell { justify-content: center; align-items: center; height: 20px; padding-top: 0; }
 [data-look="herdr"] .wt-row > .wt-more { top: 5px; right: calc(var(--lead-pad) + var(--lead) / 2 - 12px); background: var(--raised); border-radius: var(--control-radius); }
 [data-look="herdr"] .wt-active .wt-more { background: var(--raised); color: var(--fg); }
+[data-look="herdr"] .wt-row > .wt-dismiss { top: 5px; right: calc(var(--lead-pad) + var(--lead) / 2 + 16px); background: var(--raised); border-radius: var(--control-radius); }
+[data-look="herdr"] .wt-active .wt-dismiss { background: var(--raised); color: var(--fg); }
+[data-look="herdr"] .needs-dismiss-all { font-family: var(--font-ui); }
 [data-look="herdr"] .wt-active .wt-link-stack { --link-ring: var(--chrome); }
 [data-look="herdr"] .rail-btn, [data-look="herdr"] .rail-wt { border-radius: var(--control-radius); }
 [data-look="herdr"] :is(.rail-btn.btn-icon, .rail-wt) { width: 34px; height: 30px; margin: 1px auto; }

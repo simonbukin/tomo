@@ -10,6 +10,7 @@ const { Sidebar, WorktreeRow } = await import("./Sidebar");
 const { setPinned } = await import("./actions");
 const { getState, setState } = await import("./store");
 const { WorktreePreview } = await import("./WorktreePreview");
+const { rpc } = await import("./api");
 
 const nodeFsWithoutNodeTypes = "node:fs";
 const { readFileSync } = await import(/* @vite-ignore */ nodeFsWithoutNodeTypes);
@@ -252,6 +253,33 @@ describe("the needs-you group", () => {
     expect(rowNames(container)).toEqual(["zama", "akita"]);
     act(() => setState({ agents: { p1: { ...agent("p1", "working"), worktree_id: "w2" } } }));
     expect(rowNames(container)).toEqual(["akita", "zama"]);
+    expect(container.querySelector(".needs-group")).toBeNull();
+  });
+
+  it("dismisses a stale space from its row and all of them from the head, and stops no process", () => {
+    const review = { id: "c1", worktree_id: "w1", pane_id: null, level: "attention", message: "A renamed", created_at_ms: 1, viewed_at_ms: null, kind: "checkpoint", url: null, agent_kind: null, resolved_at_ms: null } as const;
+    setState({
+      repos: [repo],
+      worktrees: [worktree({ id: "w1", name: "akita" }), worktree({ id: "w2", name: "zama" }), worktree({ id: "w3", name: "asks" })],
+      attention: [review],
+      agents: { p2: { ...agent("p2", "dead"), worktree_id: "w2" }, p3: { ...agent("p3", "waiting"), worktree_id: "w3" } },
+    });
+    vi.mocked(rpc).mockClear();
+    const { container } = render(<Sidebar />);
+    expect(needsNames(container)).toEqual(["asks", "zama", "akita"]);
+    expect(container.querySelectorAll(".needs-group .wt-dismiss")).toHaveLength(2);
+    fireEvent.click(container.querySelector('.wt-row[data-flip="w2"] .wt-dismiss')!);
+    expect(vi.mocked(rpc).mock.calls).toEqual([["agent_seen", { pane_id: "p2" }]]);
+    vi.mocked(rpc).mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "dismiss all" }));
+    expect(vi.mocked(rpc).mock.calls.map(([call]) => call).sort()).toEqual(["agent_seen", "checkpoint_resolve"]);
+    expect(getState().ui.activeWorktreeId).toBeNull();
+  });
+
+  it("does not show a closed space with an old review or an unseen dead agent", () => {
+    const review = { id: "c1", worktree_id: "w1", pane_id: null, level: "attention", message: "A renamed", created_at_ms: 1, viewed_at_ms: null, kind: "checkpoint", url: null, agent_kind: null, resolved_at_ms: null } as const;
+    setState({ repos: [repo], worktrees: [worktree({ id: "w1", name: "akita", tab_count: 0 }), worktree({ id: "w2", name: "zama", tab_count: 0 })], attention: [review], agents: { p2: { ...agent("p2", "dead"), worktree_id: "w2" } } });
+    const { container } = render(<Sidebar />);
     expect(container.querySelector(".needs-group")).toBeNull();
   });
 

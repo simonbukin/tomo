@@ -1,7 +1,7 @@
 import { SpaceAvatar } from "./SpaceAvatar";
 import { machineOf } from "./spaces";
 import { MachineEmpty, MachineHead } from "./MachineHead";
-import { ArrowDownUp, BellDot, Ellipsis, House, Pin, Plus, Star, type LucideIcon } from "lucide-react";
+import { ArrowDownUp, BellDot, Ellipsis, House, Pin, Plus, Star, X, type LucideIcon } from "lucide-react";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { restrictToFirstScrollableAncestor, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -10,7 +10,8 @@ import { repoAvatar } from "./addons";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useFlip } from "./useFlip";
 import { SidebarHead } from "./shell/TopStrip";
-import { openWorktree, runAction, sidebarOf } from "./actions";
+import { dismissNeeds, openWorktree, runAction, sidebarOf } from "./actions";
+import { dismissible, needsContextOf } from "./needsYou";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, HoverCard, IconButton, MenuItems, type MenuItem } from "./components/ui";
 import { openMenu } from "./contextMenu";
 import { bulkMenu, worktreeMenu } from "./menus";
@@ -149,15 +150,21 @@ function Rows({ listKey, spaces, active, siblings, where = false }: { listKey: s
  * here while it needs you and moves back after, so each space and its lines show once.
  */
 function NeedsGroup({ spaces, active, siblings }: { spaces: Worktree[]; active: string | null; siblings: Worktree[] }) {
+  const clearable = useStore((s) => spaces.filter((w) => dismissible(w, needsContextOf(s))).map((w) => w.id));
   return (
     <div className="needs-group" role="group" aria-label="needs you">
       <div className="section-label needs-head">
         <BellDot className="icon needs-icon" aria-hidden />
         <span className="needs-name">needs you</span>
+        {clearable.length > 0 && (
+          <button type="button" className="link needs-dismiss-all" title="Resolve the reviews and mark the crashes as seen. No process stops." onClick={() => dismissNeeds(clearable)}>
+            dismiss all
+          </button>
+        )}
         <span className="needs-count">{spaces.length}</span>
       </div>
       {spaces.map((w) => (
-        <WorktreeRow key={w.id} sortId={`needs:${w.id}`} w={w} active={w.id === active} siblings={siblings} where={machineOf(w.id) ?? undefined} />
+        <WorktreeRow key={w.id} sortId={`needs:${w.id}`} w={w} active={w.id === active} siblings={siblings} where={machineOf(w.id) ?? undefined} onDismiss={clearable.includes(w.id) ? () => dismissNeeds([w.id]) : undefined} />
       ))}
     </div>
   );
@@ -203,9 +210,10 @@ function selectRow(e: React.MouseEvent, w: Worktree, siblings: Worktree[]): bool
  * A space in the sidebar. Who is at the left: the space avatar on the name line, the program icon on each agent line.
  * Every state mark is in the trail column at the right. The name line has a mark only when no agent line has one.
  * The branch line starts with the repository of a worktree, quietly; a loose space has none.
- * `where` names the machine of a space that shows outside its machine's rows.
+ * `where` names the machine of a space that shows outside its machine's rows. `onDismiss` takes the space out of
+ * the needs-you list, from a button on hover and from the context menu.
  */
-export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId, listKey = "", where }: { w: Worktree; active: boolean; siblings?: Worktree[]; sortable?: boolean; sortId?: string; listKey?: string; where?: string }) {
+export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId, listKey = "", where, onDismiss }: { w: Worktree; active: boolean; siblings?: Worktree[]; sortable?: boolean; sortId?: string; listKey?: string; where?: string; onDismiss?: () => void }) {
   const drag = useSortable({ id: sortId ?? w.id, data: { kind: "worktree", id: w.id, list: listKey } satisfies DragData, disabled: !sortable || !!w.archived_at_ms });
   const selected = useStore((s) => s.selection.has(w.id));
   const repo = useStore((s) => (w.kind === "loose" ? undefined : s.repos.find((r) => r.id === w.repo_id)?.name));
@@ -215,6 +223,7 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId
   const pinned = useStore((s) => s.ui.pinned.includes(w.id));
   const spaceMark = !archived && !busy && groups.agents.length === 0;
   const branch = branchText(w);
+  const menu = (): MenuItem[] => (onDismiss ? [{ label: "dismiss", run: onDismiss }, { separator: true }, ...worktreeMenu(w)] : worktreeMenu(w));
   return (
     <HoverCard side="right" content={<WorktreePreview w={w} />}>
       <div
@@ -227,7 +236,7 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId
         onClick={(e) => { if (!selectRow(e, w, siblings) && !archived && !busy) openWorktree(w.id); }}
         onContextMenu={(e) => {
           const sel = getState().selection;
-          openMenu(e, sel.size > 1 && sel.has(w.id) ? bulkMenu([...sel]) : worktreeMenu(w), sel.size > 1 && sel.has(w.id) ? "worktrees" : "worktree");
+          openMenu(e, sel.size > 1 && sel.has(w.id) ? bulkMenu([...sel]) : menu(), sel.size > 1 && sel.has(w.id) ? "worktrees" : "worktree");
         }}
       >
         <span className="wt-mcell"><SpaceAvatar w={w} /></span>
@@ -243,8 +252,20 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId
         <span className="wt-trail">{spaceMark && <WorktreeMark w={w} />}</span>
         <DropdownMenu>
           <DropdownMenuTrigger render={<IconButton label="More" className="wt-more" onClick={(e) => e.stopPropagation()} />}><Ellipsis className="icon" /></DropdownMenuTrigger>
-          <DropdownMenuContent align="end"><MenuItems items={() => worktreeMenu(w)} /></DropdownMenuContent>
+          <DropdownMenuContent align="end"><MenuItems items={menu} /></DropdownMenuContent>
         </DropdownMenu>
+        {onDismiss && (
+          <IconButton
+            label="Dismiss"
+            className="wt-dismiss"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDismiss();
+            }}
+          >
+            <X className="icon" />
+          </IconButton>
+        )}
         {(repo || branch) && (
           <span className="wt-branch" title={w.path}>
             {repo && <span className="wt-repo">{repo}</span>}
