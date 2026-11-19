@@ -231,12 +231,13 @@ commented copy when the file is missing.
 | `sleep_after_minutes` | `60`                                      | An idle agent sleeps after this many minutes. `0` turns sleeping off. See [sleeping-agents.md](sleeping-agents.md) |
 | `[theme]`             | `name = "system"`, slab light and dark | Base theme, `light`/`dark` for system mode, and color overrides. See [theming.md](theming.md) |
 | `[terminal]`          | `font_family = "CommitMono, Menlo, monospace"`, `font_size = 13` | Terminal font. The older top-level `font_family`, `font_size`, and `theme = "dark"` still work |
-| `[notifications]`     | `desktop = true`, `sounds = false`        | Desktop notifications and rare sounds   |
+| `[notifications]`     | `desktop = true`, `sounds = false`, `dock_badge = true` | Desktop notifications, rare sounds and the dock badge |
 | `[keybindings]`       | see below                                 | Overrides merge with the defaults       |
 | `[agents.<name>]`     | `command = "<name>"`, `args = []`         | Program used for `claude`, `codex`, `pi` |
 | `[[hooks]]`           | none                                      | `event`, `command`, optional `tag`, `mode` (`async`/`pane`), `timeout_s` (60). See [hooks.md](hooks.md) |
 | `[notifications] desktop` | `true`                                | A desktop notification for a new attention item while the Tomo window is not focused. See [ui.md](ui.md) |
 | `[notifications] sounds`  | `false`                               | A short chime for a human checkpoint |
+| `[notifications] dock_badge` | `true`                             | The number of spaces that need you, on the dock icon |
 
 Default keybindings (`mod` is ⌘):
 
