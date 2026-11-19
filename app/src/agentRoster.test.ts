@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentRoster, rosterSize } from "./agentRoster";
+import { agentRoster, lastNewTabPick, NEW_TAB_AGENTS, NEW_TAB_TERMINAL, pickForKey, rosterSize } from "./agentRoster";
 import type { AgentPresence, AgentState, Repo, Worktree } from "./types";
 
 const wt = (over: Omit<Partial<Worktree>, "metadata"> & { id: string; metadata?: Partial<Worktree["metadata"]> }): Worktree => ({
@@ -84,5 +84,25 @@ describe("rosterSize", () => {
 
   it("counts nothing when no agent runs", () => {
     expect(rosterSize([])).toBe(0);
+  });
+});
+
+describe("new tab picks", () => {
+  it("lists the four agents by number, then the terminal by T", () => {
+    expect([...NEW_TAB_AGENTS, NEW_TAB_TERMINAL].map((c) => `${c.label} ${c.key}`)).toEqual(["Claude Code 1", "Codex 2", "OpenCode 3", "Pi 4", "Terminal T"]);
+  });
+
+  it("maps a key to its pick in either case, and other keys to nothing", () => {
+    expect(pickForKey("3")).toBe("opencode");
+    expect(pickForKey("t")).toBe("terminal");
+    expect(pickForKey("T")).toBe("terminal");
+    expect(pickForKey("5")).toBeNull();
+    expect(pickForKey("Enter")).toBeNull();
+  });
+
+  it("falls back to the terminal for a missing or unknown saved pick", () => {
+    expect(lastNewTabPick("codex")).toBe("codex");
+    expect(lastNewTabPick(undefined)).toBe("terminal");
+    expect(lastNewTabPick("gemini")).toBe("terminal");
   });
 });

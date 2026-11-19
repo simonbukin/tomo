@@ -53,21 +53,20 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Actions and Runtime through pane sources", () => {
-  it("marks the Action button whose pane serves HTTP", () => {
+  it("keeps one slot on an Action button whose pane serves HTTP: the running dot", () => {
     render(<WorktreeHeader worktree={worktree} />);
-    expect(screen.getByRole("button", { name: "Serve" }).querySelector(".action-live")).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Lint" }).querySelector(".action-live")).toBeNull();
-    frame("endpoints_changed", { worktree_id: "w1", endpoints: [served({ protocol: "tcp" })] });
-    expect(screen.getByRole("button", { name: "Serve" }).querySelector(".action-live")).toBeNull();
+    const serve = screen.getByRole("button", { name: "Serve" });
+    expect([...serve.querySelectorAll(".action-slot")].map((s) => s.getAttribute("data-slot"))).toEqual(["running"]);
+    expect(serve.querySelector(".action-live")).toBeNull();
   });
 
   it("puts open first and copy last in the running Action submenu", () => {
     const serve = entry(overflowMenu(worktree, store.getState()), "Serve").submenu!;
-    expect(labels(serve)).toEqual(["open", "focus logs", "restart", "stop", "—", "copy"]);
+    expect(labels(serve)).toEqual(["open", "Show output", "Restart", "Stop", "—", "copy"]);
     expect(labels(entry(serve, "copy").submenu!)).toEqual(["url", "port"]);
     render(<WorktreeHeader worktree={worktree} />);
     fireEvent.contextMenu(screen.getByRole("button", { name: "Serve" }));
-    expect(labels(store.getState().menu!.items)).toEqual(["open", "focus logs", "restart", "stop", "—", "copy"]);
+    expect(labels(store.getState().menu!.items)).toEqual(["open", "Show output", "Restart", "Stop", "—", "copy"]);
   });
 
   it("does not list an Action endpoint as a loose runtime entry", () => {

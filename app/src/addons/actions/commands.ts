@@ -1,6 +1,9 @@
 import { actionRunResultSchema } from "../../schemas";
-import { crashText } from "../../activityModel";
+import { focusPane } from "../../actions";
+import { openFile } from "../../editor/editor";
+import { sinceText } from "../../tabModel";
 import { rpc, rpcParsed } from "../../api";
+import type { SlotKind } from "../../ActionSlot";
 import type { MenuItem } from "../../components/ui";
 import type { ActionDef } from "../../generated";
 import { describeBinding } from "../../keys";
@@ -24,8 +27,8 @@ const failed = (worktreeId: Id, op: string) => (e: unknown) => {
   toast({ level: "error", title: `${op} failed`, detail: message });
 };
 
-export function runWorktreeAction(worktreeId: Id, actionId: string): void {
-  rpcParsed("action_run", actionRunResultSchema, { worktree_id: worktreeId, action_id: actionId }).then(done(worktreeId), failed(worktreeId, actionId));
+export function runWorktreeAction(worktreeId: Id, actionId: string): Promise<void> {
+  return rpcParsed("action_run", actionRunResultSchema, { worktree_id: worktreeId, action_id: actionId }).then(done(worktreeId), failed(worktreeId, actionId));
 }
 
 export function stopWorktreeAction(worktreeId: Id, actionId: string): void {
@@ -48,24 +51,64 @@ export function runningActionItems(worktreeId: Id, actionId: string, s: State = 
   const { first, last } = sourceMenu(worktreeId, { kind: SOURCE_KIND, id: actionId }, s);
   return [
     ...first,
-    { label: "focus logs", run: () => runWorktreeAction(worktreeId, actionId) },
-    { label: "restart", run: () => restartWorktreeAction(worktreeId, actionId) },
-    { label: "stop", danger: true, run: () => stopWorktreeAction(worktreeId, actionId) },
+    { label: "Show output", run: () => runWorktreeAction(worktreeId, actionId) },
+    { label: "Restart", run: () => restartWorktreeAction(worktreeId, actionId) },
+    { label: "Stop", danger: true, run: () => stopWorktreeAction(worktreeId, actionId) },
     ...(last.length ? [sep, ...last] : []),
   ];
 }
 
 /** The menu of an Action that runs in a pane it did not start: only showing that pane. */
-export const adoptedActionItems = (worktreeId: Id, actionId: string): MenuItem[] => [{ label: "show its pane", run: () => runWorktreeAction(worktreeId, actionId) }];
+export const adoptedActionItems = (worktreeId: Id, actionId: string): MenuItem[] => [{ label: "Show its tab", run: () => runWorktreeAction(worktreeId, actionId) }];
 
-/** The open crash of each Action in a worktree, as the short row text, by action id. */
-export function crashedActions(s: State, worktreeId: Id): Record<string, string> {
+/** The open crash of an Action: its exit code when the daemon gave one, when it happened, and the pane it left. */
+export interface ActionCrash {
+  code: string | null;
+  atMs: number;
+  paneId: Id | null;
+}
+
+const EXIT_CODE = / exited with code (-?\d+)$/;
+
+/** The open crash of each Action in a worktree, by action id. */
+export function actionCrashes(s: State, worktreeId: Id): Record<string, ActionCrash> {
   return Object.fromEntries(
     s.attention.flatMap((a) => {
       const source = a.pane_id ? s.panes[a.pane_id]?.source : null;
-      return a.worktree_id === worktreeId && a.kind === "crash" && source?.kind === SOURCE_KIND && a.resolved_at_ms == null ? [[source.id, crashText(a.message)]] : [];
+      if (a.worktree_id !== worktreeId || a.kind !== "crash" || source?.kind !== SOURCE_KIND || a.resolved_at_ms != null) return [];
+      return [[source.id, { code: EXIT_CODE.exec(a.message)?.[1] ?? null, atMs: a.created_at_ms, paneId: a.pane_id }]];
     }),
   );
+}
+
+/** `Test exited 1, 2m ago`: what happened, first. */
+export const crashHeadline = (label: string, crash: ActionCrash, now: number): string => `${label} ${crash.code === null ? "stopped" : `exited ${crash.code}`}, ${sinceText(crash.atMs, now)}`;
+
+const editConfig = (worktreeId: Id): MenuItem => ({ label: "Edit in tomo.toml", run: () => void openFile(worktreeId, ".tomo.toml") });
+
+/** The menu of an Action that stopped with an error. It leads with what happened. */
+export function failedActionItems(worktreeId: Id, action: Pick<ActionDef, "id" | "label">, crash: ActionCrash, now: number): MenuItem[] {
+  return [
+    { label: crashHeadline(action.label, crash, now), danger: true, disabled: true },
+    sep,
+    { label: "Show output", disabled: !crash.paneId, run: () => crash.paneId && focusPane(crash.paneId) },
+    { label: "Run again", run: () => restartWorktreeAction(worktreeId, action.id) },
+    editConfig(worktreeId),
+  ];
+}
+
+/** The menu of an Action that does not run. */
+export const idleActionItems = (worktreeId: Id, actionId: string): MenuItem[] => [{ label: "Run", run: () => runWorktreeAction(worktreeId, actionId) }, editConfig(worktreeId)];
+
+/** The topbar Actions as menu items, for the overflow menu when the head folds the buttons away. */
+export function foldedActionItems(w: Worktree, s: State): MenuItem[] {
+  const running = runningActionIds(s, w.id);
+  return actionsOf(w.id)
+    .filter((a) => a.show === "topbar")
+    .map((a) => {
+      const shortcut = a.shortcut ? describeBinding(a.shortcut) : undefined;
+      return running.includes(a.id) ? { label: a.label, shortcut, submenu: runningActionItems(w.id, a.id, s) } : { label: a.label, shortcut, run: () => runWorktreeAction(w.id, a.id) };
+    });
 }
 
 /** Menu actions, and every running action, for the top of the overflow menu. */
@@ -98,4 +141,16 @@ export function shortcuts(s: State): BoundCommand[] {
   const worktreeId = s.ui.view === "worktree" ? s.ui.activeWorktreeId : null;
   if (!worktreeId) return [];
   return actionsOf(worktreeId).flatMap((a) => (a.shortcut ? [{ id: `action:${a.id}`, label: `run ${a.label}`, group: "Worktrees" as const, binding: a.shortcut, run: () => runWorktreeAction(worktreeId, a.id) }] : []));
+}
+
+export type ButtonState = { slot: SlotKind; tip: string };
+
+/** The slot and the tooltip of one Action button. */
+export function buttonState(a: Pick<ActionDef, "label" | "command" | "mode">, run: { live: boolean; adopted: boolean; starting: boolean; crash: ActionCrash | undefined }, now: number): ButtonState {
+  if (run.adopted) return { slot: "running", tip: `${a.label}, running in another tab` };
+  if (run.live) return { slot: "running", tip: `${a.label}, running in a tab. Right-click for more.` };
+  if (run.starting) return { slot: "starting", tip: `${a.label}, starting` };
+  if (run.crash) return { slot: "failed", tip: `${crashHeadline(a.label, run.crash, now)}. Right-click for more.` };
+  if (a.mode === "external") return { slot: "outside", tip: `${a.label}, opens outside Tomo` };
+  return { slot: "tab", tip: `${a.label}, runs ${a.command} in a tab` };
 }

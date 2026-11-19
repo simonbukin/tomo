@@ -258,29 +258,48 @@ so a branch name from a pull request works with one paste.
 
 ## Tabs, panes, and dividers
 
-- The `+` after the last tab opens a new tab (terminal, claude, codex, pi)
-  or splits the focused pane of the current tab (`split right`,
-  `split down`, `split with` an agent). Each pane header also
-  has split right and split down buttons.
-- A tab chip shows what leads the tab: the process icon of the agent or the
-  command, the file icon when the lead pane is an editor, or the amber dot
-  when an agent waits.
-- Drag a tab to reorder it. The other tabs stay in place; an accent line
-  shows where the tab lands. The strip changes at once, then the
-  `tabs_changed` snapshot from `tab_move` wins. The order persists.
+- The tabs sit in the space's head row (see Shell geometry). A tab is a
+  28 px pill with radius 7: an icon, the label, and one 16 px slot at the
+  end. The icon is the real agent mark, the terminal mark `>_`, the file
+  mark of an editor tab, or a globe for a web view.
+- The slot holds one mark, in the sidebar's order: the Beacon (an agent
+  waits), the red dot (it exited or stopped with an error; the tooltip
+  says `Exited 1, 2m ago`), the Firefly (working), the green dot (done and
+  not seen yet), the port in green (`:5173`, from the addons' app lines),
+  or the unsaved dot. On hover the close button takes the slot, so the tab
+  never grows. `tabMark` in `app/src/tabModel.ts` picks the mark.
+- The active tab is a block that slides to the next tab in 160 ms
+  (`useGlide`).
+- The strip scrolls sideways when the tabs do not fit. An edge that hides
+  tabs fades out. On hover an arrow sits in each faded edge; a click
+  brings the next cut tab fully into view (`scrollStep`). The active tab
+  scrolls into view when it changes. A vertical wheel scrolls the strip
+  too.
+- The `+` stays at the end of the tabs. A click starts the last pick
+  again (`ui.newTabPick`, a terminal at first). Rest on it for 150 ms and
+  a list opens under it: Claude Code `1`, Codex `2`, OpenCode `3`, Pi `4`,
+  a rule, then Terminal `T`. A number key or `T` picks while the list is
+  open. The pointer can travel into the list. Escape or moving away closes
+  it. The last pick has the light ground. The list is in
+  `app/src/agentRoster.ts`.
+- Double-click a tab to rename it in place. Return keeps the name, Escape
+  drops it, and a click away keeps it.
+- Drag a tab to reorder it. The tab lifts (no tilt), the other tabs slide,
+  and a 2 px accent line shows where it lands. The strip changes at once,
+  then the `tabs_changed` snapshot from `tab_move` wins. The order
+  persists.
 - Pin a tab with `pin tab` in its menu or in the palette (`tab_pin`,
   `tomo tab pin`). The daemon stores the pin. A pinned tab is one 28 px
-  square at the left of the strip: the process icon and a small state
-  mark, with no title and no close button. The title is in the tooltip,
-  and a rename opens a dialog. Pinned tabs never shrink.
+  square at the left of the strip: its icon and a small state mark, with
+  no title and no close button. A rule follows the last pinned tab. The
+  title is in the tooltip, and a rename opens a dialog.
 - Pinned tabs always come before unpinned tabs. A drag or `move left`
   and `move right` never pin or unpin: the tab stays inside its own group,
   and the daemon clamps the position to that group. A new pin goes to the
   end of the pinned tabs; an unpin goes to the start of the unpinned tabs.
-- The mark of a tab: the agent mark when an agent runs in the tab.
-  Otherwise, for a tab that a pane-mode hook opened: `working` while the
-  hook command runs, `done` when it exits 0, and `dead` when it exits with
-  another code. A plain shell has no mark. The hook script prints a
+- A tab that a pane-mode hook opened is `working` while the hook command
+  runs and has the red dot when it exits with a code other than 0. A plain
+  shell has no mark. The hook script prints a
   private OSC (`ESC ] 7771 ; tomo-hook-exit=<code> BEL`) that the daemon
   reads into `hook_exit_code` on the pane. It is memory only, so the hook
   mark goes away after a daemon restart.
@@ -717,53 +736,72 @@ bottom strip (three sections on the same columns)
   `--top-left-min` (144 px, 72 px in fullscreen). When the left column is
   a rail or 0, the traffic lights do not move and no workspace UI goes
   under them.
-- Top-middle: for a worktree, `WorktreeHeader` (name, branch, state on the
-  left; `topbar` Actions, the editor button (`Zed` from `editor_command`),
-  the Finder button (`reveal_finder`), runtime, and the overflow menu on
-  the right). The `+` menu sits after the
-  last tab. For Home and the other global views, a short view title. Nothing else: metrics, daemon health, and Settings live in the bottom
-  strip. The checkpoint banner stays at the top of the middle column.
-- Top-right: only the inspector control.
+- Top-middle: for a space, `WorktreeHeader` is one row above the pane, 52 px
+  in the herdr look: the space tile, the name (500; the branch is its
+  tooltip), `on jimbo` for a space on another machine (its tooltip says
+  how the machine stands), a 1 px rule, the tabs with the `+` at their
+  end, then the `topbar` Actions, the editor button (`Zed ↗`), the Finder
+  button (`Finder ↗`, only for a space on this Mac), addon marks, `•••`
+  and the right panel control. There is no second row. Nothing moves when
+  tabs are added: the tabs scroll inside their own box.
+- When the sidebar is hidden or the head is narrower than 760 px, the
+  traffic lights move into the head and the buttons fold into `•••`
+  (`foldedMenu` in `app/src/headModel.ts`). Each addon lists its folded
+  buttons with `topbar.folded`.
+- Every top bar button keeps one 11 px slot on its right (`ActionSlot`):
+  `↗` when it opens outside Tomo, the terminal mark when an Action runs in a
+  tab, a green dot while that tab runs, the Firefly while it starts, and a
+  red dot when it stopped with an error. A right-click opens the Action's
+  menu. A failed one leads with what happened: `Test exited 1, 2m ago`,
+  then `Show output`, `Run again` and `Edit in tomo.toml`.
+- Home's head is `Home` and a `+` that opens the New menu. The other
+  global views show a short title. Metrics, daemon health, and Settings
+  live in the bottom strip. The checkpoint banner stays at the top of the
+  middle column.
 - Zoom (Cmd `+`, `-`, `0`) shows `Zoom 110%` in the bottom status slot.
 
 ## Bottom strip
 
-`app/src/shell/BottomStrip.tsx` fills the fixed bottom row. Its three
-sections sit on the shell columns (`--left-col`, `--right-col`). A section
-is never narrower than its content. The middle section starts with
-`.bottom-items`: the `bottomItem` of each addon, in `builtins` order. On `main`, no
-built-in addon has a `bottomItem`.
+`app/src/shell/BottomStrip.tsx` fills the fixed bottom row, 34 px in the
+herdr look. Its left part is as wide as the sidebar column. A part is never
+narrower than its content.
 
 ```text
-?          + | ✓ Copied branch   FPS 60  CPU 12%  MEM 8.4G  GPU 3% | ⚙ ● 0.1.3
++            ?  ⚙ | ✓ Archived Nanae        FPS 120  CPU 9%  MEM 22.4G  GPU 4% | 0.1.0
 ```
 
-- Bottom-left: `?` runs `keyboard_shortcuts`. The `+` at the right edge of
-  the section opens the dialog that adds a repo. In the open sidebar, `+` is
-  a `RevealButton`: on hover or focus, the label `new repo` opens to the
-  left over the empty space, and nothing beside it moves. In the minimal
-  rail, `+` is an `IconButton` with the tooltip `New repo`. When the left
-  sidebar is closed on screen, the section is gone. The strip reads the mode
-  on screen from `shellLayout`, not the saved mode.
-- Status slot: `StatusSlot` sits in the center between the addon items and the metrics.
+- Left part: `+` opens the New menu: `New space` (⌘N), `New worktree…`
+  (⇧⌘N), a rule, `Add machine…`. Home's head opens the same menu
+  (`app/src/shell/newMenuItems.ts`). Then `?` runs `keyboard_shortcuts`
+  and the gear opens Settings. The part stays when the sidebar is a rail
+  or closed.
+- Status line: `StatusSlot` sits at the left end of the rest of the bar.
+  Quiet success shows there: `✓ Archived Nanae`, with a green check. It
+  fades after 4 s.
+- Addon items: the `bottomItem` of each addon, in `builtins` order, before
+  the metrics.
 - System metrics: `CPU 12%  MEM 8.4G  GPU 3%` from the daemon call
   `system_stats` and the `system_stats` event (every 5 s while a client is
   subscribed). GPU shows only when the machine reports it. Whole percents
   and one decimal for memory. CPU at 85 % and memory at 85 % of total use
   `--waiting`; 95 % uses `--hot`. Hover or click shows CPU, memory used of
   total, GPU and VRAM when present, the worktree with the most memory, and
-  the daemon's own memory. Metrics hide while the daemon is disconnected.
-  Each label and its number center on one line. The UI face and the mono
-  face put their capitals at different heights, so `text-box: trim-both cap
-  alphabetic` trims each label and each number to its cap height and
-  baseline. The version and the `new repo` label use the same trim.
-  `FPS` before the metrics counts the frames of the webview. A click stops
-  or starts the count.
-- Bottom-right: the gear opens Settings. It is an `IconButton` with a
-  tooltip and the shortcut. Then come the health dot and the app version
-  (`getVersion`, else the daemon version). The dot has a text label (`Daemon healthy`,
-  `Daemon reconnecting`, `Daemon disconnected`). Hover shows the daemon
-  summary. A click opens diagnostics. See [diagnostics.md](diagnostics.md).
+  the daemon's own memory. Each label and its number center on one line.
+  The UI face and the mono face put their capitals at different heights,
+  so `text-box: trim-both cap alphabetic` trims each label and each number
+  to its cap height and baseline. `FPS` before the metrics counts the
+  frames of the webview. A click stops or starts the count.
+- Version: the app version (`getVersion`, else the daemon version). Hover
+  shows the daemon summary. A click opens diagnostics. See
+  [diagnostics.md](diagnostics.md).
+- Daemon lost: this is the only time the bar takes a colour (a red tint).
+  After the 4 s grace, the status line and the metrics give way to a red dot
+  with `Daemon not responding` and the blue ring with `reconnecting`. Tomo
+  retries by itself. A `Try again` button shows only after a minute of
+  failed tries; it starts the daemon (`daemon_start`). When the daemon is
+  back, `reconnecting` scrambles to `connected` in the same place, then
+  fades. There is no toast. The pure rules are `stepLine`, `daemonLine` and
+  `nextLineChange` in `app/src/shell/daemonHealth.ts`.
 
 `HoverPopover` (`app/src/shell/HoverPopover.tsx`) joins a `PreviewCard` and
 a `Popover` on one trigger. The preview closes while the popover is open.
@@ -859,7 +897,7 @@ styles/
   tokens.css    every token, in groups, light and dark
   base.css      reset, typography, selection, focus, status dots, motion guard
   ui.css        primitives, form controls, key caps
-  layout.css    shell grid and geometry, top strip, worktree header, tabs, inspector, resize handles
+  layout.css    shell grid and geometry, top strip, the space's head, tabs, inspector, resize handles
   sidebar.css   left navigation and the minimal rails
   home.css      the Home sections, list rows, and board
   terminal.css  splits and panes
