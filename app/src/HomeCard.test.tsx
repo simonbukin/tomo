@@ -126,6 +126,19 @@ describe("Home", () => {
     expect(document.querySelector(".home-group[data-folded]")).toBeTruthy();
   });
 
+  it("says archived once, beside the name, and shows the branch alone", () => {
+    const gone = { ...shut, archived_at_ms: 2 } as Worktree;
+    setState({ worktrees: [open, gone], ui: { ...getState().ui, home: { ...defaultUi.home, showArchived: true } } });
+    render(<Home />);
+    const row = document.querySelector('.home-row[data-id="w2"]')!;
+    expect(row.querySelector(".home-row-name")?.textContent).toBe("atticacmearchived");
+    expect(row.querySelector(".home-row-branch")?.textContent).toBe("old");
+    cleanup();
+    render(<WorktreeCard w={gone} />);
+    expect(document.querySelector(".home-card-sub")?.textContent).not.toContain("·");
+    expect(document.querySelector(".home-card-branch")?.textContent).toBe("old");
+  });
+
   it("shows the board with a column for each group", () => {
     setState({ worktrees: [open, shut], ui: { ...getState().ui, home: { ...defaultUi.home, layout: "board", group: "tag" } } });
     render(<Home />);

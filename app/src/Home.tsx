@@ -16,7 +16,6 @@ import { HomeOverview, ReopenSection } from "./HomeOverview";
 import { bulkMenu, worktreeMenu } from "./menus";
 import { ago } from "./previewModel";
 import { ProcessIcon } from "./ProcessIcon";
-import { branchText } from "./rowModel";
 import { machineOf } from "./spaces";
 import { SpaceAvatar } from "./SpaceAvatar";
 import { StateMark, WorktreeMark } from "./StateMark";
@@ -383,12 +382,16 @@ function Agents({ kinds }: { kinds: readonly AgentKind[] }) {
 
 const machineLabel = (w: Worktree): string => machineOf(w.id) ?? "This Mac";
 
+const branchLabel = (w: Worktree): string => (w.detached ? `detached ${w.head.slice(0, 7)}` : (w.branch ?? ""));
+
+const archivedWord = (w: Worktree): string | null => (w.archived_at_ms ? (w.archiving ? "archiving…" : "archived") : null);
+
 /** A dense Home row: one line, every property in a fixed column. */
 function HomeRow({ w, o, order }: { w: Worktree; o: HomeOptions; order: readonly Id[] }) {
   const f = useRowFacts(w);
   const g = w.git;
   const archived = !!w.archived_at_ms;
-  const branch = branchText(w);
+  const branch = branchLabel(w);
   return (
     <div
       role="button"
@@ -411,7 +414,7 @@ function HomeRow({ w, o, order }: { w: Worktree; o: HomeOptions; order: readonly
         <span className="home-row-title">{w.name}</span>
         {w.is_main && <Star className="wt-main-star" aria-label="main worktree" />}
         {hasProp(o, "repo") && f.repo && <span className="home-row-repo">{f.repo}</span>}
-        {archived && <span className="home-row-repo">{w.archiving ? "archiving…" : "archived"}</span>}
+        {archived && <span className="home-row-repo">{archivedWord(w)}</span>}
       </span>
       {hasProp(o, "branch") && <span className="home-row-branch mono">{branch}{g?.dirty ? " *" : ""}</span>}
       {hasProp(o, "agents") && <Agents kinds={f.kinds} />}
@@ -488,7 +491,8 @@ function BoardColumn({ groupKey, droppable, children }: { groupKey: string; drop
 
 function CardFace({ w, lifted = false }: { w: Worktree; lifted?: boolean }) {
   const f = useRowFacts(w);
-  const branch = branchText(w);
+  const branch = branchLabel(w);
+  const archived = archivedWord(w);
   return (
     <div className="home-card-face" data-lifted={lifted || undefined}>
       <div className="home-card-top">
@@ -499,6 +503,7 @@ function CardFace({ w, lifted = false }: { w: Worktree; lifted?: boolean }) {
         <span className="home-card-mark">{f.selecting ? <span className="home-check" data-on={f.selected || undefined} /> : <WorktreeMark w={w} />}</span>
       </div>
       <div className="home-card-sub">
+        {archived && <span className="home-row-repo">{archived}</span>}
         <span className="home-card-branch mono">{branch}</span>
         {f.pr && <span className="home-row-pr mono" style={{ color: f.pr.color }}>{f.pr.text}</span>}
         <span className="home-row-age">{w.last_active_ms ? ago(w.last_active_ms) : ""}</span>
