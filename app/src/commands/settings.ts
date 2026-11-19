@@ -3,9 +3,16 @@ import type { Action } from "../actions";
 import { rpc, rpcParsed } from "../api";
 import { failToast, getState, setState, setUi, showStatus } from "../store";
 import type { Look } from "../theme";
+import type { SettingsSection } from "../settingsModel";
 
 
 export function openSettings(): void {
+  setUi({ view: "settings" });
+}
+
+/** Opens Settings at one section, such as Machines from the New menu. */
+export function openSettingsAt(section: SettingsSection): void {
+  setState({ settingsAt: section });
   setUi({ view: "settings" });
 }
 

@@ -33,7 +33,7 @@ import {
   type SettingsSection,
 } from "./settingsModel";
 import { InlineError } from "./states";
-import { failToast, setState, showStatus, useStore } from "./store";
+import { failToast, getState, setState, showStatus, useStore } from "./store";
 import { resolveTheme, useResolvedTheme, type Look } from "./theme";
 import type { Config, ConfigIssue, IntegrationStatus, ThemeFile } from "./types";
 
@@ -76,7 +76,7 @@ function useConfigIssues(config: Config | null): ConfigIssue[] {
 
 /** Settings opens in the main area. Every change goes to config.toml at once; only zoom stays in UI state. */
 export function Settings() {
-  const [active, setActive] = useState<SettingsSection>("appearance");
+  const [active, setActive] = useState<SettingsSection>(() => getState().settingsAt ?? "appearance");
   const config = useStore((s) => s.config);
   const path = useConfigPath();
   const issues = useConfigIssues(config);

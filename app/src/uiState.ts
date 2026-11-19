@@ -11,7 +11,7 @@ export const NEEDS_VIEW = "needs";
 
 export const defaultHome: HomeOptions = { query: "", view: ALL_VIEW, chips: [], group: "state", order: "recent", properties: [...DEFAULT_PROPERTIES], layout: "list", showArchived: false, showEmpty: false, views: [], collapsed: [] };
 
-export const defaultUi: UiState = { view: "home", activeWorktreeId: null, leftMode: "open", rightMode: "open", leftWidth: 240, rightWidth: 280, rightSection: null, sidebarSort: "name", showMain: false, showArchivedInSidebar: false, closedSections: ["processes", "sessions"], foldedGroups: [], hiddenRepos: [], showHiddenRepos: false, home: defaultHome, manualOrder: {}, pinned: [], appearance: defaultAppearance, paletteRecent: [], homeSeenMs: null };
+export const defaultUi: UiState = { view: "home", activeWorktreeId: null, leftMode: "open", rightMode: "open", leftWidth: 280, rightWidth: 290, rightSection: null, sidebarSort: "name", showMain: false, showArchivedInSidebar: false, closedSections: ["processes", "sessions"], foldedGroups: [], hiddenRepos: [], showHiddenRepos: false, home: defaultHome, manualOrder: {}, pinned: [], appearance: defaultAppearance, paletteRecent: [], homeSeenMs: null };
 
 export const SIDEBAR_MIN_WIDTH = 180;
 export const SIDEBAR_MAX_WIDTH = 480;

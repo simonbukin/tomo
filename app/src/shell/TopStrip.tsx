@@ -70,9 +70,6 @@ export function CenterHead({ worktree, layout }: { worktree: Worktree | null; la
 /** The open inspector's head row. */
 export function InspectorHead() {
   return (
-    <div className="column-head inspector-head" data-tauri-drag-region>
-      <span className="inspector-title mono" data-tauri-drag-region>inspector</span>
-      <SidebarToggle side="right" mode="open" />
-    </div>
+    <div className="column-head inspector-head" data-tauri-drag-region aria-hidden />
   );
 }

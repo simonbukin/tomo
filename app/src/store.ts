@@ -24,6 +24,7 @@ import type { Diagnostic, DiagnosticLevel,
 } from "./types";
 import type { MenuAnchor, MenuItem } from "./components/ui";
 import type { QueryContext } from "./homeQuery";
+import type { SettingsSection } from "./settingsModel";
 
 export interface State {
   connected: boolean;
@@ -64,6 +65,8 @@ export interface State {
   originSeen: Record<Id, true>;
   healthChecked: boolean;
   rowErrors: Record<Id, RowError>;
+  /** The Settings section to open next, set by a command that opens Settings at one section. */
+  settingsAt?: SettingsSection;
 }
 
 /** A failed action of one space, shown on its row. `retry` runs the action again. */
