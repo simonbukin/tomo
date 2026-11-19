@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 describe("starting a pane again in its place", () => {
-  it("starts one agent for a double click", async () => {
+  it("starts one agent for a double click, in the folder of the old pane", async () => {
     const spawn = deferred();
     mocked.mockImplementation((method: string) => (method === "agent_spawn" ? spawn.promise : Promise.resolve(null)));
     setState({ panes: { p1: crashed } });
@@ -36,7 +36,7 @@ describe("starting a pane again in its place", () => {
     await vi.waitFor(() => expect(getState().replacing).toEqual({}));
     const spawns = mocked.mock.calls.filter(([m]) => m === "agent_spawn");
     expect(spawns).toHaveLength(1);
-    expect(spawns[0][1]).toMatchObject({ kind: "claude", resume: "s1", tab_id: "t1" });
+    expect(spawns[0][1]).toMatchObject({ kind: "claude", resume: "s1", cwd: "/src/kobe/app", tab_id: "t1" });
     expect(mocked).toHaveBeenCalledWith("pane_close", { pane_id: "p1", force: true });
   });
 

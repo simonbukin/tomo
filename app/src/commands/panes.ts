@@ -68,7 +68,7 @@ export function restartAgent(paneId: Id, kind: AgentKind, session: string | null
   const pane = getState().panes[paneId];
   if (!pane) return;
   const start = () =>
-    rpcParsed("agent_spawn", spawnResultSchema, { kind, worktree_id: pane.worktree_id, cwd: null, tab_id: pane.tab_id, split_from: null, resume: session, new_tab: false, extra_args: [] }).then((r) => r.pane.id);
+    rpcParsed("agent_spawn", spawnResultSchema, { kind, worktree_id: pane.worktree_id, cwd: pane.cwd, tab_id: pane.tab_id, split_from: null, resume: session, new_tab: false, extra_args: [] }).then((r) => r.pane.id);
   void replacePane(pane, start, session ? `Could not resume ${kind}` : `Could not start ${kind}`);
 }
 
