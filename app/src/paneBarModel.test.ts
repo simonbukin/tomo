@@ -15,6 +15,7 @@ const facts = (patch: Partial<PaneFacts> = {}): PaneFacts => ({
   checkpoint: null,
   originSeen: false,
   goneSince: null,
+  daemonLost: false,
   ...patch,
 });
 const agent = (patch: object) => ({ ...facts().agent!, ...patch });
@@ -54,6 +55,12 @@ describe("paneLife: one bar, the most urgent fact wins", () => {
     expect(paneLife(asleep)).toMatchObject({ kind: "checkpoint", agent: "claude", itemId: "c1" });
     expect(paneLife({ ...asleep, machine: { name: "jimbo", state: "unreachable" } })).toEqual({ kind: "unreachable", machine: "jimbo", state: "unreachable" });
     expect(paneLife(facts({ machine: { name: "jimbo", state: "connected" } }))).toBeNull();
+  });
+
+  it("shows no bar while the daemon link is lost, so no Resume or Restart is offered", () => {
+    expect(paneLife(facts({ agent: agent({ state: "dead" }), daemonLost: true }))).toBeNull();
+    expect(paneLife(facts({ agent: null, pane: { live: false, exit_code: 1, origin: "live" }, daemonLost: true }))).toBeNull();
+    expect(paneLife(facts({ machine: { name: "jimbo", state: "unreachable" }, daemonLost: true }))).toBeNull();
   });
 });
 

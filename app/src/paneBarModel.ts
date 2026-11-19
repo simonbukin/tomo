@@ -25,6 +25,8 @@ export interface PaneFacts {
   readonly originSeen: boolean;
   /** When this window first saw the pane's process gone. The daemon keeps no exit time for a plain pane. */
   readonly goneSince: number | null;
+  /** The line to the daemon is lost: the window's bottom bar says it, and no pane offers an action. */
+  readonly daemonLost: boolean;
 }
 
 /** An exit code above 128 is the shell's way to say that a signal ended the process: 137 is signal 9. */
@@ -35,6 +37,7 @@ export function signalOf(code: number | null | undefined): number | null {
 export function paneLife(f: PaneFacts): PaneLife | null {
   const { pane, agent, machine } = f;
   const name = agent?.kind ?? null;
+  if (f.daemonLost) return null;
   if (machine && machine.state !== "connected") return { kind: "unreachable", machine: machine.name, state: machine.state };
   if (f.checkpoint) return { kind: "checkpoint", agent: name ?? "the agent", message: f.checkpoint.message, at: f.checkpoint.created_at_ms, url: f.checkpoint.url, itemId: f.checkpoint.id };
   if (agent?.sleep === "waking") return { kind: "waking", agent: agent.kind };

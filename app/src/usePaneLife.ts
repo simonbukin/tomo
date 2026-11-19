@@ -32,6 +32,7 @@ export function usePaneLife(paneId: Id, onScreen: boolean): { life: PaneLife | n
         checkpoint: checkpoint && { id: checkpoint.id, message: checkpoint.message, created_at_ms: checkpoint.created_at_ms, url: checkpoint.url ?? fallbackUrl },
         originSeen,
         goneSince,
+        daemonLost,
       })
     : null;
   return { life, look: paneLook(life, daemonLost), wakingSince };

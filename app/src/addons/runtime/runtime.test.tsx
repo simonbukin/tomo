@@ -39,6 +39,7 @@ beforeEach(() => {
   store.setState({
     ...initial,
     loaded: true,
+    connected: true,
     worktrees: [worktree],
     tabs: { w1: [tab] },
     panes: { p1: shell },
