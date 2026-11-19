@@ -56,14 +56,14 @@ describe("palette actions", () => {
     expect(crumbs()).toEqual(["aogashima"]);
   });
 
-  it("New lists the agents with their keys, then Terminal", async () => {
+  it("New lists the agents, then Terminal, without the menu's one-key picks", async () => {
     const { user, input } = await openPalette();
     await user.type(input, "aogashima");
     await user.keyboard("{ArrowRight}");
     await user.type(input, "New");
     await user.keyboard("{Enter}");
     expect(optionLabels()).toEqual(["Claude Code", "Codex", "OpenCode", "Pi", "Terminal"]);
-    expect([...document.querySelectorAll(".palette-item .kbd")].map((k) => k.textContent)).toEqual(["1", "2", "3", "4", "T"]);
+    expect([...document.querySelectorAll(".palette-item .kbd")].map((k) => k.textContent).filter((k) => /^[1-4T]$/.test(k ?? ""))).toEqual([]);
   });
 
   it("Backspace with text in the query edits the text and stays in the list", async () => {

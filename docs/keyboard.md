@@ -195,7 +195,8 @@ first. Only a destructive item is red.
 - A submenu opens on a 100 ms rest. Base UI keeps it open while the
   pointer aims at it.
 - An item with `accel` shows that key in its right column. The key
-  picks the item while focus is in its menu (`pickByKey`).
+  picks the item while focus is in its menu (`pickByKey`). The palette
+  does not show `accel` keys, because there a key types into the search.
 - `DropdownMenuContent` takes `initialFocus={false}` for a menu that opens
   on a rest: focus stays where it was until the pointer comes into the
   menu.

@@ -68,6 +68,12 @@ describe("menuEntries", () => {
     ]);
     expect(list[1].children?.().map((x) => x.key)).toEqual(["wt:1/copy/path"]);
   });
+
+  it("shows a key chord but not a menu's one-key accel, since a key types into the palette", () => {
+    const run = () => {};
+    const list = menuEntries([{ label: "Codex", accel: "2", run }, { label: "Close", shortcut: "⌘W", accel: "c", run }], "new");
+    expect(list.map((x) => x.shortcut)).toEqual([undefined, "⌘W"]);
+  });
 });
 
 describe("remembered", () => {

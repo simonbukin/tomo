@@ -128,7 +128,7 @@ export function menuEntries(items: MenuItem[], prefix: string): PaletteEntry[] {
       const sub = it.submenu;
       return [{ ...base, children: () => menuEntries(sub, key) }];
     }
-    return it.run ? [{ ...base, shortcut: it.shortcut ?? it.accel?.toUpperCase(), run: it.run }] : [];
+    return it.run ? [{ ...base, shortcut: it.shortcut, run: it.run }] : [];
   });
 }
 
