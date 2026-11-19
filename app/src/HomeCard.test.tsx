@@ -59,7 +59,7 @@ describe("Home", () => {
     render(<Home />);
     expect([...document.querySelectorAll(".home-view")].map((t) => t.textContent)).toEqual(["All2", "Needs you1"]);
     press("2");
-    expect(getState().ui.home).toMatchObject({ view: "needs", chips: [{ field: "state", negate: false, values: ["waiting"] }] });
+    expect(getState().ui.home).toMatchObject({ view: "needs", chips: [{ field: "state", negate: false, values: ["waiting", "exited"] }] });
     expect(rowNames()).toEqual(["storybook"]);
     expect(document.querySelector("#home-since")).toBeNull();
   });

@@ -2,10 +2,10 @@ import { filterSpaces, valueLabel, type HomeContext } from "./homeQuery";
 import { ALL_VIEW, DEFAULT_PROPERTIES, HOME_PROPERTIES, NEEDS_VIEW } from "./uiState";
 import type { HomeChip, HomeOptions, HomeProperty, HomeView, Worktree } from "./types";
 
-/** The views every Home has, before the saved ones: every space, and the spaces whose agents wait for you. */
+/** The views every Home has, before the saved ones: every space, and the spaces that wait for you or stopped. */
 export const BUILTIN_VIEWS: readonly HomeView[] = [
   { id: ALL_VIEW, name: "All", chips: [], group: "state", order: "recent", properties: [...DEFAULT_PROPERTIES] },
-  { id: NEEDS_VIEW, name: "Needs you", chips: [{ field: "state", negate: false, values: ["waiting"] }], group: "state", order: "recent", properties: [...DEFAULT_PROPERTIES] },
+  { id: NEEDS_VIEW, name: "Needs you", chips: [{ field: "state", negate: false, values: ["waiting", "exited"] }], group: "state", order: "recent", properties: [...DEFAULT_PROPERTIES] },
 ];
 
 export const homeViews = (o: Pick<HomeOptions, "views">): HomeView[] => [...BUILTIN_VIEWS, ...o.views];

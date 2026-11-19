@@ -172,9 +172,10 @@ Home is built around filtering (`app/src/Home.tsx`). From the top:
 
 ### Views
 
-A view is a saved filter. `All` and `Needs you` (Agent state is waiting)
-are built in. `Save as view` and `+` keep the chips, the grouping, the
-order, and the properties, and add a tab. The name is edited in place:
+A view is a saved filter. `All` and `Needs you` are built in. Needs you is
+"Agent state is waiting, exited", like the needs-you group of the sidebar.
+`Save as view` and `+` keep the chips, the grouping, the order, and the
+properties, and add a tab. The name is edited in place:
 Return keeps it, Escape drops it. Double-click a saved tab to rename it.
 Right-click it to rename or delete it. The selected tab slides (160 ms).
 A view tab counts the spaces that its chips leave, before a search.
