@@ -3,12 +3,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import { closePane, openExternalUrl, resolveCheckpoint } from "./actions";
 import { copyLog, dismissOrigin, openTranscript, restartAgent, restartShell } from "./commands/panes";
 import { Button, cx, IconButton } from "./components/ui";
-import { shownPane } from "./layoutModel";
-import { barTone, barWords, orderedActions, tabExtra, type BarTone, type PaneBarAction, type PaneLife } from "./paneBarModel";
-import { AgentMark, StateMark } from "./StateMark";
+import { barTone, barWords, orderedActions, type BarTone, type PaneBarAction, type PaneLife } from "./paneBarModel";
+import { StateMark } from "./StateMark";
 import { useStore } from "./store";
-import { useOriginNote } from "./usePaneLife";
-import type { AgentPresence, Id, Tab } from "./types";
+import type { Id } from "./types";
 
 export type { PaneBarAction } from "./paneBarModel";
 
@@ -173,7 +171,7 @@ export function PaneLifeBar({ paneId, life, wakingSince, typedWhileWaking = fals
 }
 
 /** A small sun: the agent of this tab never sleeps. */
-function SunMark({ small, className }: { small?: boolean; className?: string }) {
+export function SunMark({ small, className }: { small?: boolean; className?: string }) {
   return (
     <span className={cx("state mark glyph", small && "state-small", className)} data-mark="awake" title="kept awake">
       <svg viewBox="0 0 16 16" aria-hidden>
@@ -185,7 +183,7 @@ function SunMark({ small, className }: { small?: boolean; className?: string }) 
 }
 
 /** A plain dot in a state colour: red when the process is gone, blue when the pane came back after a restart. */
-function DotMark({ tone, title, small, className }: { tone: "gone" | "back"; title: string; small?: boolean; className?: string }) {
+export function DotMark({ tone, title, small, className }: { tone: "gone" | "back"; title: string; small?: boolean; className?: string }) {
   return (
     <span className={cx("state mark glyph", small && "state-small", className)} data-mark={tone === "gone" ? "failed" : "back"} title={title}>
       <svg viewBox="0 0 16 16" aria-hidden>
@@ -195,14 +193,3 @@ function DotMark({ tone, title, small, className }: { tone: "gone" | "back"; tit
   );
 }
 
-/** The trailing mark of a tab: the pane's life first, then the agent's mark. Export for the tab bar. */
-export function TabMark({ tab, agent, small, className, fallback }: { tab: Tab; agent: AgentPresence | null; small?: boolean; className?: string; fallback?: ReactNode }) {
-  const paneId = shownPane(tab);
-  const pane = useStore((s) => (paneId ? s.panes[paneId] : undefined));
-  const own = useStore((s) => (paneId ? s.agents[paneId] : undefined));
-  const originNote = useOriginNote(paneId ?? "");
-  const extra = tabExtra(pane, own, originNote, Date.now());
-  if (extra?.kind === "gone" || extra?.kind === "back") return <DotMark tone={extra.kind} title={extra.title} small={small} className={className} />;
-  if (extra?.kind === "awake") return <SunMark small={small} className={className} />;
-  return agent ? <AgentMark agent={agent} small={small} className={className} /> : <>{fallback}</>;
-}

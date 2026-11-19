@@ -16,7 +16,11 @@ import { ProcessIcon } from "./ProcessIcon";
 import { useGlide } from "./glide";
 import { useShortcuts } from "./shortcuts";
 import { mostUrgent } from "./homeQuery";
-import { StateMark } from "./StateMark";
+import { AgentMark, StateMark } from "./StateMark";
+import { DotMark, SunMark } from "./PaneBar";
+import { tabExtra } from "./paneBarModel";
+import { useOriginNote } from "./usePaneLife";
+import { shownPane } from "./layoutModel";
 import { HOOK_SOURCE, hookStatus } from "./glyphs";
 import { useAnyDirty } from "./editor/sessions";
 import { VIEW_ICONS } from "./editor/viewIcons";
@@ -172,6 +176,23 @@ function TabIcon({ lead, agent }: { lead: Pane | undefined; agent: AgentPresence
   return <Terminal className="icon tab-icon" aria-label="Terminal" />;
 }
 
+/**
+ * The mark of a tab's pane before its agent's: red when the process is gone, blue for a short while after a restart,
+ * a sun for an agent kept awake, zzz or the blue ring while the agent sleeps or wakes. Otherwise the tab mark.
+ */
+function TabTrail({ tab, mark, pinned }: { tab: Tab; mark: TabMark; pinned: boolean }) {
+  const paneId = shownPane(tab);
+  const pane = useStore((s) => (paneId ? s.panes[paneId] : undefined));
+  const agent = useStore((s) => (paneId ? s.agents[paneId] : undefined));
+  const originNote = useOriginNote(paneId ?? "");
+  const extra = tabExtra(pane, agent, originNote, Date.now());
+  const cls = pinned ? "tab-pin-mark" : "tab-state";
+  if (extra?.kind === "back") return <DotMark tone="back" title={extra.title} small={pinned} className={cls} />;
+  if (extra?.kind === "awake") return <SunMark small={pinned} className={cls} />;
+  if (agent?.sleep) return <AgentMark agent={agent} small={pinned} className={cls} />;
+  return <TrailMark mark={mark} pinned={pinned} />;
+}
+
 function TrailMark({ mark, pinned }: { mark: TabMark; pinned: boolean }) {
   if (!mark) return null;
   if (mark.kind === "state") return <StateMark mark={mark.mark} title={mark.title} small={pinned} className={pinned ? "tab-pin-mark" : "tab-state"} />;
@@ -233,11 +254,11 @@ function TabItem({ tab: t, arrived, closable, editing, setEditing, commit }: { t
         </span>
       )}
       {t.pinned ? (
-        <TrailMark mark={mark} pinned />
+        <TabTrail tab={t} mark={mark} pinned />
       ) : (
         <span className="tab-trail">
           <span className="tab-mark">
-            <TrailMark mark={mark} pinned={false} />
+            <TabTrail tab={t} mark={mark} pinned={false} />
           </span>
           {closable && !isEditing && (
             <IconButton

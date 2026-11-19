@@ -41,6 +41,15 @@ const bar = () =>
   ).container;
 
 describe("the tab strip", () => {
+  it("shows a sun for a kept-awake agent at rest and zzz while it sleeps", () => {
+    const agent = (patch: object) => ({ pt: { pane_id: "pt", worktree_id: "w1", kind: "claude", state: "idle", seen: true, updated_at_ms: 0, sleep: null, ...patch } });
+    store.setState({ panes: { ...store.getState().panes, pt: aPane({ id: "pt", tab_id: "t", keep_awake: true }) }, agents: agent({}) as never });
+    expect(bar().querySelector('.tab:not(.tab-pinned) [data-mark="awake"]')).not.toBeNull();
+    cleanup();
+    store.setState({ panes: { ...store.getState().panes, pt: aPane({ id: "pt", tab_id: "t" }) }, agents: agent({ sleep: "asleep" }) as never });
+    expect(bar().querySelector('.tab:not(.tab-pinned) [data-mark="sleeping"]')).not.toBeNull();
+  });
+
   it("draws a pinned tab first as an icon with its title only in the accessible name", () => {
     const tabs = [...bar().querySelectorAll(".tab")];
     expect(tabs.map((t) => t.classList.contains("tab-pinned"))).toEqual([true, false]);
