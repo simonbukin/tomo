@@ -95,7 +95,7 @@ export function MachineFix({ machine: m }: { machine: Machine }) {
   );
 }
 
-/** The new space button of a machine head. It shows on hover, where the count was. */
+/** The new space button of a machine head. On hover it takes the place of the count. */
 export function NewSpaceHere({ machine: m }: { machine: Machine | null }) {
   const down = !!m && m.state !== "connected";
   return (

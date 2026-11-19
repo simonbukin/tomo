@@ -129,8 +129,8 @@ function sanitizeHome(v: unknown): HomeOptions {
 /**
  * UI state read back from the daemon with every known field checked. Unknown keys pass through untouched.
  * A missing active worktree keeps its id: a snapshot taken before discovery finishes must not erase it.
- * The folds, the lens, and the repository order of the old sidebar are dropped: the sidebar is flat now. The old
- * folds of the right panel are dropped too, so Processes and Sessions start closed in the new panel.
+ * Fields that older versions saved and that nothing reads are dropped: the sidebar's lens, folds and repository
+ * order, and the right panel's folds, so Processes and Sessions start closed.
  */
 export function sanitizeUi(saved: unknown, worktreeIds: readonly Id[], addonViewIds: readonly string[] = [], addonSectionIds: readonly string[] = []): UiState {
   const { leftOpen, rightOpen, modsOn, lens, collapsedRepos, repoOrder, collapsedSections, ...s } = record(saved);
