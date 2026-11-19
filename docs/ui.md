@@ -20,8 +20,9 @@ Tomo, not like a component library.
   command does the same thing, so the tooltip shows its key.
 - Keys, the palette, context menus, the shortcut reference, and the menu
   bar read one command registry. See `docs/keyboard.md`.
-- Use `ConfirmDialog` for every confirmation. Pass `destructive` only when
-  the action cannot be undone.
+- Use `ConfirmDialog` for every confirmation. Pass `destructive` when the
+  action removes something, such as Archive: its button is red. See
+  [Confirms](#confirms).
 - Use Popover for small anchored UI. Use Dialog only when the user must
   finish a task before they continue.
 
@@ -271,22 +272,59 @@ The store loads 200 events with `activity_list` when Home opens, prepends
 `activity_added` events, and keeps at most 500 in memory. Every daemon call
 fails soft: an empty list, no toast.
 
-## New worktree dialog
+## New space and New worktree
 
-The branch field is the `Combobox` primitive, not a plain input. It lists the
-branches of the repository from the daemon call `branch_list`, newest commit
-first. Typing filters the list, and text that matches nothing stays in the box,
-so a branch name from a pull request works with one paste.
+New space has no dialog. ⌘N opens a space at once, with one terminal in the
+home folder of the machine you look at (`newSpace` in
+`app/src/spaceOpeners.ts`). The space takes the name of the folder its first
+terminal is in and follows it until you rename it. See
+[data-model.md](data-model.md). Reopening a closed space is on Home and in
+the palette. Importing an agent session is a palette command.
 
-- Picking a branch that exists turns `create this branch` off.
-- Picking a branch that only a remote has keeps `create this branch` on and
-  starts it from `<remote>/<name>`, which the dialog shows as
-  `tracks origin/<name>`.
-- An empty box is valid. The placeholder shows the branch the daemon will make:
-  `branch_prefix` plus the worktree name (see [data-model.md](data-model.md)).
-  The Create button is enabled with an empty box.
-- Keyboard: type, arrow to a branch, Enter creates. Enter with nothing
-  highlighted creates from the text in the box.
+New worktree… is the one dialog, because it needs input first. The
+repository is a small picker in the title row, filled with the repository
+you are in. The branch field is the `Combobox` primitive, not a plain input.
+It lists the branches of the repository from the daemon call `branch_list`,
+newest commit first. Typing filters the list, and text that matches nothing
+stays in the box, so a branch name from a pull request works with one paste.
+
+A chip inside the field says what Create does (`branchPlan` in
+`app/src/createWorktree.ts`):
+
+- `new`: no branch has the name. `from main` shows under the field. The ref
+  in it is where the new branch starts.
+- `tracks origin`: the branch exists on the remote. A remote-only branch
+  starts from `<remote>/<name>`.
+- `local`: a local branch with no upstream. Create checks it out.
+
+An empty box is valid when an addon names worktrees: the placeholder shows
+the branch the daemon will make, `branch_prefix` plus the worktree name (see
+[data-model.md](data-model.md)). The dialog offers no town: an addon rolls
+it on Create. Location and Tags fold under one line. Cancel is quiet and
+Create is the primary button, on the right. Keyboard: type, arrow to a
+branch, Enter creates. Enter with nothing highlighted creates from the text
+in the box.
+
+Add a repository has two tabs, Folder on this Mac and Clone a URL, with one
+field each. A clone goes next to the repositories Tomo has, else into
+`~/code`. Add stays off until the text can work. An error from git shows
+under the field, and says what is wrong and what to do (`repoError`).
+
+## Confirms
+
+`ConfirmDialog` is the one confirmation. The title is the action and the
+name, as a question: `Archive Nanae?`. The body says what goes and what
+stays, with the one fact that can change your mind. Text in backticks shows
+in mono. Cancel is quiet, and the action sits last on the right. A
+destructive action is red, and focus starts on Cancel, so Return never
+presses a red button.
+
+## Copy prompt
+
+When an agent can do the job, the UI shows the exact prompt and one Copy
+prompt button (`CopyPrompt` in `components/ui`). It never picks the agent or
+opens a tab. Settings uses it on Keyboard, Machines, Integrations and Config
+file, and Diagnostics on a failed hook.
 
 ## Sidebar order, appearance, and terminal keys
 
@@ -309,12 +347,11 @@ so a branch name from a pull request works with one paste.
 - Cmd or Ctrl with `+`, `-`, and `0` zooms the whole window through the
   webview zoom. The bottom status slot shows the new zoom. `Reset zoom` in
   the View menu goes back to 100 %.
-- The Settings dialog (⌘,, the bottom strip button, or `Settings…` in the
-  palette) edits `config.toml` through `config_set`: theme, accent, color
-  overrides, terminal font, keybindings, agents, notifications, archive
-  cleanup, and the editor. `config.toml` is the source of truth for theme
-  and terminal font. Only the zoom lives in UI state. See
-  [theming.md](theming.md).
+- The Settings view (⌘,, the bottom strip button, or `Settings` in the
+  palette) edits `config.toml` through `config_set`: the look, the themes,
+  the accent, notifications, keybindings, machines and the editor. The rest
+  of `config.toml` shows read-only and changes by asking an agent. Only the
+  zoom lives in UI state. See [theming.md](theming.md#settings-view).
 - Shift+Enter in a terminal sends ESC CR instead of a bare CR, so Claude
   Code, Codex, and Pi insert a newline. The mapping is `keyOverride` in
   `appearance.ts`, with a unit test.
@@ -594,6 +631,9 @@ provider and the Tauri drop listener are in `terminalHooks.ts`.
 | `ContextMenu*` | `context-menu.tsx` | `ContextMenu` |
 | `Dialog*` | `dialog.tsx` | `Dialog` |
 | `ConfirmDialog` | `confirm-dialog.tsx` | `Dialog` |
+| `CopyPrompt` | `copy-prompt.tsx` | none |
+| `Segmented` | `segmented.tsx` | none |
+| `Switch` | `switch.tsx` | `Switch` |
 | `Popover*` | `popover.tsx` | `Popover` |
 | `PreviewCard*` | `preview-card.tsx` | `PreviewCard` |
 | `HoverCard` | `preview-card.tsx` | `PreviewCard` |

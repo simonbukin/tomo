@@ -118,16 +118,10 @@ export const checkpointSpecSchema = z.object({
     pane_id: z.string().nullable()
 });
 
-export const themeConfigSchema = z.object({
-    name: z.string(),
-    light: z.string(),
-    dark: z.string(),
-    colors: z.any()
-});
-
 export const notificationSettingsSchema = z.object({
     desktop: z.boolean(),
-    sounds: z.boolean()
+    sounds: z.boolean(),
+    dock_badge: z.boolean()
 });
 
 export const predictiveEchoSchema = z.union([z.literal("off"), z.literal("auto"), z.literal("always")]);
@@ -416,6 +410,8 @@ export const layoutNodeSchema: z.ZodSchema<LayoutNode> = z.lazy(() => z.union([z
         second: layoutNodeSchema
     })]));
 
+export const lookSchema = z.union([z.literal("slab"), z.literal("herdr")]);
+
 export const machineStateSchema = z.union([z.literal("connecting"), z.literal("connected"), z.literal("needs_login"), z.literal("needs_update"), z.literal("unreachable")]);
 
 export const mainSyncSchema = z.union([z.object({
@@ -637,6 +633,14 @@ export const spawnResultSchema = z.object({
 });
 
 export const spaceKindSchema = z.union([z.literal("worktree"), z.literal("loose")]);
+
+export const themeConfigSchema = z.object({
+    name: z.string(),
+    light: z.string(),
+    dark: z.string(),
+    colors: z.any(),
+    look: lookSchema.nullable()
+});
 
 export const worktreeSchema = z.object({
     id: z.string(),

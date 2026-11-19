@@ -6,10 +6,11 @@ import { timeLabel } from "../activityModel";
 import { builtins } from "../addons";
 import { rpcParsed } from "../api";
 import { openDiagnostics } from "../commands/diagnostics";
-import { Button, DialogActions, DialogTitle, PopoverClose, SkeletonRows } from "../components/ui";
-import { useStore } from "../store";
+import { Button, CopyPrompt, DialogTitle, PopoverClose, Segmented, SkeletonRows } from "../components/ui";
+import { failToast, useStore } from "../store";
 import { KIND_LABEL, type Diagnostic } from "../types";
 import { CONNECTION_LABEL, countOf, formatUptime, HEALTH, hookFailures, integrationText, integrationTone, mergeDiagnostics, type Tone } from "./bottomModel";
+import { copyAllText, DIAG_TAB_LABEL, DIAG_TABS, diagEntries, entriesOf, hookPrompt, hookSummary, problemCount, type DiagEntry, type DiagTab } from "./diagnosticsModel";
 import { HoverPopover } from "./HoverPopover";
 
 const TONE_DOT: Record<Tone, string> = { quiet: "state state-ok", warning: "state state-warning", danger: "state state-error" };
@@ -171,17 +172,96 @@ export function DiagnosticsReport({ eventLimit, compact = false }: { eventLimit:
   );
 }
 
-export function DiagnosticsDialog({ close }: { close: () => void }) {
+/** One view of what went wrong: config issues, hook runs and system events, newest first, with a tab per kind. */
+export function DiagnosticsDialog({ tab: initial = "all" }: { tab?: DiagTab }) {
+  const [tab, setTab] = useState<DiagTab>(initial);
+  const [open, setOpen] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const nonce = useStore((s) => s.connectionNonce);
+  const local = useStore((s) => s.diagnostics);
+  const worktrees = useStore((s) => s.worktrees);
+  const fetched = useDaemonList("diagnostics_list", diagnosticSchema, { limit: 200 }, nonce);
+  const config = useDaemonList("config_check", configIssueSchema, undefined, nonce);
+  const hooks = useDaemonList("hook_log", hookRunSchema, { limit: 50 }, nonce);
+  const spaceName = (id: string) => worktrees.find((w) => w.id === id)?.name ?? null;
+  const entries = diagEntries(mergeDiagnostics(listOf(fetched), local), listOf(config), listOf(hooks), spaceName);
+  const shown = entriesOf(entries, tab);
+  const loading = [fetched, config, hooks].includes("loading");
+  const failed = [fetched, config, hooks].filter((l) => l === "failed").length;
+  const tabs = DIAG_TABS.map((t) => {
+    const n = problemCount(entries, t);
+    return {
+      value: t,
+      name: n ? `${DIAG_TAB_LABEL[t]}, ${n}` : DIAG_TAB_LABEL[t],
+      label: (
+        <>
+          {DIAG_TAB_LABEL[t]}
+          {n > 0 && (
+            <span className="diag-count" data-tab={t}>
+              {n}
+            </span>
+          )}
+        </>
+      ),
+    };
+  });
+  const copyAll = () =>
+    navigator.clipboard.writeText(copyAllText(shown)).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    }, failToast("Diagnostics not copied"));
   return (
     <>
-      <DialogTitle>Diagnostics</DialogTitle>
-      <div className="dialog-list diagnostics-dialog">
-        <DaemonSummary />
-        <DiagnosticsReport eventLimit={200} />
+      <DialogTitle className="diag-title">Diagnostics</DialogTitle>
+      <div className="diag-head">
+        <Segmented label="Show" role="tablist" options={tabs} value={tab} onPick={setTab} className="diag-tabs" />
+        <Button variant="ghost" size="sm" disabled={shown.length === 0} onClick={copyAll}>
+          {copied ? "Copied" : "Copy all"}
+        </Button>
       </div>
-      <DialogActions>
-        <Button onClick={close}>Close</Button>
-      </DialogActions>
+      <div className="diag-list" role="tabpanel" aria-label={DIAG_TAB_LABEL[tab]}>
+        {loading && shown.length === 0 && <SkeletonRows count={4} className="compact" label="reading diagnostics" />}
+        {!loading && shown.length === 0 && <div className="diag-empty">{tab === "all" ? "Nothing went wrong." : `No ${DIAG_TAB_LABEL[tab].toLowerCase()} entries.`}</div>}
+        {shown.map((e) => (
+          <DiagLine key={e.id} entry={e} open={open === e.id} onToggle={() => setOpen(open === e.id ? null : e.id)} />
+        ))}
+        {failed > 0 && <div className="diag-empty">Tomo could not read {failed === 3 ? "any" : "every"} list from the daemon.</div>}
+      </div>
     </>
+  );
+}
+
+function DiagLine({ entry: e, open, onToggle }: { entry: DiagEntry; open: boolean; onToggle: () => void }) {
+  const failedHook = e.hook && !e.hook.ok ? e.hook : null;
+  const time = <span className="diag-time mono">{e.at_ms == null ? "now" : timeLabel(e.at_ms)}</span>;
+  const dot = <span className={LEVEL_DOT[e.level]} aria-label={e.level} />;
+  if (!e.hook) {
+    return (
+      <div className="diag-line">
+        {time}
+        {dot}
+        <span className="diag-text">{e.message}</span>
+      </div>
+    );
+  }
+  return (
+    <div className="diag-line diag-hook" data-open={open || undefined}>
+      {time}
+      {dot}
+      <button type="button" className="diag-text diag-toggle" aria-expanded={open} onClick={onToggle}>
+        {e.message}
+      </button>
+      {failedHook && !open && (
+        <span className="diag-out-line mono" title={failedHook.output_tail}>
+          {hookSummary(failedHook)}
+        </span>
+      )}
+      {open && (
+        <div className="diag-out">
+          <pre className="mono">{`${e.hook.command}\n${e.hook.output_tail.trim() || "(no output)"}`}</pre>
+          {failedHook && <CopyPrompt prompt={hookPrompt(failedHook)} />}
+        </div>
+      )}
+    </div>
   );
 }

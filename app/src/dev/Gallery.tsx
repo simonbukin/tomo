@@ -385,7 +385,8 @@ const MOTION: { label: string; run: () => void }[] = [
 
 /** Every dialog the app opens, so each one can be read in each theme. */
 const DIALOGS: { label: string; dialog: Dialog }[] = [
-  { label: "import", dialog: { kind: "new-space", mode: "import" } },
+  { label: "import", dialog: { kind: "import-session" } },
+  { label: "reopen", dialog: { kind: "reopen-space" } },
   { label: "add repo", dialog: { kind: "add-repo" } },
   { label: "create worktree", dialog: { kind: "create-worktree" } },
   { label: "confirm", dialog: { kind: "confirm", title: "Close the tab?", body: "The shell in this tab stops.", confirmLabel: "Close", onConfirm: () => {} } },
@@ -505,17 +506,6 @@ export function Gallery() {
       </div>
       <div className="app gallery-home">
         <Home />
-      </div>
-      <h2 className="gallery-head">new space</h2>
-      <div className="gallery-picker">
-        {(["loose", "worktree", "reopen"] as const).map((mode) => (
-          <button key={mode} type="button" className="seg" data-new-space={mode} onClick={() => setState({ dialog: { kind: "new-space", mode } })}>
-            {mode}
-          </button>
-        ))}
-        <button type="button" className="seg" data-new-space="studio" onClick={() => setState({ dialog: { kind: "new-space", mode: "loose", machine: "studio" } })}>
-          loose on studio
-        </button>
       </div>
       <div className="gallery-picker">
         {DIALOGS.map((d) => (

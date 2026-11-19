@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { codeSpans } from "./code-spans";
 import { AnchoredMenu, Button, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuItems, Popover, PopoverContent, PopoverTrigger, RevealButton, Select, TooltipProvider, type MenuItem } from "./index";
 import { tidySeparators } from "./menuItems";
 
@@ -167,6 +168,33 @@ describe("dialog", () => {
     await user.click(opener);
     await user.click(await screen.findByRole("button", { name: "Archive" }));
     expect(onConfirm).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("a destructive confirm", () => {
+  it("starts on Cancel, so Return does not press the red button, and shows a branch in mono", async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    function Host() {
+      const [open, setOpen] = useState(true);
+      return <ConfirmDialog open={open} onOpenChange={setOpen} title="Archive Nanae?" description="The worktree folder is removed. The branch `fix/pane-resume-offset` stays." confirmLabel="Archive" destructive onConfirm={onConfirm} />;
+    }
+    render(<Host />);
+    const cancel = await screen.findByRole("button", { name: "Cancel" });
+    await waitFor(() => expect(cancel).toHaveFocus());
+    expect(screen.getByText("fix/pane-resume-offset").tagName).toBe("CODE");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("splits backticks into code spans and leaves an unpaired one as text", () => {
+    expect(codeSpans("The branch `a/b` stays.")).toEqual([
+      { text: "The branch ", code: false },
+      { text: "a/b", code: true },
+      { text: " stays.", code: false },
+    ]);
+    expect(codeSpans("one ` tick")).toEqual([{ text: "one ` tick", code: false }]);
   });
 });
 

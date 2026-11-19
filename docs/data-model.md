@@ -52,7 +52,11 @@ usable.
 
 
 A loose space is a row with an empty `repo_id`, a random `id`, and the folder
-that its tabs start in as `path`; `display_name` is its name. Discovery adds
+that its tabs start in as `path`; `display_name` is its name. A loose space
+with no `display_name` is named after the folder its first terminal is in, and
+the name follows that terminal as it changes folder: `home` for the home
+folder, `scratch` after `cd ~/code/scratch`. A rename sets `display_name` and
+stops the follow; clearing the name starts it again. Discovery adds
 these rows to the worktrees as they are, so tabs, panes, agents, attention,
 and restore work for a loose space as for a worktree. At restore, each pane
 of a stored split tab moves into a tab of its own.

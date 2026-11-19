@@ -7,6 +7,7 @@ import { defaultUi } from "../uiState";
 import { replaceActionSets } from "../addons/actions/state";
 import type { ActionSet, RuntimeEndpoint } from "../generated";
 import { installPanelFixtures } from "./panelLab";
+import { installLabRpc } from "./labRpc";
 import type { AgentKind, AgentPresence, AgentState, AttentionItem, Config, GitSummary, Pane, Repo, Tab, ThemeFile, Worktree } from "../types";
 
 const MIN = 60_000;
@@ -158,7 +159,7 @@ const CLAUDE_OUT = [
   "",
 ].join("\r\n");
 
-const CONFIG = { shell: "/bin/zsh", font_family: "Menlo, monospace", font_size: 12, scrollback_lines: 1000, editor_command: ["zed", "{path}"], branch_prefix: "you/", keybindings: {}, agents: {}, hooks: [], notifications: { desktop: true, sounds: false }, sleep_after_minutes: 60, predictive_echo: "auto", theme: { name: "dusk", light: "slab-light", dark: "dusk", colors: {} } } as unknown as Config;
+const CONFIG = { shell: "/bin/zsh", font_family: "Menlo, monospace", font_size: 12, scrollback_lines: 1000, editor_command: ["zed", "{path}"], branch_prefix: "you/", keybindings: {}, agents: {}, hooks: [], notifications: { desktop: true, sounds: false, dock_badge: true }, sleep_after_minutes: 60, predictive_echo: "auto", theme: { name: "dusk", light: "slab-light", dark: "dusk", colors: {}, look: null } } as unknown as Config;
 
 function seed(): void {
   replaceActionSets(ACTION_SETS);
@@ -195,6 +196,7 @@ declare global {
 export function WindowLab() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
+    installLabRpc();
     seed();
     installPanelFixtures();
     const write = (paneId: string, text: string) => getTerminal(paneId)?.term?.write(text);

@@ -1,10 +1,11 @@
+import { newSpace } from "./spaceOpeners";
 import { dialMachine, removeMachine } from "./actions";
 import type { MenuItem } from "./components/ui";
 import { openMenu } from "./contextMenu";
 import { worktreeLead } from "./homeQuery";
 import { STATE_TEXT } from "./machineText";
 import { machineOf } from "./spaces";
-import { queryContext, setState, useStore, type State } from "./store";
+import { queryContext, useStore, type State } from "./store";
 import type { AgentPresence, Id, Machine, MachineState, Worktree } from "./types";
 
 /** The event that starts the rename in place of a space's sidebar row. */
@@ -13,7 +14,7 @@ export const RENAME_EVENT = "tomo:rename-space";
 /** Starts the rename in place of a space's sidebar row. A menu or a command calls it. */
 export const renameInPlace = (id: Id): void => void window.dispatchEvent(new CustomEvent(RENAME_EVENT, { detail: id }));
 
-export const newSpaceOn = (name: string | null) => setState({ dialog: { kind: "new-space", mode: "loose", machine: name } });
+export const newSpaceOn = (name: string | null): void => void newSpace(name);
 
 /** The colour of a machine state: green connected, blue coming back, yellow a fix waits for you, red down. */
 export const MACHINE_TONE: Record<MachineState, "ok" | "back" | "busy" | "bad"> = { connected: "ok", connecting: "back", needs_login: "busy", needs_update: "busy", unreachable: "bad" };

@@ -100,6 +100,19 @@ header comment of a theme picks the look:
 `slab`. `applyTheme` in `app/src/theme.ts` sets it as
 `data-look="slab|herdr"` on the root element.
 
+The header only suggests a look. `[theme] look` in config.toml picks one for
+every theme, and it wins over the header:
+
+```toml
+[theme]
+dark = "slab-dark"
+look = "herdr"   # herdr or slab; unset, the theme's header picks
+```
+
+So any look works with any theme. Settings, Appearance, sets this key, and
+so do the palette commands `Look: Herdr` and `Look: Slab`. Another value is
+a config issue, and the theme's header applies.
+
 Any theme can use the herdr look: add `look: herdr` to its header. This
 also applies to a light theme, because the herdr look makes its grounds
 from the colors of the theme and its scheme. In dark, the chrome goes
@@ -231,27 +244,44 @@ tokens on `:root`. A unit test makes sure that the first-paint values in
 
 ## Settings view
 
-Open it with ⌘, (`settings` in `[keybindings]`), the gear in the bottom
-strip, or `Settings…` in the palette. Sections:
+Most of Tomo is set by asking an agent to edit config.toml. The Settings
+view keeps only what earns a click: things you check at a glance, quick
+toggles, and recovery when an agent is the broken thing. It opens in the
+main area, and the sidebar stays. Open it with ⌘, (`settings` in
+`[keybindings]`), the gear in the bottom strip, or `Settings` in the palette.
 
-- **appearance**: theme, light and dark theme for `system`, color
-  overrides, and zoom (UI state).
-- **terminal**: font family, font size, scrollback lines, shell, and
-  whether tabs split into panes (`max_panes_per_tab`; off sets it to 1).
-- **keyboard**: every binding in `[keybindings]`. Click a shortcut and press
-  the new keys. A binding must use ⌘, ⌃, or ⌥ (or an F key). `reset` removes
-  the key so the default applies.
-- **agents**: command and arguments for each agent. Arguments are separated
-  by spaces.
-- **notifications**: `[notifications] desktop` and `sounds`.
-- **integrations**: `editor_command` and the agent hook status.
+Each row has a label and a short line under it on the left, and its control
+on the right. A change goes to config.toml at once, so there is no Save
+button. The head row names the file. Sections:
 
-The header shows the config path, the number of config issues, and
-`open file`. `open file` calls `config_open`, which opens the file with
-`editor_command`, or with `open -t` when that fails.
+- **Appearance**: the look (Herdr or Slab, `theme.look`), Follow macOS
+  (`theme.name = "system"`), a Dark and a Light row of theme cards (a theme
+  from the themes folder has a `yours` tag), Open themes folder, the accent
+  (`theme.accent`, with Reset), and zoom (UI state, not in config.toml).
+- **Notifications**: `[notifications] desktop`, `sounds` (Chime) and
+  `dock_badge`.
+- **Keyboard**: a search box and every binding in `[keybindings]`. Click a
+  shortcut and press the new keys. A binding must use ⌘, ⌃ or ⌥ (or an F
+  key). When another command has the keys, a confirm names that command and
+  asks before the two swap.
+- **Machines**: This Mac and each machine with its state (round trip, or
+  `needs login` in yellow), and a row that adds one by name and SSH target.
+- **Integrations**: `editor_command`, and the hooks of each agent:
+  `installed` or `not installed` with Install. Hook log opens Diagnostics.
+- **Insights**: how long each agent ran in the last seven days, from the
+  `agent_started` and `agent_exited` activity, and the agents that did not run.
+- **Config file**: the rest of config.toml, read-only, with a bad value in
+  yellow and its issue. The nav item shows the issue count.
 
-Palette commands: `Settings…`, `Open config file`, and `Theme: <name>` for
-each theme.
+Keyboard, Machines, Integrations and Config file end with a Copy prompt
+block: the exact prompt for an agent and one Copy prompt button. On Config
+file you type what you want, and Copy prompt adds the file's path, where the
+keys are described, and `tomo config check`. Open file calls `config_open`,
+which opens the file with `editor_command`, or with `open -t` when that
+fails. The issue count opens Diagnostics on its Config tab.
+
+Palette commands: `Settings`, `Open config file`, `Open themes folder`,
+`Look: <name>` and `Theme: <name>` for each theme.
 
 ## Daemon calls
 

@@ -1211,11 +1211,18 @@ pub struct NotificationSettings {
     pub desktop: bool,
     /// Sounds for rare moments only: a human checkpoint.
     pub sounds: bool,
+    /// The number of spaces that need you, on the dock icon.
+    #[serde(default = "default_true")]
+    pub dock_badge: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Default for NotificationSettings {
     fn default() -> Self {
-        NotificationSettings { desktop: true, sounds: false }
+        NotificationSettings { desktop: true, sounds: false, dock_badge: true }
     }
 }
 
@@ -1241,12 +1248,24 @@ pub struct ThemeConfig {
     pub dark: String,
     /// Token overrides keyed by token name (`bg`, `surface`, ...). Values are `#rgb` or `#rrggbb`.
     pub colors: BTreeMap<String, String>,
+    /// The shape, spacing and layout of the window. Unset, the theme's own `look:` hint applies.
+    #[serde(default)]
+    pub look: Option<Look>,
 }
 
 impl Default for ThemeConfig {
     fn default() -> Self {
-        ThemeConfig { name: "system".into(), light: "slab-light".into(), dark: "slab-dark".into(), colors: BTreeMap::new() }
+        ThemeConfig { name: "system".into(), light: "slab-light".into(), dark: "slab-dark".into(), colors: BTreeMap::new(), look: None }
     }
+}
+
+/// The shape of the window, apart from its colours: `herdr` has two grounds, pills and a tinted selection; `slab` has
+/// one ground, square corners and an inverted selection. Any look works with any theme.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum Look {
+    Slab,
+    Herdr,
 }
 
 /// Where a dragged pane lands relative to a target pane.
