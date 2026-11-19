@@ -1,32 +1,51 @@
-import { archiveWorktree, bulkAddTag, bulkArchive, bulkPromptTags, bulkRestore, closeOtherTabs, closePane, closeSpace, closeTab, copyText, editorLabel, equalizeTab, killPaneTree, newTabIn, newTerminalIn, openExternalFor, openExternalUrl, openWorktree, promptMetadata, removeRepo, renamePane, restoreWorktree, revealLabel, rotateSplit, setKeepAwake, setMetadata, setPinned, setRepoHidden, spawnAgent, splitPane, splitPaneById, swapPanes, toggleZoom, wakePane } from "./actions";
+import { archiveWorktree, bulkAddTag, bulkArchive, bulkPromptTags, bulkRestore, closeOtherTabs, closePane, closeSpace, closeTab, copyText, killPaneTree, newTabIn, openExternalFor, openExternalUrl, openWorktree, promptMetadata, removeRepo, renamePane, restoreWorktree, setKeepAwake, setMetadata, setPinned, setRepoHidden, spawnAgent, wakePane } from "./actions";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { Archive, ArchiveRestore, ArrowRight, Check, Copy, ExternalLink, Folder, Pencil, Pin, PinOff, Plus, Tag, Terminal, X, type LucideIcon } from "lucide-react";
+import { createElement, type ReactNode } from "react";
 import { machineOf } from "./spaces";
 import { rpc } from "./api";
 import { openFile } from "./editor/editor";
 import { absolutePath } from "./editor/fileView";
 import { builtins } from "./addons";
-import { moveTab, sendPaneToTab } from "./commands/discovery";
+import { moveTab } from "./commands/discovery";
 import { pinTab } from "./commands/panes";
 import type { MenuItem } from "./components/ui";
+import { ProcessIcon } from "./ProcessIcon";
 import { chordFor, effectiveBindings } from "./shortcuts";
-import { activeTab, clearSelection, failToast, getState, paneIds, setState, splitsAllowed, type State } from "./store";
-import type { Id, Pane, Repo, Tab, Worktree } from "./types";
+import { clearSelection, failToast, getState, paneIds, setState, type State } from "./store";
+import type { AgentKind, Id, Pane, Repo, Tab, Worktree } from "./types";
 
 const sep: MenuItem = { separator: true };
 
+const icon = (Icon: LucideIcon): ReactNode => createElement(Icon, { className: "icon", "aria-hidden": true });
+
 const shortcutIn = (s: State, id: string) => chordFor(id, effectiveBindings(s.config?.keybindings ?? {}));
 
-/** `[what, value, label?]`: `what` names the value in the toast; entries without a value drop out. */
+/** `[what, value, label?]`: `what` names the value in the toast and is the label unless `label` is given; entries without a value drop out. */
 type CopyEntry = [string, string | null | undefined, string?];
 
 function copyMenu(entries: CopyEntry[]): MenuItem {
-  const items = entries.flatMap(([what, value, label]): MenuItem[] => (value ? [{ label: label ?? what.toLowerCase(), run: () => copyText(value, what) }] : []));
-  return { label: "copy", disabled: items.length === 0, submenu: items };
+  const items = entries.flatMap(([what, value, label]): MenuItem[] => (value ? [{ label: label ?? what, run: () => copyText(value, what) }] : []));
+  return { label: "Copy", icon: icon(Copy), disabled: items.length === 0, submenu: items };
 }
 
 export function editorName(command: string[] | undefined): string {
   const bin = (command ?? []).filter((arg) => !arg.startsWith("-") && !arg.includes("{")).pop();
   return bin?.split("/").pop() || "editor";
+}
+
+const capitalized = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
+
+/** "Open in Zed", or "Open in Zed on jimbo" for a space on another machine. */
+export function openInLabel(worktreeId: Id, editor: string): string {
+  const machine = machineOf(worktreeId);
+  return `Open in ${editor === "editor" ? editor : capitalized(editor)}${machine ? ` on ${machine}` : ""}`;
+}
+
+/** Finder cannot show a folder on another machine, so there the item copies the path. */
+export function revealInLabel(worktreeId: Id): string {
+  const machine = machineOf(worktreeId);
+  return machine ? `Copy path on ${machine}` : "Reveal in Finder";
 }
 
 /** Opens the file of a pane in the external editor. A file outside the worktree has an absolute stored path. */
@@ -49,25 +68,49 @@ function tagItems(s: State, w: Worktree): MenuItem[] {
   return [
     ...known.map((tag) => ({ label: tag, checked: w.metadata.tags.includes(tag), run: () => setMetadata(w.id, { tags: toggledTag(w.metadata.tags, tag) }) })),
     ...(known.length ? [sep] : []),
-    { label: "edit tags...", run: () => promptMetadata("tags", w.id) },
+    { label: "Edit tags…", run: () => promptMetadata("tags", w.id) },
   ];
 }
 
+/** The agents of the New list, in the order of their keys. */
+export const NEW_TAB_AGENTS: readonly { kind: AgentKind; label: string; accel: string }[] = [
+  { kind: "claude", label: "Claude Code", accel: "1" },
+  { kind: "codex", label: "Codex", accel: "2" },
+  { kind: "opencode", label: "OpenCode", accel: "3" },
+  { kind: "pi", label: "Pi", accel: "4" },
+];
+
+/**
+ * What a new tab can hold: each agent with its mark and number key, a rule, then a terminal. The tab row's + flyout
+ * and the New submenu of a space are this one list.
+ */
+export function newTabItems(worktreeId: Id, disabled = false): MenuItem[] {
+  return [
+    ...NEW_TAB_AGENTS.map(({ kind, label, accel }): MenuItem => ({ label, accel, disabled, icon: createElement(ProcessIcon, { agent: kind, size: 14 }), run: () => spawnAgent(kind, worktreeId, { newTab: true }) })),
+    sep,
+    { label: "Terminal", accel: "t", disabled, icon: icon(Terminal), run: () => newTabIn(worktreeId) },
+  ];
+}
+
+/** The tab row's + flyout. */
+export const spawnMenu = (worktreeId: Id): MenuItem[] => newTabItems(worktreeId);
+
+/** The menu of a space: its row's right-click menu and its action list in the palette, item for item. */
 export function worktreeMenu(w: Worktree, s: State = getState()): MenuItem[] {
   const archived = !!w.archived_at_ms;
   const busy = w.archiving;
   const live = w.exists && !archived && !busy;
   return [
-    { label: busy ? "archiving..." : "open", disabled: !w.exists || archived || busy, run: () => openWorktree(w.id) },
-    { label: "new tab", disabled: !live, run: () => newTabIn(w.id) },
-    { label: "new terminal", disabled: !live, run: () => newTerminalIn(w.id) },
-    { label: "new claude", disabled: !live, run: () => spawnAgent("claude", w.id) },
-    { label: "new codex", disabled: !live, run: () => spawnAgent("codex", w.id) },
-    { label: "new pi", disabled: !live, run: () => spawnAgent("pi", w.id) },
-    { label: "new opencode", disabled: !live, run: () => spawnAgent("opencode", w.id) },
+    { label: busy ? "Archiving…" : "Open", icon: icon(ArrowRight), disabled: !w.exists || archived || busy, run: () => openWorktree(w.id) },
+    { label: "New", icon: icon(Plus), disabled: !live, submenu: newTabItems(w.id, !live) },
     sep,
     ...worktreeDetailItems(w, s),
   ];
+}
+
+/** An Inbox row: Dismiss on top, above a rule, then the menu of the space. */
+export function inboxRowMenu(w: Worktree, dismiss: () => void, s: State = getState()): MenuItem[] {
+  return [{ label: "Dismiss", icon: icon(Check), run: dismiss }, sep, ...worktreeMenu(w, s)];
 }
 
 function worktreeDetailItems(w: Worktree, s: State): MenuItem[] {
@@ -75,65 +118,49 @@ function worktreeDetailItems(w: Worktree, s: State): MenuItem[] {
   const busy = w.archiving;
   const pinned = s.ui.pinned.includes(w.id);
   return [
-    { label: pinned ? "unpin" : "pin", run: () => setPinned(w.id, !pinned) },
-    { label: "tags", disabled: busy, submenu: tagItems(s, w) },
-    { label: "rename...", disabled: busy, run: () => promptMetadata("display_name", w.id) },
+    { label: pinned ? "Unpin" : "Pin", icon: icon(pinned ? PinOff : Pin), run: () => setPinned(w.id, !pinned) },
+    { label: "Rename…", icon: icon(Pencil), disabled: busy, run: () => promptMetadata("display_name", w.id) },
+    { label: "Tags", icon: icon(Tag), disabled: busy, submenu: tagItems(s, w) },
     sep,
-    { label: editorLabel(w.id, editorName(s.config?.editor_command)), disabled: !w.exists || busy, run: () => openExternalFor(w.id, "editor") },
-    { label: revealLabel(w.id), disabled: !w.exists || busy, run: () => openExternalFor(w.id, "finder") },
+    { label: openInLabel(w.id, editorName(s.config?.editor_command)), icon: icon(ExternalLink), disabled: !w.exists || busy, run: () => openExternalFor(w.id, "editor") },
+    { label: revealInLabel(w.id), icon: icon(machineOf(w.id) ? Copy : Folder), disabled: !w.exists || busy, run: () => openExternalFor(w.id, "finder") },
     copyMenu([
       ["Path", w.path],
       ["Branch", w.branch],
       ["Worktree ID", w.id],
     ]),
     sep,
-    ...(w.tab_count > 0 ? [{ label: "close space...", disabled: busy, run: () => closeSpace(w) }] : []),
+    ...(w.tab_count > 0 ? [{ label: "Close space…", icon: icon(X), hint: "keeps files", disabled: busy, run: () => closeSpace(w) }] : []),
     ...(w.kind === "loose"
       ? []
       : [
           archived
-            ? { label: "restore", disabled: busy, run: () => restoreWorktree(w.id) }
-            : { label: "archive...", danger: true, disabled: w.is_main || busy, run: () => archiveWorktree(w.id) },
+            ? { label: "Restore", icon: icon(ArchiveRestore), disabled: busy, run: () => restoreWorktree(w.id) }
+            : { label: "Archive…", icon: icon(Archive), hint: "keeps branch", danger: true, disabled: w.is_main || busy, run: () => archiveWorktree(w.id) },
         ]),
   ];
 }
 
+/** The header's overflow menu: the addon items first, then the space's own items. */
 export function overflowMenu(w: Worktree, s: State = getState()): MenuItem[] {
   const acts = builtins.flatMap((a) => {
     const items = a.worktreeMenu?.(w, s) ?? [];
     return items.length ? [...items, sep] : [];
   });
-  const tab = activeTab(s, w.id);
-  const multi = tab ? paneIds(tab.layout).length > 1 : false;
-  return [
-    ...acts,
-    ...(splitsAllowed(s)
-      ? [
-          { label: "split right", shortcut: shortcutIn(s, "new_terminal"), run: () => splitPane("horizontal") },
-          { label: "split down", shortcut: shortcutIn(s, "split_vertical"), run: () => splitPane("vertical") },
-        ]
-      : []),
-    ...(splitsAllowed(s) || multi
-      ? [
-          { label: "equalize panes", shortcut: shortcutIn(s, "equalize_panes"), disabled: !multi, run: () => equalizeTab(tab!.id) },
-          { label: "rotate split", shortcut: shortcutIn(s, "rotate_split"), disabled: !multi, run: () => rotateSplit(tab!.id) },
-        ]
-      : []),
-    sep,
-    ...worktreeDetailItems(w, s),
-  ];
+  return [...acts, ...worktreeDetailItems(w, s)];
 }
 
 export function repoMenu(r: Repo, s: State = getState()): MenuItem[] {
   const hidden = s.ui.hiddenRepos.includes(r.id);
+  const machine = machineOf(r.id);
   return [
-    { label: "new worktree...", run: () => setState({ dialog: { kind: "create-worktree", repoId: r.id } }) },
+    { label: "New worktree…", icon: icon(Plus), run: () => setState({ dialog: { kind: "create-worktree", repoId: r.id } }) },
     sep,
-    ...(machineOf(r.id) ? [] : [{ label: "reveal in finder", run: () => revealRepo(r) }]),
-    { label: machineOf(r.id) ? `copy path on ${machineOf(r.id)}` : "copy path", run: () => copyText(r.path) },
+    ...(machine ? [] : [{ label: "Reveal in Finder", icon: icon(Folder), run: () => revealRepo(r) }]),
+    { label: machine ? `Copy path on ${machine}` : "Copy path", icon: icon(Copy), run: () => copyText(r.path) },
     sep,
-    hidden ? { label: "unhide repo", run: () => setRepoHidden(r.id, false) } : { label: "hide repo", run: () => setRepoHidden(r.id, true) },
-    { label: "remove repo", danger: true, run: () => removeRepo(r.id) },
+    hidden ? { label: "Unhide repo", run: () => setRepoHidden(r.id, false) } : { label: "Hide repo", run: () => setRepoHidden(r.id, true) },
+    { label: "Remove repo…", danger: true, run: () => removeRepo(r.id) },
   ];
 }
 
@@ -142,15 +169,15 @@ export function bulkMenu(ids: Id[]): MenuItem[] {
   const ws = ids.map((id) => s.worktrees.find((w) => w.id === id)).filter((w): w is Worktree => !!w);
   const anyArchived = ws.some((w) => !!w.archived_at_ms);
   return [
-    { label: `${ids.length} worktrees`, disabled: true },
+    { label: `${ids.length} spaces`, disabled: true },
     sep,
-    { label: "set tags...", run: () => bulkPromptTags(ids) },
-    { label: "add tag...", run: () => bulkAddTag(ids) },
+    { label: "Set tags…", icon: icon(Tag), run: () => bulkPromptTags(ids) },
+    { label: "Add tag…", icon: icon(Plus), run: () => bulkAddTag(ids) },
     sep,
-    { label: "archive...", danger: true, run: () => bulkArchive(ids) },
-    ...(anyArchived ? [{ label: "restore", run: () => bulkRestore(ids) } as MenuItem] : []),
+    { label: "Archive…", icon: icon(Archive), hint: "keeps branch", danger: true, run: () => bulkArchive(ids) },
+    ...(anyArchived ? [{ label: "Restore", icon: icon(ArchiveRestore), run: () => bulkRestore(ids) } as MenuItem] : []),
     sep,
-    { label: "clear selection", run: clearSelection },
+    { label: "Clear selection", icon: icon(X), run: clearSelection },
   ];
 }
 
@@ -164,14 +191,14 @@ export function tabMenu(t: Tab, rename: () => void, s: State = getState()): Menu
   const idx = tabs.findIndex((x) => x.id === t.id);
   const key = (id: string) => (t.is_active ? shortcutIn(s, id) : undefined);
   return [
-    { label: "rename", shortcut: key("rename_tab"), run: rename },
-    { label: t.pinned ? "unpin tab" : "pin tab", run: () => pinTab(t.id, !t.pinned) },
+    { label: "Rename", icon: icon(Pencil), shortcut: key("rename_tab"), run: rename },
+    { label: t.pinned ? "Unpin tab" : "Pin tab", icon: icon(t.pinned ? PinOff : Pin), run: () => pinTab(t.id, !t.pinned) },
     sep,
-    { label: "move left", shortcut: key("move_tab_left"), disabled: idx <= 0 || tabs[idx - 1].pinned !== t.pinned, run: () => moveTab(t.id, -1) },
-    { label: "move right", shortcut: key("move_tab_right"), disabled: idx < 0 || idx >= tabs.length - 1 || tabs[idx + 1].pinned !== t.pinned, run: () => moveTab(t.id, 1) },
+    { label: "Move left", shortcut: key("move_tab_left"), disabled: idx <= 0 || tabs[idx - 1].pinned !== t.pinned, run: () => moveTab(t.id, -1) },
+    { label: "Move right", shortcut: key("move_tab_right"), disabled: idx < 0 || idx >= tabs.length - 1 || tabs[idx + 1].pinned !== t.pinned, run: () => moveTab(t.id, 1) },
     sep,
-    { label: "close", shortcut: key("close_tab"), run: () => closeTab(t.id) },
-    { label: "close others", shortcut: key("close_other_tabs"), disabled: tabs.length < 2, run: () => closeOtherTabs(t.id) },
+    { label: "Close", icon: icon(X), shortcut: key("close_tab"), run: () => closeTab(t.id) },
+    { label: "Close others", shortcut: key("close_other_tabs"), disabled: tabs.length < 2, run: () => closeOtherTabs(t.id) },
   ];
 }
 
@@ -183,42 +210,11 @@ export function isLastPane(paneId: Id, s: State = getState()): boolean {
   return tabs.length <= 1 && tabs.every((t) => paneIds(t.layout).length <= 1);
 }
 
-const SPAWN_AGENTS = ["claude", "codex", "pi", "opencode"] as const;
-
-/** New tabs first, then splits of the focused pane in the current tab. */
-export function spawnMenu(worktreeId: Id, s: State = getState()): MenuItem[] {
-  const tab = activeTab(s, worktreeId);
-  const pane = tab?.active_pane_id ?? null;
-  return [
-    { label: "terminal", shortcut: shortcutIn(s, "new_tab"), run: () => newTabIn(worktreeId) },
-    ...SPAWN_AGENTS.map((kind): MenuItem => ({ label: kind, run: () => spawnAgent(kind, worktreeId, { newTab: true }) })),
-    ...(splitsAllowed(s) ? splitItems(s, worktreeId, pane) : []),
-  ];
-}
-
-function splitItems(s: State, worktreeId: Id, pane: Id | null): MenuItem[] {
-  return [
-    sep,
-    { label: "split right", shortcut: shortcutIn(s, "new_terminal"), disabled: !pane, run: () => splitPaneById(pane!, "horizontal") },
-    { label: "split down", shortcut: shortcutIn(s, "split_vertical"), disabled: !pane, run: () => splitPaneById(pane!, "vertical") },
-    {
-      label: "split with",
-      disabled: !pane,
-      submenu: SPAWN_AGENTS.map((kind): MenuItem => ({ label: kind, run: () => spawnAgent(kind, worktreeId) })),
-    },
-  ];
-}
-
-function sendToItem(s: State, pane: Pane | undefined): MenuItem {
-  const targets = pane ? (s.tabs[pane.worktree_id] ?? []).filter((t) => t.id !== pane.tab_id) : [];
-  return { label: "send to", disabled: targets.length === 0, submenu: targets.map((t) => ({ label: t.title, run: () => sendPaneToTab(pane!.id, t.id) })) };
-}
-
 function paneContext(s: State, paneId: Id) {
-  const pane = s.panes[paneId];
+  const pane: Pane | undefined = s.panes[paneId];
   const tab = pane ? (s.tabs[pane.worktree_id] ?? []).find((t) => t.id === pane.tab_id) : undefined;
   const focused = !!pane && !!tab?.is_active && tab.active_pane_id === paneId && s.ui.view === "worktree" && s.ui.activeWorktreeId === pane.worktree_id;
-  return { pane, tab, key: (id: string) => (focused ? shortcutIn(s, id) : undefined) };
+  return { pane, key: (id: string) => (focused ? shortcutIn(s, id) : undefined) };
 }
 
 export interface TerminalOps {
@@ -231,66 +227,45 @@ export interface TerminalOps {
 
 export function terminalMenu(paneId: Id, ops: TerminalOps, s: State = getState()): MenuItem[] {
   return [
-    { label: "copy", shortcut: "⌘C", disabled: !ops.hasSelection, run: ops.copy },
-    { label: "paste", shortcut: "⌘V", run: ops.paste },
-    { label: "select all", run: ops.selectAll },
-    { label: "clear scrollback", run: ops.clear },
+    { label: "Copy", icon: icon(Copy), shortcut: "⌘C", disabled: !ops.hasSelection, run: ops.copy },
+    { label: "Paste", shortcut: "⌘V", run: ops.paste },
+    { label: "Select all", run: ops.selectAll },
+    { label: "Clear scrollback", run: ops.clear },
     sep,
     ...paneMenu(paneId, s),
   ];
 }
 
 export function paneMenu(paneId: Id, s: State = getState()): MenuItem[] {
-  const { pane, tab, key } = paneContext(s, paneId);
-  const others = tab ? paneIds(tab.layout).filter((id) => id !== paneId) : [];
-  const zoomed = tab ? s.zoomed[tab.id] === paneId : false;
-  const multi = others.length > 0;
+  const { pane, key } = paneContext(s, paneId);
   return [
-    ...(splitsAllowed(s)
-      ? [
-          { label: "split right", shortcut: key("new_terminal"), run: () => splitPaneById(paneId, "horizontal") },
-          { label: "split down", shortcut: key("split_vertical"), run: () => splitPaneById(paneId, "vertical") },
-        ]
-      : []),
-    ...(splitsAllowed(s) || multi
-      ? [
-          { label: zoomed ? "unzoom" : "zoom", shortcut: key("zoom_pane"), disabled: !zoomed && !multi, run: () => toggleZoom(paneId) },
-          { label: "equalize", shortcut: key("equalize_panes"), disabled: !multi, run: () => equalizeTab(tab!.id) },
-          { label: "rotate", shortcut: key("rotate_split"), disabled: !multi, run: () => rotateSplit(tab!.id) },
-          { label: "swap with", disabled: !multi, submenu: others.map((id) => ({ label: s.panes[id]?.title ?? id, run: () => swapPanes(paneId, id) })) },
-        ]
-      : []),
-    ...(splitsAllowed(s) ? [sep, sendToItem(s, pane)] : []),
-    sep,
     ...(pane?.agent && pane.agent.state !== "exited"
       ? [
-          ...(s.agents[paneId]?.sleep === "asleep" ? [{ label: "wake", run: () => wakePane(paneId) }] : []),
-          { label: "keep awake", checked: pane.keep_awake, run: () => setKeepAwake(paneId, !pane.keep_awake) },
+          ...(s.agents[paneId]?.sleep === "asleep" ? [{ label: "Wake", run: () => wakePane(paneId) }] : []),
+          { label: "Keep awake", checked: pane.keep_awake, run: () => setKeepAwake(paneId, !pane.keep_awake) },
           sep,
         ]
       : []),
-    { label: "rename pane...", run: () => renamePane(paneId) },
+    { label: "Rename…", icon: icon(Pencil), run: () => renamePane(paneId) },
     copyMenu([
-      ["CWD", pane?.cwd],
+      ["Folder", pane?.cwd],
       ["Session ID", pane?.agent?.session_ref],
     ]),
     sep,
-    { label: "kill process tree", danger: true, run: () => killPaneTree(paneId) },
-    { label: "close", shortcut: key("close_pane"), disabled: isLastPane(paneId, s), run: () => closePane(paneId) },
+    { label: "Kill process tree", danger: true, run: () => killPaneTree(paneId) },
+    { label: "Close", icon: icon(X), shortcut: key("close_pane"), disabled: isLastPane(paneId, s), run: () => closePane(paneId) },
   ];
 }
 
 /** The menu of an agent or app line in the worktree hover card: its address, then its pane. */
 export function liveLineMenu(worktreeId: Id, { url, paneId }: { url?: string; paneId?: Id }, s: State = getState()): MenuItem[] {
-  const address: MenuItem[] = url
-    ? [{ label: "open", run: () => openExternalUrl(url) }, copyMenu([["URL", url]])]
-    : [];
+  const address: MenuItem[] = url ? [{ label: "Open ↗", icon: icon(ExternalLink), run: () => openExternalUrl(url) }, copyMenu([["URL", url]])] : [];
   const pane: MenuItem[] = paneId
     ? [
-        { label: "go to pane", run: () => void openWorktree(worktreeId, paneId) },
+        { label: "Go to tab", icon: icon(ArrowRight), run: () => void openWorktree(worktreeId, paneId) },
         sep,
-        { label: "kill process tree", danger: true, run: () => killPaneTree(paneId) },
-        { label: "close pane", disabled: isLastPane(paneId, s), run: () => closePane(paneId) },
+        { label: "Kill process tree", danger: true, run: () => killPaneTree(paneId) },
+        { label: "Close", icon: icon(X), disabled: isLastPane(paneId, s), run: () => closePane(paneId) },
       ]
     : [];
   return address.length > 0 && pane.length > 0 ? [...address, sep, ...pane] : [...address, ...pane];
@@ -301,29 +276,27 @@ export function editorMenu(paneId: Id, s: State = getState()): MenuItem[] {
   const rel = pane?.editor?.path ?? "";
   const root = s.worktrees.find((w) => w.id === pane?.worktree_id)?.path ?? "";
   return [
-    { label: "save", shortcut: key("editor_save"), run: () => void import("./editor/cm").then((m) => m.save(paneId)) },
+    { label: "Save", shortcut: key("editor_save"), run: () => void import("./editor/cm").then((m) => m.save(paneId)) },
     sep,
-    { label: editorLabel(pane?.worktree_id ?? "", editorName(s.config?.editor_command)), disabled: !pane, run: () => openPaneFileExternally(pane!.worktree_id, rel) },
-    { label: revealLabel(pane?.worktree_id ?? ""), disabled: !pane, run: () => revealPaneFile(pane!.worktree_id, rel) },
+    { label: openInLabel(pane?.worktree_id ?? "", editorName(s.config?.editor_command)), icon: icon(ExternalLink), disabled: !pane, run: () => openPaneFileExternally(pane!.worktree_id, rel) },
+    { label: revealInLabel(pane?.worktree_id ?? ""), icon: icon(Folder), disabled: !pane, run: () => revealPaneFile(pane!.worktree_id, rel) },
     copyMenu([
       ["Path", root && rel ? absolutePath(root, rel) : null],
-      ["Relative path", rel.startsWith("/") ? null : rel, "relative path"],
+      ["Relative path", rel.startsWith("/") ? null : rel],
     ]),
     sep,
-    sendToItem(s, pane),
-    sep,
-    { label: "close", shortcut: key("close_pane"), disabled: isLastPane(paneId, s), run: () => closePane(paneId) },
+    { label: "Close", icon: icon(X), shortcut: key("close_pane"), disabled: isLastPane(paneId, s), run: () => closePane(paneId) },
   ];
 }
 
 export function fileMenu(w: Worktree, relPath: string): MenuItem[] {
   const abs = relPath ? `${w.path}/${relPath}` : w.path;
   return [
-    ...(relPath ? [{ label: "open in Tomo", run: () => void openFile(w.id, relPath) }] : []),
-    { label: editorLabel(w.id, editorName(getState().config?.editor_command)), run: () => openExternalFor(w.id, "editor", relPath) },
-    { label: revealLabel(w.id), run: () => openExternalFor(w.id, "finder", relPath) },
+    ...(relPath ? [{ label: "Open in Tomo", icon: icon(ArrowRight), run: () => void openFile(w.id, relPath) }] : []),
+    { label: openInLabel(w.id, editorName(getState().config?.editor_command)), icon: icon(ExternalLink), run: () => openExternalFor(w.id, "editor", relPath) },
+    { label: revealInLabel(w.id), icon: icon(Folder), run: () => openExternalFor(w.id, "finder", relPath) },
     sep,
-    { label: "copy path", run: () => copyText(abs) },
-    { label: "copy relative path", disabled: !relPath, run: () => copyText(relPath, "Relative path") },
+    { label: "Copy path", icon: icon(Copy), run: () => copyText(abs) },
+    { label: "Copy relative path", disabled: !relPath, run: () => copyText(relPath, "Relative path") },
   ];
 }

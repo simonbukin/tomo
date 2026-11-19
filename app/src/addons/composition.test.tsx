@@ -71,7 +71,7 @@ describe("Actions and Runtime through pane sources", () => {
   });
 
   it("does not list an Action endpoint as a loose runtime entry", () => {
-    expect(labels(overflowMenu(worktree, store.getState())).slice(0, 3)).toEqual(["Serve", "—", "split right"]);
+    expect(labels(overflowMenu(worktree, store.getState())).slice(0, 3)).toEqual(["Serve", "—", "Pin"]);
   });
 
   it("offers restart and stop in the menu of an Action endpoint", async () => {

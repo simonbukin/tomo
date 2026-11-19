@@ -61,7 +61,7 @@ describe("files by recency", () => {
     expect([...container.querySelectorAll(".file-tree .file-name")].map((n) => n.textContent)).toEqual(["report.html", "main.ts"]);
     expect(container.querySelector(".file-row .file-age")?.textContent).toBe("now");
     fireEvent.contextMenu(screen.getByText("report.html"));
-    expect(labels(getState().menu!.items)).toEqual(expect.arrayContaining(["open in editor", "reveal in finder", "copy path"]));
+    expect(labels(getState().menu!.items)).toEqual(expect.arrayContaining(["Open in editor", "Reveal in Finder", "Copy path"]));
   });
 
   it("shows the tree in the daemon order when the link says tree", async () => {

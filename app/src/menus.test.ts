@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { MenuEntry, MenuItem } from "./components/ui";
 import { tidySeparators } from "./components/ui/menuItems";
-import { allActions } from "./actions";
-import { editorName, paneMenu, spawnMenu, tabMenu, terminalMenu, toggledTag, worktreeMenu } from "./menus";
-import { getState, setState, type State } from "./store";
+import { editorName, inboxRowMenu, newTabItems, paneMenu, spawnMenu, tabMenu, terminalMenu, toggledTag, worktreeMenu } from "./menus";
+import { getState, type State } from "./store";
 import type { Pane, Tab, Worktree } from "./types";
 
 const labels = (items: MenuItem[]) => items.map((it) => ("separator" in it ? "—" : it.label));
@@ -32,29 +31,53 @@ const state = {
 } as unknown as State;
 
 describe("worktree menu", () => {
-  it("follows the PRD order", () => {
-    expect(labels(worktreeMenu(worktree, state))).toEqual(["open", "new tab", "new terminal", "new claude", "new codex", "new pi", "new opencode", "—", "pin", "tags", "rename...", "—", "open in zed", "reveal in finder", "copy", "—", "archive..."]);
+  it("groups the actions as the Menus board draws them", () => {
+    expect(labels(worktreeMenu(worktree, state))).toEqual(["Open", "New", "—", "Pin", "Rename…", "Tags", "—", "Open in Zed", "Reveal in Finder", "Copy", "—", "Archive…"]);
+  });
+
+  it("says what Close space and Archive keep, and only Archive is red", () => {
+    const menu = worktreeMenu({ ...worktree, tab_count: 2 }, state);
+    expect(entry(menu, "Close space…").hint).toBe("keeps files");
+    expect(entry(menu, "Archive…").hint).toBe("keeps branch");
+    expect(menu.filter((it) => !("separator" in it) && it.danger).map((it) => (it as MenuEntry).label)).toEqual(["Archive…"]);
+  });
+
+  it("opens New one level deeper, with the same list as the tab row's + flyout", () => {
+    const sub = entry(worktreeMenu(worktree, state), "New").submenu!;
+    expect(labels(sub)).toEqual(["Claude Code", "Codex", "OpenCode", "Pi", "—", "Terminal"]);
+    expect(sub.flatMap((it) => ("separator" in it ? [] : [it.accel]))).toEqual(["1", "2", "3", "4", "t"]);
+    expect(labels(spawnMenu("w1"))).toEqual(labels(newTabItems("w1")));
+  });
+
+  it("disables New on an archived space", () => {
+    const sub = entry(worktreeMenu({ ...worktree, archived_at_ms: 1 }, state), "New");
+    expect(sub.disabled).toBe(true);
+    expect(sub.submenu!.every((it) => "separator" in it || it.disabled)).toBe(true);
   });
 
   it("copies path, branch, and worktree id, and skips a missing branch", () => {
-    expect(labels(entry(worktreeMenu(worktree, state), "copy").submenu!)).toEqual(["path", "branch", "worktree id"]);
-    expect(labels(entry(worktreeMenu({ ...worktree, branch: null }, state), "copy").submenu!)).toEqual(["path", "worktree id"]);
+    expect(labels(entry(worktreeMenu(worktree, state), "Copy").submenu!)).toEqual(["Path", "Branch", "Worktree ID"]);
+    expect(labels(entry(worktreeMenu({ ...worktree, branch: null }, state), "Copy").submenu!)).toEqual(["Path", "Worktree ID"]);
   });
 
   it("lists known tags as checks with an edit item", () => {
-    const tags = entry(worktreeMenu(worktree, state), "tags").submenu!;
-    expect(labels(tags)).toEqual(["ui", "—", "edit tags..."]);
+    const tags = entry(worktreeMenu(worktree, state), "Tags").submenu!;
+    expect(labels(tags)).toEqual(["ui", "—", "Edit tags…"]);
     expect(entry(tags, "ui").checked).toBe(true);
+  });
+
+  it("puts Dismiss on top above a rule for an Inbox row", () => {
+    expect(labels(inboxRowMenu(worktree, () => {}, state)).slice(0, 3)).toEqual(["Dismiss", "—", "Open"]);
   });
 });
 
 describe("tab menu", () => {
   it("has rename, pin, move, and close, with move disabled at the edges", () => {
     const first = tabMenu(tabs[0], () => {}, state);
-    expect(labels(first)).toEqual(["rename", "pin tab", "—", "move left", "move right", "—", "close", "close others"]);
-    expect(entry(first, "move left").disabled).toBe(true);
-    expect(entry(first, "move right").disabled).toBe(false);
-    expect(entry(tabMenu(tabs[1], () => {}, state), "move right").disabled).toBe(true);
+    expect(labels(first)).toEqual(["Rename", "Pin tab", "—", "Move left", "Move right", "—", "Close", "Close others"]);
+    expect(entry(first, "Move left").disabled).toBe(true);
+    expect(entry(first, "Move right").disabled).toBe(false);
+    expect(entry(tabMenu(tabs[1], () => {}, state), "Move right").disabled).toBe(true);
   });
 });
 
@@ -63,57 +86,34 @@ describe("terminal menu", () => {
 
   it("puts the edit commands first, then the pane's own menu", () => {
     const menu = terminalMenu("p1", ops(true), state);
-    expect(labels(menu).slice(0, 5)).toEqual(["copy", "paste", "select all", "clear scrollback", "—"]);
+    expect(labels(menu).slice(0, 5)).toEqual(["Copy", "Paste", "Select all", "Clear scrollback", "—"]);
     expect(labels(menu).slice(5)).toEqual(labels(paneMenu("p1", state)));
   });
 
   it("offers copy only with a selection", () => {
-    expect(entry(terminalMenu("p1", ops(false), state), "copy").disabled).toBe(true);
-    expect(entry(terminalMenu("p1", ops(true), state), "copy").disabled).toBe(false);
+    expect(entry(terminalMenu("p1", ops(false), state), "Copy").disabled).toBe(true);
+    expect(entry(terminalMenu("p1", ops(true), state), "Copy").disabled).toBe(false);
   });
 });
 
 describe("pane menu", () => {
-  it("has the PRD items, send to other tabs, and copy for cwd and session id", () => {
+  it("has no split items: one tab holds one pane", () => {
     const menu = paneMenu("p1", state);
-    expect(labels(menu)).toEqual(["split right", "split down", "zoom", "equalize", "rotate", "swap with", "—", "send to", "—", "keep awake", "—", "rename pane...", "copy", "—", "kill process tree", "close"]);
-    expect(labels(entry(menu, "send to").submenu!)).toEqual(["two"]);
-    expect(labels(entry(menu, "copy").submenu!)).toEqual(["cwd", "session id"]);
+    expect(labels(menu)).toEqual(["Keep awake", "—", "Rename…", "Copy", "—", "Kill process tree", "Close"]);
+    expect(labels(entry(menu, "Copy").submenu!)).toEqual(["Folder", "Session ID"]);
+    expect(labels(tidySeparators(paneMenu("p3", state)))).toEqual(["Rename…", "Copy", "—", "Kill process tree", "Close"]);
   });
 
   it("offers wake for a sleeping agent, and keep awake as a check for every agent pane", () => {
     const asleep = { ...state, agents: { p1: { pane_id: "p1", state: "idle", sleep: "asleep" } } } as unknown as State;
-    expect(labels(paneMenu("p1", asleep)).slice(9, 12)).toEqual(["wake", "keep awake", "—"]);
-    expect(entry(paneMenu("p1", state), "keep awake").checked).toBe(false);
-    expect(labels(paneMenu("p2", state))).not.toContain("keep awake");
-  });
-
-  it("offers no split, no send to, and no split command when a tab holds one pane", () => {
-    const tabsOnly = { ...state, config: { ...state.config, max_panes_per_tab: 1 } } as unknown as State;
-    expect(labels(paneMenu("p1", tabsOnly))).toEqual(["zoom", "equalize", "rotate", "swap with", "—", "keep awake", "—", "rename pane...", "copy", "—", "kill process tree", "close"]);
-    expect(labels(tidySeparators(paneMenu("p3", tabsOnly)))).toEqual(["rename pane...", "copy", "—", "kill process tree", "close"]);
-    expect(labels(spawnMenu("w1", tabsOnly))).toEqual(["terminal", "claude", "codex", "pi", "opencode"]);
-    expect(labels(worktreeMenu(worktree, tabsOnly))).not.toContain("split right");
-    const setOf = (s: State) => {
-      setState(s);
-      return allActions().map((a) => a.id);
-    };
-    expect(setOf(tabsOnly)).not.toContain("new_terminal");
-    expect(setOf(tabsOnly)).not.toContain("split_vertical");
-    expect(setOf(state)).toContain("split_vertical");
-    expect(allActions({ withUnoffered: true }).map((a) => a.id)).toContain("new_terminal");
-    setState(base);
+    expect(labels(paneMenu("p1", asleep)).slice(0, 3)).toEqual(["Wake", "Keep awake", "—"]);
+    expect(entry(paneMenu("p1", state), "Keep awake").checked).toBe(false);
+    expect(labels(paneMenu("p2", state))).not.toContain("Keep awake");
   });
 
   it("shows shortcuts only on the focused pane", () => {
-    expect(entry(paneMenu("p1", state), "split right").shortcut).toBe("⌘D");
-    expect(entry(paneMenu("p1", state), "close").shortcut).toBe("⌘W");
-    expect(entry(paneMenu("p2", state), "split right").shortcut).toBeUndefined();
-  });
-
-  it("disables send to when the worktree has one tab", () => {
-    const single = { ...state, tabs: { w1: [tabs[0]] } } as State;
-    expect(entry(paneMenu("p1", single), "send to").disabled).toBe(true);
+    expect(entry(paneMenu("p1", state), "Close").shortcut).toBe("⌘W");
+    expect(entry(paneMenu("p2", state), "Close").shortcut).toBeUndefined();
   });
 });
 
@@ -137,8 +137,8 @@ describe("a space of another machine", () => {
   it("copies the path there in place of Finder, and opens the editor on that machine", () => {
     const remote = { ...worktree, id: "studio/w9", path: "/home/you/api" } as Worktree;
     const items = labels(worktreeMenu(remote, state));
-    expect(items).toContain("copy path on studio");
-    expect(items).toContain("open in zed on studio");
-    expect(items).not.toContain("reveal in finder");
+    expect(items).toContain("Copy path on studio");
+    expect(items).toContain("Open in Zed on studio");
+    expect(items).not.toContain("Reveal in Finder");
   });
 });

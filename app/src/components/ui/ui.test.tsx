@@ -27,6 +27,32 @@ describe("menu", () => {
     expect(tidySeparators([a, b])).toEqual([a, b]);
   });
 
+  it("picks an item by its key while the menu is open, and shows the key and the hint", async () => {
+    const user = userEvent.setup();
+    const run = vi.fn();
+    const keyed: MenuItem[] = [
+      { label: "Claude Code", accel: "1", run: () => run("claude") },
+      { label: "Terminal", accel: "t", run: () => run("terminal") },
+      { separator: true },
+      { label: "Archive…", hint: "keeps branch", danger: true, run: () => run("archive") },
+    ];
+    render(
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button />}>menu</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <MenuItems items={keyed} />
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+    await user.click(screen.getByRole("button", { name: "menu" }));
+    const archive = await screen.findByRole("menuitem", { name: /Archive/ });
+    expect(archive.querySelector(".menu-hint")?.textContent).toBe("keeps branch");
+    expect(screen.getByRole("menuitem", { name: /Terminal/ }).querySelector(".menu-shortcut")?.textContent).toBe("T");
+    await user.keyboard("t");
+    expect(run).toHaveBeenCalledWith("terminal");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  });
+
   it("opens from a trigger, runs an item, and closes", async () => {
     const user = userEvent.setup();
     const run = vi.fn();

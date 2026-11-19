@@ -101,10 +101,10 @@ describe("runtime palette and menus", () => {
   it("lists endpoints that no pane source owns at the top of the overflow menu", () => {
     changed([app, db]);
     const menu = overflowMenu(worktree, store.getState());
-    expect(labels(menu).slice(0, 4)).toEqual(["runtime", "open :3000 · node", "—", "split right"]);
+    expect(labels(menu).slice(0, 4)).toEqual(["runtime", "open :3000 · node", "—", "Pin"]);
     expect(entry(menu, "runtime").disabled).toBe(true);
     changed([]);
-    expect(labels(overflowMenu(worktree, store.getState()))[0]).toBe("split right");
+    expect(labels(overflowMenu(worktree, store.getState()))[0]).toBe("Pin");
   });
 });
 

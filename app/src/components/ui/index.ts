@@ -24,6 +24,7 @@ export {
   type MenuItem,
   type MenuSide,
 } from "./menu";
+export { HOVER_OPEN, pickByKey, tidySeparators } from "./menuItems";
 export { HoverCard, type HoverCardSide } from "./preview-card";
 export { Popover, PopoverClose, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "./popover";
 export { PreviewCard, PreviewCardContent, PreviewCardTrigger } from "./preview-card";

@@ -2,7 +2,7 @@ import { Menu } from "@base-ui/react/menu";
 import { Check, ChevronRight } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { cx, type WithClassName } from "./cx";
-import { tidySeparators } from "./menuItems";
+import { pickByKey, tidySeparators } from "./menuItems";
 
 /** Declarative menu description. Rendering always goes through the Base UI menu parts. */
 export type MenuItem =
@@ -10,7 +10,12 @@ export type MenuItem =
   | {
       label: string;
       icon?: ReactNode;
+      /** A window key chord, shown in the right column. */
       shortcut?: string;
+      /** One key that picks the item while its menu is open, shown in the right column. */
+      accel?: string;
+      /** A grey word in the right column: what the item keeps or where it goes. */
+      hint?: string;
       danger?: boolean;
       disabled?: boolean;
       checked?: boolean;
@@ -23,6 +28,8 @@ export type MenuEntry = Exclude<MenuItem, { separator: true }>;
 export type MenuSide = "top" | "bottom" | "left" | "right" | "inline-start" | "inline-end";
 export type MenuAlign = "start" | "center" | "end";
 
+const SUBMENU_REST_MS = 100;
+
 export const DropdownMenu = Menu.Root;
 export const DropdownMenuTrigger = Menu.Trigger;
 
@@ -32,18 +39,31 @@ export function DropdownMenuContent({ children, className, side = "bottom", alig
   return (
     <Menu.Portal>
       <Menu.Positioner className="menu-positioner" side={side} align={align} sideOffset={sideOffset} collisionPadding={8} {...rest}>
-        <Menu.Popup className={cx("menu-popup", className)}>{children}</Menu.Popup>
+        <Menu.Popup className={cx("menu-popup", className)} onKeyDown={pickByKey}>
+          {children}
+        </Menu.Popup>
       </Menu.Positioner>
     </Menu.Portal>
   );
 }
 
-function ItemBody({ icon, shortcut, checked, children }: { icon?: ReactNode; shortcut?: string; checked?: boolean; children: ReactNode }) {
+interface SideProps {
+  shortcut?: string;
+  accel?: string;
+  hint?: string;
+}
+
+function ItemSide({ shortcut, accel, hint }: SideProps) {
+  if (shortcut || accel) return <span className="menu-shortcut">{shortcut ?? accel?.toUpperCase()}</span>;
+  return hint ? <span className="menu-hint">{hint}</span> : null;
+}
+
+function ItemBody({ icon, checked, children, ...side }: SideProps & { icon?: ReactNode; checked?: boolean; children: ReactNode }) {
   return (
     <>
-      {(checked !== undefined || icon) && <span className="menu-check">{checked ? <Check className="icon" /> : icon}</span>}
+      <span className="menu-icon">{checked ? <Check className="icon" /> : icon}</span>
       <span className="menu-label">{children}</span>
-      {shortcut && <span className="menu-shortcut">{shortcut}</span>}
+      <ItemSide {...side} />
     </>
   );
 }
@@ -51,13 +71,15 @@ function ItemBody({ icon, shortcut, checked, children }: { icon?: ReactNode; sho
 export interface DropdownMenuItemProps extends WithClassName<ComponentProps<typeof Menu.Item>> {
   icon?: ReactNode;
   shortcut?: string;
+  accel?: string;
+  hint?: string;
   danger?: boolean;
 }
 
-export function DropdownMenuItem({ icon, shortcut, danger, className, children, ...rest }: DropdownMenuItemProps) {
+export function DropdownMenuItem({ icon, shortcut, accel, hint, danger, className, children, ...rest }: DropdownMenuItemProps) {
   return (
-    <Menu.Item className={cx("menu-item", danger && "menu-danger", className)} {...rest}>
-      <ItemBody icon={icon} shortcut={shortcut}>
+    <Menu.Item className={cx("menu-item", danger && "menu-danger", className)} data-accel={accel?.toLowerCase()} {...rest}>
+      <ItemBody icon={icon} shortcut={shortcut} accel={accel} hint={hint}>
         {children}
       </ItemBody>
     </Menu.Item>
@@ -88,17 +110,20 @@ export function DropdownMenuLabel({ className, ...rest }: WithClassName<Componen
 
 export const DropdownMenuGroup = Menu.Group;
 
+/** A row that opens one level deeper on a 100 ms rest. Base UI keeps it open while the pointer aims at it. */
 export function DropdownMenuSub({ label, icon, disabled, children }: { label: ReactNode; icon?: ReactNode; disabled?: boolean; children: ReactNode }) {
   return (
     <Menu.SubmenuRoot disabled={disabled}>
-      <Menu.SubmenuTrigger className="menu-item" disabled={disabled}>
-        {icon && <span className="menu-check">{icon}</span>}
+      <Menu.SubmenuTrigger className="menu-item" disabled={disabled} delay={SUBMENU_REST_MS}>
+        <span className="menu-icon">{icon}</span>
         <span className="menu-label">{label}</span>
         <ChevronRight className="icon menu-chevron" />
       </Menu.SubmenuTrigger>
       <Menu.Portal>
         <Menu.Positioner className="menu-positioner" sideOffset={-4} alignOffset={-5} collisionPadding={8}>
-          <Menu.Popup className="menu-popup">{children}</Menu.Popup>
+          <Menu.Popup className="menu-popup" onKeyDown={pickByKey}>
+            {children}
+          </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>
     </Menu.SubmenuRoot>
@@ -127,7 +152,7 @@ export function MenuItems({ items }: { items: MenuItem[] | (() => MenuItem[]) })
           );
         }
         return (
-          <DropdownMenuItem key={i} icon={it.icon} shortcut={it.shortcut} danger={it.danger} disabled={it.disabled} onClick={() => it.run?.()}>
+          <DropdownMenuItem key={i} icon={it.icon} shortcut={it.shortcut} accel={it.accel} hint={it.hint} danger={it.danger} disabled={it.disabled} onClick={() => it.run?.()}>
             {it.label}
           </DropdownMenuItem>
         );

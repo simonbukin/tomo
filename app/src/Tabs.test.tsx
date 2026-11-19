@@ -80,10 +80,10 @@ describe("pinned order", () => {
   it("offers pin or unpin and no move across the boundary", () => {
     store.setState({ tabs: { w1: tabs } });
     const labels = (id: string) => tabMenu(tabs.find((t) => t.id === id)!, () => {}).flatMap((i) => ("label" in i ? [[i.label, !!i.disabled]] : []));
-    expect(labels("p")).toContainEqual(["unpin tab", false]);
-    expect(labels("p")).toContainEqual(["move right", true]);
-    expect(labels("a")).toContainEqual(["pin tab", false]);
-    expect(labels("a")).toContainEqual(["move left", true]);
-    expect(labels("a")).toContainEqual(["move right", false]);
+    expect(labels("p")).toContainEqual(["Unpin tab", false]);
+    expect(labels("p")).toContainEqual(["Move right", true]);
+    expect(labels("a")).toContainEqual(["Pin tab", false]);
+    expect(labels("a")).toContainEqual(["Move left", true]);
+    expect(labels("a")).toContainEqual(["Move right", false]);
   });
 });

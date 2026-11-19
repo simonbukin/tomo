@@ -14,7 +14,7 @@ import { dismissNeeds, openWorktree, runAction, sidebarOf } from "./actions";
 import { dismissible, needsContextOf } from "./needsYou";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, HoverCard, IconButton, MenuItems, type MenuItem } from "./components/ui";
 import { openMenu } from "./contextMenu";
-import { bulkMenu, worktreeMenu } from "./menus";
+import { bulkMenu, inboxRowMenu, worktreeMenu } from "./menus";
 import { useShortcuts } from "./shortcuts";
 import { clearSelection, getState, setSelection, setState, setUi, useStore, type State } from "./store";
 import type { Id, Repo, SidebarSort, Worktree } from "./types";
@@ -234,7 +234,7 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId
   const pinned = useStore((s) => s.ui.pinned.includes(w.id));
   const spaceMark = !archived && !busy && groups.agents.length === 0;
   const branch = branchText(w);
-  const menu = (): MenuItem[] => (onDismiss ? [{ label: "dismiss", run: onDismiss }, { separator: true }, ...worktreeMenu(w)] : worktreeMenu(w));
+  const menu = (): MenuItem[] => (onDismiss ? inboxRowMenu(w, onDismiss) : worktreeMenu(w));
   return (
     <HoverCard side="right" content={<WorktreePreview w={w} />}>
       <div

@@ -32,7 +32,7 @@ describe("palette nested actions", () => {
     await user.keyboard("{Enter}");
     expect(crumbs()).toEqual(["aogashima"]);
     expect(input).toHaveValue("");
-    expect(optionLabels()).toEqual(expect.arrayContaining(["open", "new terminal", "new claude", "copy", "archive..."]));
+    expect(optionLabels()).toEqual(expect.arrayContaining(["Open", "New", "Copy", "Archive…"]));
 
     await user.keyboard("{Backspace}");
     expect(crumbs()).toEqual([]);
@@ -44,10 +44,10 @@ describe("palette nested actions", () => {
     const { user, input } = await openPalette();
     await user.type(input, "aogashima");
     await user.keyboard("{Enter}");
-    await user.type(input, "copy");
+    await user.type(input, "Copy");
     await user.keyboard("{Enter}");
-    expect(crumbs()).toEqual(["aogashima", "copy"]);
-    expect(optionLabels()).toEqual(["path", "branch", "worktree id"]);
+    expect(crumbs()).toEqual(["aogashima", "Copy"]);
+    expect(optionLabels()).toEqual(["Path", "Branch", "Worktree ID"]);
     await user.keyboard("{Backspace}");
     expect(crumbs()).toEqual(["aogashima"]);
   });
