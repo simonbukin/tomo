@@ -1,64 +1,88 @@
 import { droppedAt, useFrameRate } from "../frameRate";
-import { CircleHelp, Plus, Settings } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
+import { CircleHelp, Settings } from "lucide-react";
 import { useEffect, useState } from "react";
 import { runAction } from "../actions";
 import { builtins } from "../addons";
 import { rpcParsed } from "../api";
 import { systemStatsSchema } from "../schemas";
 import { openSettings } from "../commands/settings";
-import { IconButton, RevealButton } from "../components/ui";
+import { Button, IconButton } from "../components/ui";
+import { GlyphText } from "../GlyphText";
+import { StateMark } from "../StateMark";
 import { useShortcuts } from "../shortcuts";
 import { failQuietly, formatBytes, setState, useStore } from "../store";
 import type { SidebarMode, SystemStats } from "../types";
 import { stripMetrics, systemDetail } from "./bottomModel";
 import { HealthArea } from "./Diagnostics";
 import { HoverPopover } from "./HoverPopover";
+import type { DaemonLine } from "./daemonHealth";
+import { NewMenu } from "./NewMenu";
 import { StatusSlot } from "./StatusSlot";
+import { useDaemonLine } from "./useDaemonHealth";
 
 /**
- * The fixed bottom strip, aligned to the shell columns: help and settings, addon items, the status message, system metrics,
- * and daemon health. `left` is the mode on screen from `shellLayout`, which can differ from the saved mode.
+ * The fixed bottom strip. Its left part is as wide as the sidebar: the New menu, help and settings. The rest holds
+ * the status line at its left end, then addon items, this Mac's load and the version. When the daemon is lost, the
+ * daemon line takes the place of the status line and the load, and the bar takes its only colour.
+ * `left` is the mode on screen from `shellLayout`, which can differ from the saved mode.
  */
 export function BottomStrip({ left }: { left: SidebarMode }) {
+  const line = useDaemonLine();
   return (
-    <footer className="bottom-strip" data-left={left}>
-      {left !== "closed" && <HelpControls minimal={left === "minimal"} />}
+    <footer className="bottom-strip" data-left={left} data-daemon={line?.kind}>
+      <BottomLeft />
       <div className="bottom-middle">
+        <div className="bottom-status">{line ? <DaemonStatus line={line} /> : <StatusSlot />}</div>
         <div className="bottom-items">
           {builtins.map(({ id, bottomItem: Item }) => Item && <Item key={id} />)}
         </div>
-        <div className="bottom-status">
-          <StatusSlot />
-        </div>
-        <SystemMetrics />
+        {line?.kind !== "lost" && <SystemMetrics />}
       </div>
       <div className="bottom-right">
-        <SettingsButton />
         <HealthArea />
       </div>
     </footer>
   );
 }
 
-const addRepo = () => setState({ dialog: { kind: "add-repo" } });
-
-function HelpControls({ minimal }: { minimal: boolean }) {
+function BottomLeft() {
   const shortcut = useShortcuts();
   return (
     <div className="bottom-left">
+      <NewMenu side="top" align="start" tooltipSide="top" className="bottom-add" />
+      <span className="bottom-left-gap" />
       <IconButton label="Keyboard shortcuts" shortcut={shortcut("keyboard_shortcuts")} tooltipSide="top" onClick={() => runAction("keyboard_shortcuts", "button")}>
         <CircleHelp className="icon" />
       </IconButton>
-      {minimal ? (
-        <IconButton label="New repo" tooltipSide="top" className="bottom-add" onClick={addRepo}>
-          <Plus className="icon" />
-        </IconButton>
-      ) : (
-        <RevealButton label="new repo" name="New repo" className="bottom-add" onClick={addRepo}>
-          <Plus className="icon" />
-        </RevealButton>
-      )}
+      <SettingsButton />
     </div>
+  );
+}
+
+const startDaemon = () => invoke("daemon_start").catch(failQuietly("daemon_start"));
+
+/** The daemon line: lost with the blue reconnecting ring, then "connected" in the same place for a moment. */
+function DaemonStatus({ line }: { line: NonNullable<DaemonLine> }) {
+  const lost = line.kind === "lost";
+  return (
+    <span className="daemon-line" data-kind={line.kind} role="status" aria-live="polite">
+      {lost && (
+        <span className="daemon-lost">
+          <StateMark mark="failed" hidden />
+          Daemon not responding
+        </span>
+      )}
+      <span className="daemon-retry">
+        {lost ? <StateMark mark="working" waking hidden /> : <StateMark mark="done" hidden />}
+        <GlyphText text={lost ? "reconnecting" : "connected"} />
+      </span>
+      {lost && line.retry && (
+        <Button variant="subtle" size="sm" className="daemon-try" onClick={startDaemon}>
+          Try again
+        </Button>
+      )}
+    </span>
   );
 }
 

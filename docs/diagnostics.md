@@ -24,9 +24,11 @@ a worktree is archived) go to Activity, never to Diagnostics.
 - Click `Open diagnostics` in the popover, or run `Diagnostics…` in the
   palette, for the dialog. It shows the same sections with up to 200 events.
 
-The health dot uses a color and a text label: `Daemon healthy` (green),
-`Daemon reconnecting` (amber), `Daemon disconnected` (red). The text is the
-accessible name of the control.
+The version control has a text label: `Daemon healthy`, `Daemon
+reconnecting`, or `Daemon disconnected`, then the version. The text is the
+accessible name of the control. An amber dot shows beside the version while
+the daemon reconnects. After the grace period, the bottom bar says it
+instead (see [ui.md](ui.md#bottom-strip)).
 
 ## Data flow
 

@@ -8,6 +8,7 @@
   "permissions": [
     "allow-rpc",
     "allow-daemon-connected",
+    "allow-daemon-start",
     "allow-clipboard-image",
     "allow-open-folder",
     "allow-splash-ready",

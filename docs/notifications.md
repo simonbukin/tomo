@@ -53,7 +53,7 @@ focused on its pane, or on its worktree when the event has no pane.
 | human checkpoint | chime | chime + toast | chime + toast + desktop |
 | config warning, failure | toast | toast | toast |
 | daemon reconnected quickly | nothing | nothing | nothing |
-| daemon disconnected for longer than the grace period | toast | toast | toast |
+| daemon disconnected for longer than the grace period | bottom bar | bottom bar | bottom bar |
 
 "Nothing" means that only state changes. The sidebar, the rail, the tab
 dots, and Home always render attention from state. Desktop
@@ -110,8 +110,8 @@ is nearest the bottom. When a fourth toast arrives, the oldest one goes.
 |------|-------|----|---------|
 | healthy | connection lost | reconnecting | none |
 | reconnecting | connection back | healthy | diagnostic `reconnected after 1.2 s` |
-| reconnecting | grace period (4 s) ends | disconnected | diagnostic `daemon disconnected`, sticky error toast `Daemon disconnected` |
-| disconnected | connection back | healthy | diagnostic `reconnected after …`, dismiss the toast |
+| reconnecting | grace period (4 s) ends | disconnected | diagnostic `daemon disconnected`; the bottom bar says `Daemon not responding` |
+| disconnected | connection back | healthy | diagnostic `reconnected after …`; the bottom bar says `connected`, then fades |
 
 At start, the state is `reconnecting`. If the daemon is not there after the
 grace period, the diagnostic is `daemon not reachable`.
