@@ -199,3 +199,27 @@ describe("actions app lines", () => {
     expect(crashLine(crash({ message: "Storybook died" }))).toMatchObject({ label: "Storybook died", detail: "crashed" });
   });
 });
+
+describe("the tomo.toml that Edit opens", () => {
+  const space = (id: string, extra: Partial<Worktree> = {}) => ({ ...worktree, id, repo_id: "r1", is_main: false, exists: true, ...extra }) as Worktree;
+  const repos = [{ id: "r1", path: "/Users/you/acme/" }] as never;
+
+  it("opens the worktree's own file when the set came from it", async () => {
+    const { configFile } = await import("./commands");
+    expect(configFile("w1", false, { worktrees: [space("w1")], repos })).toEqual({ worktreeId: "w1", path: ".tomo.toml", fromRepo: false });
+  });
+
+  it("opens the repository's file in the main worktree when the set came from the repository", async () => {
+    const { configFile } = await import("./commands");
+    expect(configFile("w1", true, { worktrees: [space("w1"), space("main", { is_main: true })], repos })).toEqual({ worktreeId: "main", path: ".tomo.toml", fromRepo: true });
+    expect(configFile("w1", true, { worktrees: [space("w1"), space("main", { is_main: true, exists: false })], repos })).toEqual({ worktreeId: "w1", path: "/Users/you/acme/.tomo.toml", fromRepo: true });
+  });
+
+  it("says so in the menu", () => {
+    store.setState({ worktrees: [worktree, space("main", { is_main: true })] });
+    store.applyFrame({ event: "actions_changed", data: { set: { ...set, from_repo: true } } } as unknown as Frame);
+    render(<WorktreeHeader worktree={worktree} />);
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Lint" }));
+    expect(entry(store.getState().menu!.items, "Edit in tomo.toml").hint).toBe("repository");
+  });
+});

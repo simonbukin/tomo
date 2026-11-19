@@ -868,7 +868,10 @@ bottom strip (three sections on the same columns)
   tab, a green dot while that tab runs, the Firefly while it starts, and a
   red dot when it stopped with an error. A right-click opens the Action's
   menu. A failed one leads with what happened: `Test exited 1, 2m ago`,
-  then `Show output`, `Run again` and `Edit in tomo.toml`.
+  then `Show output`, `Run again` and `Edit in tomo.toml`. Edit opens the
+  file the Actions came from. When the worktree has no file of its own,
+  that is the repository's file in the main worktree, and the item says
+  `repository`.
 - Home's head is `Home` and a `+` that opens the New menu. The other
   global views show a short title. Metrics, daemon health, and Settings
   live in the bottom strip. The checkpoint banner stays at the top of the
