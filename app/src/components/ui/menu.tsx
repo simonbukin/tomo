@@ -183,7 +183,7 @@ export function AnchoredMenu({ open, anchor, items, onOpenChange, onOpenChangeCo
   const at = point ? anchor : { x: 0, y: 0 };
   return (
     <Menu.Root open={open} onOpenChange={(o, d) => onOpenChange(o, d.reason)} onOpenChangeComplete={onOpenChangeComplete}>
-      <Menu.Trigger render={<span className="menu-anchor" style={{ position: "fixed", left: at.x, top: at.y, width: 0, height: 0 }} aria-hidden tabIndex={-1} />} />
+      <Menu.Trigger nativeButton={false} render={<span className="menu-anchor" style={{ position: "fixed", left: at.x, top: at.y, width: 0, height: 0 }} aria-hidden tabIndex={-1} />} />
       <DropdownMenuContent anchor={point ? undefined : anchor} side={side ?? (point ? "right" : "bottom")} align={align ?? "start"} sideOffset={point ? 0 : 4}>
         <MenuItems items={items} />
       </DropdownMenuContent>
