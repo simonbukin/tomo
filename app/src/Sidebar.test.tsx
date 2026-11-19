@@ -178,10 +178,11 @@ describe("the space row", () => {
     expect(row.querySelector(".state-word")).toHaveTextContent("5m");
   });
 
-  it("keeps an archived row quiet: no glyph, archived before the branch", () => {
+  it("keeps an archived row quiet: no glyph, the archived style, and the branch alone", () => {
     const row = renderRow(worktree({ archived_at_ms: 1 }), [agent("p1", "working")]);
     expect(row.querySelector(".wt-glyph .state")).toHaveAttribute("data-mark", "none");
-    expect(row.querySelector(".wt-branch")).toHaveTextContent("archived · feat/kobe");
+    expect(row.querySelector(".wt-row")).toHaveClass("wt-archived");
+    expect(row.querySelector(".wt-branch")?.textContent).toBe("feat/kobe");
   });
 
   it("keeps the name it opened with, so an auto-rename while the field is open is not pinned", () => {
@@ -378,6 +379,15 @@ describe("the hover card", () => {
     expect(lines.slice(0, 2)).toEqual(["claude working4m", expect.stringMatching(/^codex waiting/)]);
     expect(lines[2]).toBe("+5 −12 files↑1");
     expect(container.querySelector(".wt-hover-title, .hc-title-label")).toBeNull();
+  });
+
+  it("says a clean branch with no upstream as such, and an archived space before its branch", () => {
+    const git = { dirty: false, files_changed: 0, untracked: 0, conflicts: 0, insertions: 0, deletions: 0, ahead: null, behind: null, upstream: null } as Worktree["git"];
+    const { container } = render(<WorktreePreview w={worktree({ git })} />);
+    expect(container.querySelector(".hc-line")).toHaveTextContent("clean, no upstream");
+    cleanup();
+    const archived = render(<WorktreePreview w={worktree({ archived_at_ms: 1 })} />).container;
+    expect(archived.querySelector(".hc-place")?.textContent).toBe("archived, feat/kobe");
   });
 
   it("puts a review and a failed operation first, and drops a group with nothing in it", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentLines, aheadBehind, branchText, cardAgentLines, cardGit, cardProblemLines, homePath, placeLine, problemLines, question, retryOp, rowGroups, rowState, shortAge, shortCount, type RowInput } from "./rowModel";
+import { agentLines, aheadBehind, branchText, cardAgentLines, cardGit, cardProblemLines, cleanWords, homePath, placeLine, problemLines, question, retryOp, rowGroups, rowState, shortAge, shortCount, type RowInput } from "./rowModel";
 import type { AgentPresence, AttentionItem, GitSummary, Subagent, Worktree } from "./types";
 
 const worktree = (over: Partial<Worktree> = {}): Worktree => ({
@@ -143,9 +143,9 @@ describe("the groups of a row", () => {
 });
 
 describe("the branch line", () => {
-  it("names a detached head and an archived worktree", () => {
+  it("names a detached head, and gives an archived worktree its branch alone", () => {
     expect(branchText(worktree({ detached: true, branch: null }))).toBe("detached abc1234");
-    expect(branchText(worktree({ archived_at_ms: 1, branch: "feat/old-sync" }))).toBe("archived · feat/old-sync");
+    expect(branchText(worktree({ archived_at_ms: 1, branch: "feat/old-sync" }))).toBe("feat/old-sync");
   });
 });
 
@@ -225,11 +225,18 @@ describe("the hover card", () => {
   });
 
   it("puts the diff, the files and ahead or behind on one git line", () => {
-    const git = cardGit(worktree({ git: { insertions: 148, deletions: 62, files_changed: 5, untracked: 1, ahead: 2, behind: 0 } as GitSummary }))!;
-    expect(git).toEqual({ add: 148, del: 62, files: 6, ahead: 2, behind: 0 });
+    const git = cardGit(worktree({ git: { insertions: 148, deletions: 62, files_changed: 5, untracked: 1, ahead: 2, behind: 0, upstream: "origin/kobe" } as GitSummary }))!;
+    expect(git).toEqual({ add: 148, del: 62, files: 6, ahead: 2, behind: 0, upstream: true });
     expect(aheadBehind(git)).toBe("↑2");
     expect(aheadBehind({ ...git, ahead: 0 })).toBe("");
     expect(cardGit(worktree())).toBeNull();
+  });
+
+  it("says a clean branch is up to date only when it has an upstream", () => {
+    const clean = { add: 0, del: 0, files: 0, ahead: 0, behind: 0, upstream: true };
+    expect(cleanWords(clean)).toBe("clean, up to date");
+    expect(cleanWords({ ...clean, ahead: 1 })).toBe("clean");
+    expect(cleanWords({ ...clean, upstream: false })).toBe("clean, no upstream");
   });
 
   it("shortens a home path", () => {

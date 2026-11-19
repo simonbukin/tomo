@@ -112,11 +112,8 @@ export const appLinesOf = (input: RowInput): Line[] =>
 
 export const rowGroups = (input: RowInput): RowGroups => ({ problems: problemLines(input), agents: agentLines(input), apps: appLinesOf(input) });
 
-/** The branch line: the branch, or the detached head, after `archived` on an archived row. */
-export function branchText(w: Worktree): string {
-  const branch = w.detached ? `detached ${w.head.slice(0, 7)}` : (w.branch ?? "");
-  return w.archived_at_ms ? ["archived", branch].filter(Boolean).join(" · ") : branch;
-}
+/** The branch line: the branch, or the detached head. A caller shows an archived space its own way. */
+export const branchText = (w: Worktree): string => (w.detached ? `detached ${w.head.slice(0, 7)}` : (w.branch ?? ""));
 
 /** A path under the home folder as `~/...`. */
 export const homePath = (path: string): string => path.replace(/^\/Users\/[^/]+(?=\/|$)/, "~");
@@ -255,15 +252,23 @@ export interface CardGit {
   files: number;
   ahead: number;
   behind: number;
+  /** The branch tracks an upstream branch, so ahead and behind mean something. */
+  upstream: boolean;
 }
 
 export function cardGit(w: Worktree): CardGit | null {
   const g = w.git;
   if (!g || w.archived_at_ms) return null;
-  return { add: g.insertions, del: g.deletions, files: g.files_changed + g.untracked, ahead: g.ahead ?? 0, behind: g.behind ?? 0 };
+  return { add: g.insertions, del: g.deletions, files: g.files_changed + g.untracked, ahead: g.ahead ?? 0, behind: g.behind ?? 0, upstream: !!g.upstream };
 }
 
 /** `↑2 ↓1`, with a side only when it is not zero. Empty when the branch is level with its upstream. */
 export const aheadBehind = (g: CardGit): string => [g.ahead > 0 && `↑${g.ahead}`, g.behind > 0 && `↓${g.behind}`].filter(Boolean).join(" ");
+
+/** The words of a clean worktree: whether its branch is level with its upstream, or has none. */
+export function cleanWords(g: CardGit): string {
+  if (!g.upstream) return "clean, no upstream";
+  return aheadBehind(g) ? "clean" : "clean, up to date";
+}
 
 export const fileCount = (n: number): string => `${n} ${n === 1 ? "file" : "files"}`;

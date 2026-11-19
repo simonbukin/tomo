@@ -86,7 +86,8 @@ and a group with nothing in it does not show:
    folder. Then one line per agent: its mark, its kind, its state in words
    in the state colour, and for how long.
 3. The git line (`+148 −62 6 files`, ahead or behind at the right, or
-   `clean, up to date`). One line per link group from the addons: the title
+   `clean, up to date`, or `clean, no upstream` for a branch that tracks
+   nothing). One line per link group from the addons: the title
    and its facts, and the short text at the right (`#412`). A click opens the
    link, and a right click gives Open, Copy link, and Copy. The servers of the
    space show as port chips with `↗`.
