@@ -76,3 +76,38 @@ export function appUrl(s: State, worktreeId: Id): string | null {
   const e = primaryEndpoint(s, worktreeId);
   return e ? endpointLink(s, e) : null;
 }
+
+/** What the one action of a port row does: open it here, forward it first, or say how its forward stands. */
+export type PortAction = { kind: "open"; url: string } | { kind: "forward" } | { kind: "connecting" } | { kind: "failed"; why: string } | { kind: "none" };
+
+/** One port as the panel and the top bar list it: the number, what serves it, where, and one action. */
+export interface PortLine {
+  port: number;
+  label: string;
+  /** The process when the label names something else, such as `pnpm dev` beside `vite`. */
+  process: string | null;
+  /** The machine of a port that is not on this Mac, and whether its forward reaches this Mac. */
+  remote: { machine: string; forwarded: boolean } | null;
+  action: PortAction;
+}
+
+function portAction(s: State, e: RuntimeEndpoint): PortAction {
+  if (e.protocol === "tcp") return { kind: "none" };
+  if (!isRemote(e)) return { kind: "open", url: endpointUrl(e) };
+  const f = forwardOf(s, e);
+  if (!f) return { kind: "forward" };
+  if (f.state === "on" && f.url) return { kind: "open", url: f.url };
+  return f.state === "failed" ? { kind: "failed", why: forwardText(f) } : { kind: "connecting" };
+}
+
+export function portLine(s: State, e: RuntimeEndpoint): PortLine {
+  const label = endpointLabel(e);
+  const machine = machineOf(e.worktree_id);
+  return {
+    port: e.port,
+    label,
+    process: e.process && e.process !== label ? e.process : null,
+    remote: machine ? { machine, forwarded: forwardOf(s, e)?.state === "on" } : null,
+    action: portAction(s, e),
+  };
+}

@@ -1,5 +1,5 @@
 import { ArrowUpRight, Radio } from "lucide-react";
-import { Button, HoverCard, IconButton, Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../../components/ui";
+import { HoverCard, IconButton, Popover, PopoverContent, PopoverTitle, PopoverTrigger, Tooltip } from "../../components/ui";
 import type { PortForward, RuntimeEndpoint } from "../../generated";
 import { openMenu } from "../../contextMenu";
 import { durationLabel } from "../../previewModel";
@@ -8,8 +8,8 @@ import { machineOf } from "../../spaces";
 import { useStore } from "../../store";
 import type { Id, Worktree } from "../../types";
 import type { SourceMarkProps, TopbarProps } from "../types";
-import { endpointMenu, openEndpoint, openLabel, stopForward } from "./commands";
-import { byRank, endpointLabel, endpointSummary, forwardOf, forwardText, httpEndpoints, isRemote, ofSource, servesPage, strayForwards } from "./model";
+import { endpointMenu, openEndpoint, openIn, stopForward } from "./commands";
+import { byRank, endpointLabel, endpointSummary, forwardOf, forwardText, httpEndpoints, ofSource, portLine, strayForwards, type PortAction } from "./model";
 import { endpointsOf, forwardsOf } from "./state";
 
 export function RuntimePreview({ endpoint: e, label }: { endpoint: RuntimeEndpoint; label: string }) {
@@ -24,95 +24,97 @@ export function RuntimePreview({ endpoint: e, label }: { endpoint: RuntimeEndpoi
       </div>
       {machine && <div className="muted">{forwardText(forward)}</div>}
       <div className="muted">
-        {endpointSummary(e)} · {e.process} · pid {e.pid}
+        {endpointSummary(e)}, {e.process}, pid {e.pid}
       </div>
       <div className="muted">up {durationLabel(e.discovered_at_ms)}</div>
     </div>
   );
 }
 
-/** A port of another machine: where its forward is, and the actions that open it here and stop the forward. */
-function ForwardLine({ endpoint: e }: { endpoint: RuntimeEndpoint }) {
-  const forward = useStore((s) => forwardOf(s, e));
+/** The one action of a port row. Leaving Tomo shows ↗; a forward that has not reached this Mac says how it stands. */
+function PortActionView({ endpoint: e, action }: { endpoint: RuntimeEndpoint; action: PortAction }) {
+  if (action.kind === "open")
+    return (
+      <button type="button" className="port-open" onClick={openIn(action.url)}>
+        Open <ArrowUpRight className="icon" aria-hidden />
+      </button>
+    );
+  if (action.kind === "forward")
+    return (
+      <button type="button" className="port-open" onClick={openEndpoint(e)}>
+        Forward
+      </button>
+    );
+  if (action.kind === "connecting") return <span className="port-state" data-tone="needs">connecting</span>;
+  if (action.kind === "failed")
+    return (
+      <Tooltip content={action.why}>
+        <span className="port-state" data-tone="failed">failed</span>
+      </Tooltip>
+    );
+  return <span className="port-state">tcp</span>;
+}
+
+/** One port: the number, what serves it, where when it is not this Mac, and one action. Right-click has the rest. */
+function PortRow({ worktreeId, endpoint: e }: { worktreeId: Id; endpoint: RuntimeEndpoint }) {
+  const line = useStore((s) => portLine(s, e));
   return (
-    <div className="runtime-forward">
-      <span className={forward?.state === "failed" ? "runtime-failed" : "muted"}>{forwardText(forward)}</span>
-      {e.protocol !== "tcp" && (
-        <Button size="sm" onClick={openEndpoint(e)}>
-          {openLabel(e)}
-        </Button>
-      )}
-      {forward && (
-        <Button size="sm" onClick={stopForward(e)}>
-          stop forward
-        </Button>
-      )}
+    <div className="port-row" onContextMenu={(ev) => openMenu(ev, endpointMenu(worktreeId, e), "endpoint")}>
+      <span className="port-number">{line.port}</span>
+      <span className="port-what">
+        <span className="port-label">{line.label}</span>
+        {line.remote ? <span className="port-where"> on {line.remote.machine}{line.remote.forwarded ? ", forwarded" : ""}</span> : line.process && <span className="port-where"> {line.process}</span>}
+      </span>
+      <PortActionView endpoint={e} action={line.action} />
     </div>
   );
 }
 
-/** One row for each port, pages first. A port of another machine has its forward on a second line. */
-function EndpointRows({ worktreeId, endpoints }: { worktreeId: Id; endpoints: RuntimeEndpoint[] }) {
-  return byRank(endpoints).map((e) => (
-    <div key={e.id} className="runtime-entry" onContextMenu={(ev) => openMenu(ev, endpointMenu(worktreeId, e), "endpoint")}>
-      <div className="runtime-row">
-        <span className="runtime-label">{endpointLabel(e)}</span>
-        <span className="mono">:{e.port}</span>
-        <span className={servesPage(e) ? "mono" : "mono muted"}>{endpointSummary(e)}</span>
-        {e.protocol === "tcp" || isRemote(e) ? <span /> : <Button size="sm" onClick={openEndpoint(e)}>open</Button>}
-      </div>
-      {isRemote(e) && <ForwardLine endpoint={e} />}
+/** A forward that a space asked for whose port nobody serves yet, under the rule: why that address is dead. */
+function NobodyListens({ forwards }: { forwards: PortForward[] }) {
+  return forwards.map((f) => (
+    <div key={`${f.machine}:${f.remote_port}`} className="port-row port-silent">
+      <span className="port-silent-text">Nothing listens on :{f.remote_port} yet</span>
+      <Tooltip content={forwardText(f)}>
+        <button type="button" className="port-stop" onClick={stopForward({ worktree_id: f.worktree_id, port: f.remote_port })}>
+          Stop forward
+        </button>
+      </Tooltip>
     </div>
   ));
 }
 
-/** The port map of a worktree in its top bar: every listening port, pages first. It renders nothing while the worktree has no endpoint. */
+/** The ports of a worktree in the top bar: every port, pages first, then the forwards nobody serves under a rule. */
 export function RuntimePopover({ worktree: w }: TopbarProps) {
   const endpoints = useStore((s) => endpointsOf(s, w.id));
-  if (endpoints.length === 0) return null;
+  const stray = useStore((s) => strayForwards(forwardsOf(s), endpointsOf(s, w.id), w.id));
+  const name = w.metadata.display_name ?? w.name;
+  if (endpoints.length === 0 && stray.length === 0) return null;
   return (
     <Popover>
-      <PopoverTrigger render={<IconButton label="Ports" />}>
+      <PopoverTrigger render={<IconButton label={`Ports in ${name}`} />}>
         <Radio className="icon" />
       </PopoverTrigger>
-      <PopoverContent align="end">
-        <PopoverTitle>ports</PopoverTitle>
-        <EndpointRows worktreeId={w.id} endpoints={endpoints} />
+      <PopoverContent align="end" className="ports-popover">
+        <PopoverTitle className="ports-title">Ports in {name}</PopoverTitle>
+        {byRank(endpoints).map((e) => <PortRow key={e.id} worktreeId={w.id} endpoint={e} />)}
+        {stray.length > 0 && endpoints.length > 0 && <div className="ports-rule" />}
+        <NobodyListens forwards={stray} />
       </PopoverContent>
     </Popover>
   );
 }
 
-/** A forward whose port has no endpoint now: its state, and the action that stops it and frees the port here. */
-function StrayForwardRows({ forwards }: { forwards: PortForward[] }) {
-  return forwards.map((f) => (
-    <div key={`${f.machine}:${f.remote_port}`} className="runtime-entry">
-      <div className="runtime-row">
-        <span className="runtime-label muted">nothing listens</span>
-        <span className="mono">:{f.remote_port}</span>
-        <span className="mono muted">{f.machine}</span>
-        <span />
-      </div>
-      <div className="runtime-forward">
-        <span className={f.state === "failed" ? "runtime-failed" : "muted"}>{forwardText(f)}</span>
-        <Button size="sm" onClick={stopForward({ worktree_id: f.worktree_id, port: f.remote_port })}>
-          stop forward
-        </Button>
-      </div>
-    </div>
-  ));
-}
-
-/** The ports of a worktree in the inspector, with the same rows and menu as the top bar, then each forward of the space that has no port now. */
+/** The ports of a worktree in the right panel: the same rows as the top bar, with the count in the head. */
 export function PortsSection({ worktree: w }: { worktree: Worktree }) {
   const endpoints = useStore((s) => endpointsOf(s, w.id));
   const stray = useStore((s) => strayForwards(forwardsOf(s), endpointsOf(s, w.id), w.id));
-  const count = endpoints.length + stray.length;
   return (
-    <InspectorSection id="ports" control={count > 0 ? <span className="right">{count}</span> : undefined}>
-      {endpoints.length > 0 && <EndpointRows worktreeId={w.id} endpoints={endpoints} />}
-      <StrayForwardRows forwards={stray} />
-      {count === 0 && <div className="muted">no ports</div>}
+    <InspectorSection id="ports" value={endpoints.length}>
+      {byRank(endpoints).map((e) => <PortRow key={e.id} worktreeId={w.id} endpoint={e} />)}
+      {stray.length > 0 && endpoints.length > 0 && <div className="ports-rule" />}
+      <NobodyListens forwards={stray} />
+      {endpoints.length === 0 && stray.length === 0 && <p className="panel-empty">Nothing listens yet</p>}
     </InspectorSection>
   );
 }

@@ -30,7 +30,7 @@ function LinkLine({ link, now, sub, why }: { link: WorktreeLink; now: number; su
         <span className="link-id">{link.text}</span>
         <span className="link-title">{link.title}</span>
         {link.facts.map((f) => (
-          <span key={f.text} className={f.bad ? "link-fact wt-tone-bad" : "link-fact"}>{` · ${f.text}`}</span>
+          <span key={f.text} className={f.bad ? "link-fact wt-tone-bad" : "link-fact"}>{`, ${f.text}`}</span>
         ))}
         {link.current && <span className="link-now">this branch</span>}
         {why && link.why && <span className="link-why">{link.why}</span>}

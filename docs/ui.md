@@ -88,9 +88,6 @@ and the age; a click opens a link, and a right click gives Open, Copy link,
 and Copy with its text), and a last block
 with the tags and the age of the worktree.
 
-The inspector section `links` shows the same list, and adds for each link
-why the worktree has it, such as the branch that it came from.
-
 A Home card and a Home list row keep their own layout. Their agent, subagent,
 and app lines are the same line groups as the sidebar row
 (`WorktreeLines`), and their links are the same links (`WorktreeLinks`). The
@@ -640,9 +637,8 @@ mounted while they are a rail or closed, so an opening one only shows; a
 closing one stays visible for the length of the slide. Each keeps its open
 width while its column moves, so its rows are clipped, not reflowed. A drag
 of the boundary turns the slide off (`no-anim`) until the new width is set.
-An inspector section opens and closes by its height, from the
-`--collapsible-panel-height` that Base UI measures; the files section, which
-fills the rest of the column, only fades.
+A right panel section opens and closes by its height, from the
+`--collapsible-panel-height` that Base UI measures.
 `coverPlan.ts` decides: it compares the last scene of the centre with the
 next one. `useCovers` in the shell plays the plan.
 
@@ -783,8 +779,8 @@ Each sidebar has three modes (`leftMode`, `rightMode` in UI state):
 
 | Mode | Left | Right |
 |------|------|-------|
-| open | the flat list of spaces, 180 to 480 px | inspector sections |
-| minimal | 48 px rail: Home with the attention count in its name, one mark per worktree | one icon per inspector section |
+| open | the flat list of spaces, 180 to 480 px | the right panel |
+| minimal | 48 px rail: Home with the attention count in its name, one mark per worktree | one icon per right panel section |
 | closed | column width 0 | column width 0 |
 
 - The sidebar control, the shortcut, the View menu, and the palette run
@@ -800,28 +796,69 @@ Each sidebar has three modes (`leftMode`, `rightMode` in UI state):
   accessible name says the state in words. The tooltip opens with no delay
   and shows the name, the branch, and the worktree signals, so a sweep over
   the rail reads at once.
-- The right rail shows `*` on git when the tree is dirty, `×` on the pull
-  request when checks failed, `✓` when it merged, and `●` on processes
-  when processes run. Each mark is a badge in the corner of the button
-  (`.rail-marker`), over the icon, so the rail stays one straight column
-  of icons. A click opens the inspector at that section (`rightSection` in
-  UI state).
-- The Files section has two views. The link in the heading changes the
-  view, and the view does not persist. `recent` (the default) is a flat list
-  of the 50 newest files, from the daemon call `fs_recent`. That call reads
-  `git ls-files`, so it skips the files that `.gitignore` excludes. Each row
-  shows the file name and a short age (`now`, `12m`, `3h`, `2d`). A hover
-  shows the full path. The list loads again every 10 seconds. `tree` reads
-  one directory at a time with `fs_list`, in the daemon order: directories
-  first, then name. A click on a directory opens it in place. In both views,
-  a click on a file opens it in an editor pane, and a right click gives the
-  file menu: open in pane, open in editor, reveal in finder, copy path, copy
-  relative path (`fileMenu` in `menus.ts`).
-- The rail and the open inspector read one table of id, label, and icon in
-  `app/src/rail.ts`. `SectionLabel` draws each inspector heading: the
-  icon, the lowercase label, then the control of the section (`refresh`,
-  `show`, or a count). An addon section calls `SectionLabel` with its own
-  id, so it gets the icon of its `inspectorSections` entry.
+- The right rail has one icon per section of the right panel, in panel
+  order. A section with news has a small dot on its icon (`.rail-news`), in
+  the colour of the news: Review while an agent waits, Git when a merge has
+  conflicts, Pull request when it needs you (changes requested, checks
+  failing) or is ready or merged, and Changed files while the tree has
+  changes. Hover gives the line, such as `Changed files: 3 files changed`. A
+  click opens the panel at that section and opens the section
+  (`rightSection` in UI state).
+
+## Right panel
+
+The right panel is one column of sections, with no tabs. Each section has a
+full-width head with a rule above it. Heads and content share one left
+edge, 14 px in; nothing is indented. A head is bright and medium weight;
+content is a step dimmer. The head keeps one value on the right, then the
+chevron, which points right when the section is closed and down when it is
+open. So a closed panel still says the diff, the pull request state, and
+the counts.
+
+| Section | Head value | Content |
+|---------|------------|---------|
+| Review | the Beacon | only while an agent asks for a review; see below |
+| Git | `+148 −62`, or `clean` | branch, upstream (`origin ↑2`), changes (`6 files, 1 untracked`) as a label and value grid |
+| Pull request | the review-state icon and the next step | title, `#412 ↗`, the review line, the checks line |
+| Ports | the count | one row per port, then the forwards that nobody serves under a rule |
+| Changed files | the count | status letter, name, dim folder, `+` and `−` counts |
+| Processes | the count | flat rows; a child says `from claude` in grey; cpu and pid |
+| Sessions | the count | the agent conversations that started in the worktree |
+
+- Git, Pull request, Ports and Changed files start open. Processes and
+  Sessions start closed. The panel remembers each section open or closed
+  per person, not per space (`closedSections` in UI state).
+- Pull request and Ports are addon sections (`inspectorSections`). They come
+  after Git in `builtins` order. The rail and the panel read one table of
+  id, label, and icon in `app/src/rail.ts`; `InspectorSection` in
+  `sections.tsx` draws each head from it.
+- The Pull request head says the next thing in the way, checked in order:
+  the state, then approval, then CI: `draft`, `needs review`, `changes
+  requested`, `checks running`, `2 checks failing`, `ready to merge`,
+  `merged 2h ago`, `closed`. Hover gives the whole chain. It is one line and
+  never wraps (`prHead` in `addons/github/model.ts`).
+- A port row has the number in green, what serves it, and one action:
+  `Open ↗`. A port of another machine says `on jimbo, forwarded` when its
+  forward reaches this Mac; before that the action is Forward, then
+  `connecting`. A forward whose port nobody serves says `Nothing listens on
+  :3000 yet` under a rule, with Stop forward. The top bar popover (`Ports in
+  Higashiura`) draws the same rows. Right-click a row for its menu.
+- Changed files come from the daemon call `git_changes`, which the panel asks
+  with `git_summary` every 10 seconds and whenever the line counts move. A
+  click opens the diff of the file in a tab (see `docs/editor.md`). A right
+  click gives the file menu.
+- When an agent asks for a review (an attention item of kind `checkpoint`),
+  Review opens on top and every other section closes. The person can open
+  one again; that choice lasts for this review only, and their saved choices
+  stay as they were. Review shows `claude asks for a review` and its age,
+  the message, the line counts and `4 files, 1 seen`, then the changed files.
+  A click on a file opens its diff and ticks it as seen. Under the files are
+  a `Note for claude` field and three actions: Discard alone on the left in
+  red, then Send note, then Accept, the only filled button. Send note types
+  the note and Return into the agent's tab (`pane_send`). Accept and Discard
+  both resolve the checkpoint (`checkpoint_resolve`); Discard leaves the
+  files as they are, because the daemon has no call that drops an agent's
+  changes.
 
 ## Resize and snapping
 
@@ -864,10 +901,11 @@ styles/
   home.css      the Home sections, list rows, and board
   terminal.css  splits and panes
   ../WorktreeRow.css      the worktree row and its lines, beside Sidebar.tsx and WorktreeLines.tsx
-  ../editor/editor.css    editor pane notice bar, compare view, error body
+  ../editor/editor.css    file tab bar, compare view, diff tab, image viewer, error body
   palette.css   command palette
   bottom.css    bottom strip, its previews and popovers, diagnostics
   interaction.css  motion, focus, hit targets, scroll, skeleton, empty and error states
+  panel.css     the right panel, its rail dots, the ports popover, the terminal link tip and drop zone
 ```
 
 ### The two layers

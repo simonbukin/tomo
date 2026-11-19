@@ -80,7 +80,7 @@ export type WorktreePrefill = { repoId?: Id; tags?: string[] };
 
 export type SidebarMode = "open" | "minimal" | "closed";
 
-export type CoreSection = "worktree" | "git" | "links" | "processes" | "sessions" | "files";
+export type CoreSection = "review" | "git" | "changes" | "processes" | "sessions";
 
 /** A core inspector section, or the id of an addon inspector section. */
 export type RightSection = CoreSection | (string & {});
@@ -100,7 +100,8 @@ export interface UiState {
   sidebarSort: SidebarSort;
   showMain: boolean;
   showArchivedInSidebar: boolean;
-  collapsedSections: RightSection[];
+  /** The right panel sections that the person closed. Processes and Sessions start closed. */
+  closedSections: RightSection[];
   hiddenRepos: string[];
   showHiddenRepos: boolean;
   home: HomeOptions;

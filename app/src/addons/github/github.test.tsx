@@ -22,7 +22,8 @@ const wt = { id: "w1", name: "kobe", repo_id: "r1", path: "/src/kobe", branch: "
 const pr = (patch: Partial<PullRequest> = {}): PullRequest => ({ number: 12, title: "Add kobe", url: "https://github.com/acme/acme/pull/12", state: "open", draft: false, review_decision: null, mergeable: null, checks_passed: 0, checks_failed: 0, checks_pending: 0, fetched_at_ms: 1, head: "feat/kobe", tickets: [], updated_at_ms: 0, touched_ms: 0, ...patch });
 const prChanged = (value: PullRequest | null) => act(() => applyFrame({ event: "pr_changed", data: { worktree_id: "w1", pr: value, prs: value ? [value] : [] } } as Frame));
 const prCalls = () => vi.mocked(rpc).mock.calls.filter(([method]) => method === "pr_status");
-const section = () => document.querySelector('[data-section="git"]');
+const section = () => document.querySelector('[data-section="pr"]');
+const headValue = () => section()?.querySelector(".panel-head-value")?.textContent;
 
 const initial = getState();
 beforeEach(() => setState({ ...initial, loaded: true, worktrees: [wt], prs: {}, ui: { ...defaultUi, view: "worktree", activeWorktreeId: "w1" } }));
@@ -33,7 +34,7 @@ afterEach(() => {
   Object.keys(replies).forEach((k) => delete replies[k]);
 });
 
-describe("GitHub pull request rows inside the git section", () => {
+describe("the Pull request section of the right panel", () => {
   it("asks pr_status when it mounts and every 120 s while it stays mounted", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const { unmount } = render(<RightSidebar worktree={wt} />);
@@ -52,24 +53,21 @@ describe("GitHub pull request rows inside the git section", () => {
     expect(prCalls()).toEqual([]);
   });
 
-  it("shows the number, title, state, draft, review, checks, and a merge problem", async () => {
-    replies.pr_status = { available: true, reason: null, pr: pr({ draft: true, review_decision: "changes_requested", mergeable: "conflicting", checks_passed: 1, checks_failed: 1, checks_pending: 1 }), prs: [] };
+  it("says the next step in the head, then the title, the review and the checks", async () => {
+    replies.pr_status = { available: true, reason: null, pr: pr({ review_decision: "review_required", mergeable: "conflicting", checks_passed: 11, checks_failed: 1 }), prs: [] };
     render(<RightSidebar worktree={wt} />);
-    await screen.findAllByText("Add kobe");
-    expect(section()).toHaveTextContent("#12");
-    expect(section()).toHaveTextContent("open, draft, changes requested");
-    expect(section()).toHaveTextContent("1 passed, 1 failed, 1 pending");
-    expect(section()).toHaveTextContent("mergeconflicting");
-    expect(section()?.querySelector(".state.pr-open")).not.toBeNull();
-    expect(section()?.querySelector(".state.check-failed")).not.toBeNull();
+    await screen.findAllByText("Add kobe", { exact: false });
+    expect(headValue()).toBe("needs review");
+    expect(section()?.querySelector(".pr-title")).toHaveTextContent("Add kobe #12");
+    expect([...section()!.querySelectorAll(".pr-line")].map((l) => l.textContent)).toEqual(["review asked", "1 check failing", "conflicts with the base branch"]);
   });
 
-  it("hides the merge row for a mergeable pull request and says none without checks", async () => {
-    replies.pr_status = { available: true, reason: null, pr: pr({ mergeable: "mergeable" }), prs: [] };
+  it("opens the pull request on GitHub from its title", async () => {
+    replies.pr_status = { available: true, reason: null, pr: pr(), prs: [] };
     render(<RightSidebar worktree={wt} />);
-    await screen.findAllByText("Add kobe");
-    expect(section()).not.toHaveTextContent("merge");
-    expect(section()).toHaveTextContent(/checks\s*none/);
+    await screen.findAllByText("Add kobe", { exact: false });
+    fireEvent.click(section()!.querySelector(".pr-title")!);
+    expect(openUrl).toHaveBeenCalledWith("https://github.com/acme/acme/pull/12");
   });
 
   it("shows the gh reason when pull requests are unavailable", async () => {
@@ -81,26 +79,43 @@ describe("GitHub pull request rows inside the git section", () => {
   it("says when the branch has no pull request", async () => {
     replies.pr_status = { available: true, reason: null, pr: null, prs: [] };
     render(<RightSidebar worktree={wt} />);
-    expect(await screen.findByText("none")).toBeInTheDocument();
+    expect(await screen.findByText("No pull request for this branch")).toBeInTheDocument();
+    expect(headValue()).toBe("none");
   });
 
   it("replaces the pull request on screen when pr_changed arrives", async () => {
     replies.pr_status = { available: true, reason: null, pr: pr(), prs: [] };
     render(<RightSidebar worktree={wt} />);
-    await screen.findAllByText("Add kobe");
-    prChanged(pr({ state: "merged" }));
-    expect(section()?.querySelector(".state.pr-merged")).not.toBeNull();
+    await screen.findAllByText("Add kobe", { exact: false });
+    prChanged(pr({ state: "merged", updated_at_ms: Date.now() - 2 * 3_600_000 }));
+    expect(headValue()).toBe("merged 2h ago");
   });
 });
 
 describe("GitHub marks outside the inspector", () => {
-  it("marks failed checks before a merge on the right rail", () => {
+  it("puts a dot on the Pull request icon of the right rail when the pull request needs you", () => {
     render(<RightRail worktree={wt} />);
-    expect(screen.getByRole("button", { name: "Git" })).toBeInTheDocument();
-    prChanged(pr({ state: "merged", checks_failed: 1 }));
-    expect(screen.getByRole("button", { name: "Git, checks failed" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pull request" })).toBeInTheDocument();
+    prChanged(pr({ review_decision: "changes_requested" }));
+    expect(screen.getByRole("button", { name: "Pull request: changes requested" })).toBeInTheDocument();
+    prChanged(pr({ review_decision: "approved", checks_failed: 2 }));
+    expect(screen.getByRole("button", { name: "Pull request: checks failing" })).toBeInTheDocument();
     prChanged(pr({ state: "merged" }));
-    expect(screen.getByRole("button", { name: "Git, merged" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pull request: merged" })).toBeInTheDocument();
+  });
+
+  it("names every state of the head in one line, checked in order: state, approval, CI", async () => {
+    const { prHead } = await import("./model");
+    const now = 10 * 3_600_000;
+    const text = (patch: Partial<PullRequest>) => prHead(pr(patch), now).text;
+    expect(text({ draft: true, checks_failed: 3 })).toBe("draft");
+    expect(text({ review_decision: "review_required" })).toBe("needs review");
+    expect(text({ review_decision: "changes_requested", checks_failed: 1 })).toBe("changes requested");
+    expect(text({ review_decision: "approved", checks_pending: 2 })).toBe("checks running");
+    expect(text({ review_decision: "approved", checks_failed: 2 })).toBe("2 checks failing");
+    expect(text({ review_decision: "approved", checks_passed: 12 })).toBe("ready to merge");
+    expect(text({ state: "merged", updated_at_ms: now - 2 * 3_600_000 })).toBe("merged 2h ago");
+    expect(text({ state: "closed" })).toBe("closed");
   });
 
   it("puts the pull request on the name line, its icon in the color of its state", () => {
@@ -123,9 +138,9 @@ describe("GitHub marks outside the inspector", () => {
   it("gives the hover card the title, the state, the checks, and the review", () => {
     prChanged(pr({ checks_passed: 3, review_decision: "review_required" }));
     const { container } = render(<WorktreePreview w={wt} />);
-    expect(container.querySelector(".link-line")).toHaveTextContent("#12Add kobe · open · checks passing · review requested");
+    expect(container.querySelector(".link-line")).toHaveTextContent("#12Add kobe, open, checks passing, review requested");
     prChanged(pr({ checks_failed: 2 }));
-    expect(screen.getByText("· 2 checks failing")).toHaveClass("wt-tone-bad");
+    expect(screen.getByText(", 2 checks failing")).toHaveClass("wt-tone-bad");
   });
 
   it("opens a pull request on a click in the hover card, and offers its menu on a right click", () => {

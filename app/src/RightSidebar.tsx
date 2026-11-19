@@ -1,162 +1,205 @@
-import { ChevronDown, ChevronRight, File, Folder, RotateCw, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { rpc, rpcParsed } from "./api";
-import { agentSessionSchema, fsEntrySchema, processInfoSchema } from "./schemas";
+import { agentSessionSchema, processInfoSchema } from "./schemas";
 import { openMenu } from "./contextMenu";
-import { Combobox, IconButton, plainTextInput, SkeletonRows, Tooltip } from "./components/ui";
+import { SkeletonRows, Tooltip } from "./components/ui";
+import { focusPane, spawnAgent } from "./actions";
+import { needsMeItem } from "./activityModel";
+import { changesOf, loadChanges } from "./changes";
+import { CHANGE_LETTER, changesText, remoteOf, splitPath } from "./changesModel";
+import { openDiff } from "./editor/editor";
 import { fileMenu } from "./menus";
-import { openFile } from "./editor/editor";
-import { focusPane, parseTags, setMetadata, spawnAgent } from "./actions";
 import { ProcessIcon } from "./ProcessIcon";
+import { processRows } from "./processRows";
+import { ReviewSection } from "./ReviewSection";
 import { useFlip } from "./useFlip";
 import { InspectorHead } from "./shell/TopStrip";
-import { InspectorSection } from "./sections";
-import {failQuietly, failToast, formatBytes, useStore} from "./store";
-import { gitDetails, inspectorSections, worktreeLinks } from "./addons";
-import { LinkList } from "./LinkList";
+import { InspectorSection, ReviewFocusContext } from "./sections";
+import type { ReviewFocus } from "./sectionState";
+import { failQuietly, failToast, useStore } from "./store";
+import { gitDetails, inspectorSections } from "./addons";
 import { ago } from "./previewModel";
-import { linkGroups } from "./linkGroups";
-import type { AgentPresence, AgentSession, FsEntry, Id, ProcessInfo, Worktree } from "./types";
+import type { AgentPresence, AgentSession, AttentionItem, Id, ProcessInfo, RightSection, Worktree } from "./types";
 
+const GIT_POLL_MS = 10_000;
+
+/** The newest checkpoint of the worktree that still waits for the person. */
+const pendingReview = (attention: AttentionItem[], agents: AgentPresence[], worktreeId: Id): AttentionItem | null =>
+  attention.filter((a) => a.worktree_id === worktreeId && a.kind === "checkpoint" && needsMeItem(a, agents)).sort((a, b) => b.created_at_ms - a.created_at_ms)[0] ?? null;
+
+/** While a review waits, the sections that the person opened for it. A new review starts with all of them closed. */
+function useReviewFocus(reviewId: Id | null): ReviewFocus | null {
+  const [opened, setOpened] = useState<{ id: Id | null; sections: RightSection[] }>({ id: null, sections: [] });
+  const sections = opened.id === reviewId ? opened.sections : [];
+  return useMemo(
+    () => (reviewId ? { opened: sections, toggle: (id, open) => setOpened({ id: reviewId, sections: open ? [...sections, id] : sections.filter((x) => x !== id) }) } : null),
+    [reviewId, sections],
+  );
+}
+
+/** Git status and the changed files, now and every few seconds, and again whenever the line counts move. */
+function useGitPoll(w: Worktree): void {
+  const g = w.git;
+  useEffect(() => {
+    const summary = () => rpc("git_summary", { worktree_id: w.id }).catch(failQuietly("git_summary"));
+    summary();
+    const t = window.setInterval(() => {
+      summary();
+      if (w.exists) void loadChanges(w.id);
+    }, GIT_POLL_MS);
+    return () => window.clearInterval(t);
+  }, [w.id, w.exists]);
+  useEffect(() => {
+    if (w.exists) void loadChanges(w.id);
+  }, [w.id, w.exists, g?.files_changed, g?.untracked, g?.insertions, g?.deletions, g?.head]);
+}
 
 export function RightSidebar({ worktree }: { worktree: Worktree }) {
   const section = useStore((s) => s.ui.rightSection);
+  const review = useStore((s) => pendingReview(s.attention, Object.values(s.agents), worktree.id));
+  const focus = useReviewFocus(review?.id ?? null);
   const ref = useRef<HTMLElement>(null);
+  useGitPoll(worktree);
   useEffect(() => {
     if (section) ref.current?.querySelector(`[data-section="${section}"]`)?.scrollIntoView({ block: "nearest" });
   }, [section]);
   return (
-    <aside className="rightbar" ref={ref}>
+    <aside className="rightbar panel" ref={ref}>
       <InspectorHead />
       <div className="rightbar-scroll">
-        <MetadataSection w={worktree} />
-        <GitSection w={worktree} />
-        <LinksSection w={worktree} />
-        {inspectorSections().map(({ id, component: Section }) => <Section key={id} worktree={worktree} />)}
-        <ProcessSection w={worktree} />
-        <SessionsSection w={worktree} />
-        <FilesSection w={worktree} />
+        <ReviewFocusContext.Provider value={focus}>
+          {review && <ReviewSection worktree={worktree} item={review} />}
+          <GitSection w={worktree} />
+          {inspectorSections().map(({ id, component: Section }) => <Section key={id} worktree={worktree} />)}
+          <ChangesSection w={worktree} />
+          <ProcessSection w={worktree} />
+          <SessionsSection w={worktree} />
+        </ReviewFocusContext.Provider>
       </div>
     </aside>
   );
 }
 
-function MetadataSection({ w }: { w: Worktree }) {
-  const m = w.metadata;
-  const known = useStore((s) => [...new Set(s.worktrees.flatMap((x) => x.metadata.tags))].sort());
-  const [name, setName] = useState(m.display_name ?? "");
-  const [draft, setDraft] = useState("");
-  useEffect(() => {
-    setName(m.display_name ?? "");
-    setDraft("");
-  }, [w.id, m.display_name]);
-  const setTags = (tags: string[]) => setMetadata(w.id, { tags });
-  const add = (text: string) => {
-    const next = parseTags(text).filter((t) => !m.tags.includes(t));
-    setDraft("");
-    if (next.length > 0) setTags([...m.tags, ...next]);
-  };
+function Counts({ insertions, deletions }: { insertions: number; deletions: number }) {
   return (
-    <InspectorSection id="worktree">
-      <div className="kv"><label>name</label><input value={name} placeholder={w.path.split("/").pop()} {...plainTextInput} onChange={(e) => setName(e.target.value)} onBlur={() => setMetadata(w.id, { display_name: name.trim() || null })} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} /></div>
-      <div className="kv kv-top"><label>tags</label>
-        <div className="tag-edit">
-          {m.tags.map((t) => (
-            <span key={t} className="chip">
-              #{t}
-              <IconButton label={`Remove tag ${t}`} onClick={() => setTags(m.tags.filter((x) => x !== t))}><X className="icon" /></IconButton>
-            </span>
-          ))}
-          <Combobox
-            aria-label="Add tag"
-            value={draft}
-            items={known.filter((t) => !m.tags.includes(t))}
-            placeholder="add tag"
-            onValueChange={setDraft}
-            onSelect={add}
-            onBlur={() => add(draft)}
-            onKeyDown={(e) => e.key === "Enter" && add(draft)}
-          />
-        </div>
-      </div>
-    </InspectorSection>
+    <span className="panel-counts">
+      {insertions > 0 && <span className="ins">+{insertions}</span>}
+      {deletions > 0 && <span className="del">−{deletions}</span>}
+    </span>
+  );
+}
+
+function Upstream({ upstream, ahead, behind }: { upstream: string; ahead: number; behind: number }) {
+  return (
+    <span className="mono" title={upstream}>
+      {remoteOf(upstream)}
+      {ahead > 0 && <span className="git-ahead"> ↑{ahead}</span>}
+      {behind > 0 && <span className="git-behind"> ↓{behind}</span>}
+    </span>
   );
 }
 
 function GitSection({ w }: { w: Worktree }) {
   const g = w.git;
-  useEffect(() => {
-    rpc("git_summary", { worktree_id: w.id }).catch(failQuietly("git_summary"));
-    const t = window.setInterval(() => rpc("git_summary", { worktree_id: w.id }).catch(failQuietly("git_summary")), 10_000);
-    return () => window.clearInterval(t);
-  }, [w.id]);
+  const value = g && (g.insertions > 0 || g.deletions > 0) ? <Counts insertions={g.insertions} deletions={g.deletions} /> : g && !g.dirty ? <span className="panel-dim">clean</span> : null;
   return (
-    <InspectorSection id="git" control={<IconButton label="Refresh git status" onClick={() => rpc("git_summary", { worktree_id: w.id }).catch(failToast("Refresh failed"))}><RotateCw className="icon" /></IconButton>}>
-      <div className="kv"><label>branch</label><span className="mono">{w.detached ? `detached ${w.head.slice(0, 7)}` : (w.branch ?? "—")}</span></div>
-      {g ? (
-        <>
-          <div className="kv"><label>state</label><span>{g.dirty ? "dirty" : "clean"}</span></div>
-          {g.files_changed > 0 && <div className="kv"><label>changed</label><span>{g.files_changed} file{g.files_changed === 1 ? "" : "s"}{g.untracked ? `, ${g.untracked} untracked` : ""}</span></div>}
-          {!g.files_changed && g.untracked > 0 && <div className="kv"><label>untracked</label><span>{g.untracked}</span></div>}
-          {(g.insertions > 0 || g.deletions > 0) && <div className="kv"><label>diff</label><span><span className="ins">+{g.insertions}</span> <span className="del">−{g.deletions}</span></span></div>}
-          {g.upstream && <div className="kv"><label>upstream</label><span className="mono">{g.upstream}{g.ahead || g.behind ? ` (↑${g.ahead ?? 0} ↓${g.behind ?? 0})` : ""}</span></div>}
-        </>
-      ) : (
-        <div className="muted">{w.exists ? "no status yet" : "worktree directory is missing"}</div>
-      )}
+    <InspectorSection id="git" value={value}>
+      <div className="panel-grid">
+        <span className="panel-label">branch</span>
+        <span className="mono">{w.detached ? `detached ${w.head.slice(0, 7)}` : (w.branch ?? "none")}</span>
+        {g?.upstream && (
+          <>
+            <span className="panel-label">upstream</span>
+            <Upstream upstream={g.upstream} ahead={g.ahead ?? 0} behind={g.behind ?? 0} />
+          </>
+        )}
+        {g && (
+          <>
+            <span className="panel-label">changes</span>
+            <span>{changesText(g.files_changed, g.untracked)}</span>
+          </>
+        )}
+        {g && g.conflicts > 0 && (
+          <>
+            <span className="panel-label">conflicts</span>
+            <span className="git-conflicts">{g.conflicts}</span>
+          </>
+        )}
+      </div>
+      {!g && <p className="panel-empty">{w.exists ? "No status yet" : "The worktree folder is missing"}</p>}
       {gitDetails().map(({ id, component: Detail }) => <Detail key={id} worktree={w} />)}
     </InspectorSection>
   );
 }
 
-function LinksSection({ w }: { w: Worktree }) {
-  const links = useStore((s) => worktreeLinks(s, w));
+function ChangesSection({ w }: { w: Worktree }) {
+  const files = useStore((s) => changesOf(s, w.id));
   return (
-    <InspectorSection id="links" control={links.length > 0 ? <span className="right">{links.length}</span> : undefined}>
-      {links.length > 0 ? <LinkList groups={linkGroups(links)} why /> : <div className="muted">none</div>}
+    <InspectorSection id="changes" value={files && files.length > 0 ? files.length : null}>
+      {files === null && w.exists && <SkeletonRows count={3} className="compact" label="reading changes" />}
+      {files?.length === 0 && <p className="panel-empty">No changes</p>}
+      {files?.map((f) => {
+        const { letter, tone } = CHANGE_LETTER[f.change];
+        const { name, folder } = splitPath(f.path);
+        return (
+          <button key={f.path} type="button" className="panel-row change-row" onClick={() => void openDiff(w.id, f.path)} onContextMenu={(e) => openMenu(e, fileMenu(w, f.path), "file")}>
+            <span className="change-letter" data-tone={tone}>{letter}</span>
+            <span className="change-path">
+              <span className="change-name">{name}</span>
+              {folder && <span className="change-folder"> {folder}</span>}
+            </span>
+            <Counts insertions={f.insertions} deletions={f.deletions} />
+          </button>
+        );
+      })}
     </InspectorSection>
   );
 }
 
 function ProcessSection({ w }: { w: Worktree }) {
-  const res = useStore((s) => s.resources[w.id]);
-  const [procs, setProcs] = useState<ProcessInfo[]>([]);
+  const count = useStore((s) => s.resources[w.id]?.process_count ?? 0);
+  return (
+    <InspectorSection id="processes" value={count > 0 ? count : null}>
+      <ProcessList w={w} />
+    </InspectorSection>
+  );
+}
+
+/** Mounted only while the section is open, so a closed section asks for no process list. */
+function ProcessList({ w }: { w: Worktree }) {
+  const [procs, setProcs] = useState<ProcessInfo[] | null>(null);
   useEffect(() => {
+    setProcs(null);
     const load = () => rpcParsed("ps", z.array(processInfoSchema), { worktree_id: w.id }).then(setProcs).catch(failQuietly("ps"));
     load();
     const t = window.setInterval(load, 3000);
     return () => window.clearInterval(t);
   }, [w.id]);
-  const kill = (pid: number) => rpc("process_kill_tree", { pid }).catch(failToast("Kill failed"));
-  const rows = [...procs].sort((a, b) => b.rss_bytes - a.rss_bytes).slice(0, 25);
+  const rows = processRows(procs ?? []);
   const list = useRef<HTMLDivElement>(null);
-  useFlip(list, [rows.map((p) => p.pid).join(",")]);
+  useFlip(list, [rows.map((r) => r.pid).join(",")]);
+  const kill = (pid: number) => rpc("process_kill_tree", { pid }).catch(failToast("Kill failed"));
+  const menu = (p: (typeof rows)[number]) => [{ label: `Stop ${p.name} and its children`, run: () => void kill(p.pid) }];
   return (
-    <InspectorSection id="processes">
-      {res ? (
-        <div className="proc-total">
-          <span><span className="proc-total-key">processes</span><span className="proc-total-value">{res.process_count}</span></span>
-          <span><span className="proc-total-key">cpu</span><span className="proc-total-value">{res.cpu_percent.toFixed(0)}%</span></span>
-          <span><span className="proc-total-key">memory</span><span className="proc-total-value">{formatBytes(res.rss_bytes)}</span></span>
-        </div>
-      ) : (
-        <div className="muted">nothing running</div>
-      )}
-      {procs.length > 0 && (
-        <div className="proc-list" ref={list}>
-          <div className="proc-row proc-head"><span>name</span><span className="num">cpu</span><span className="num">mem</span><span /></div>
-          {rows.map((p) => (
-            <div key={p.pid} data-flip={p.pid} className="proc-row" title={`${p.pid}  ${p.cmd}`}>
-              <span className="proc-name">{p.name}{p.ownership === "observed" ? <span className="muted"> (observed)</span> : null}</span>
-              <span className="num">{p.cpu_percent.toFixed(0)}%</span>
-              <span className="num">{formatBytes(p.rss_bytes)}</span>
-              {p.ownership === "owned" && p.depth > 0 ? <button className="link" title="Kill this process and its children" onClick={() => kill(p.pid)}>kill</button> : <span />}
+    <>
+      {procs === null && <SkeletonRows count={2} className="compact" label="reading processes" />}
+      {procs?.length === 0 && <p className="panel-empty">Nothing running</p>}
+      <div className="proc-flat" ref={list}>
+        {rows.map((p) => (
+          <Tooltip key={p.pid} content={<span className="mono">{p.cmd}</span>} side="left">
+            <div data-flip={p.pid} className="panel-row proc-flat-row" onContextMenu={p.killable ? (e) => openMenu(e, menu(p), "process") : undefined}>
+              <span className="proc-flat-name">
+                <span className="mono">{p.name}</span>
+                {p.from && <span className="proc-from"> from {p.from}</span>}
+              </span>
+              <span className="proc-num">{p.cpu}</span>
+              <span className="proc-num proc-pid">{p.pid}</span>
             </div>
-          ))}
-        </div>
-      )}
-    </InspectorSection>
+          </Tooltip>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -180,98 +223,23 @@ function SessionsSection({ w }: { w: Worktree }) {
   }, [w.id, w.exists, liveKey]);
   const rows = sessionRows(items ?? [], live);
   return (
-    <InspectorSection id="sessions" control={rows.length > 0 ? <span className="right">{rows.length}</span> : undefined}>
+    <InspectorSection id="sessions" value={rows.length > 0 ? rows.length : null}>
       {items === null && w.exists && <SkeletonRows count={2} className="compact" label="looking for sessions" />}
-      {items?.length === 0 && <div className="muted">no agent sessions rooted here</div>}
+      {items?.length === 0 && <p className="panel-empty">No agent sessions started here</p>}
       {rows.map(({ session: s, paneId }) => (
-        <div key={`${s.kind}-${s.id}`} className="session-row" title={`${s.path}\n${s.turns} turns`}>
-          <ProcessIcon agent={s.kind} size={11} />
-          <span className="session-title">{s.title ?? s.id.slice(0, 8)}</span>
-          <span className="faint">{paneId ? "running" : ago(s.updated_at_ms)}</span>
-          {paneId
-            ? <button className="link" onClick={() => void focusPane(paneId)}>go to</button>
-            : <button className="link" onClick={() => spawnAgent(s.kind, w.id, { resume: s.id, newTab: true })}>resume</button>}
-        </div>
-      ))}
-    </InspectorSection>
-  );
-}
-
-export type FileView = "recent" | "tree";
-
-function FilesSection({ w }: { w: Worktree }) {
-  const [view, setView] = useState<FileView>("recent");
-  return (
-    <InspectorSection id="files" className="side-files" control={<button className="link" title={view === "recent" ? "Newest changes first. Click to show the tree." : "The folder tree. Click to show the newest changes."} onClick={() => setView(view === "recent" ? "tree" : "recent")}>{view}</button>}>
-      {view === "recent" ? <RecentFiles w={w} /> : <FileTree w={w} />}
-    </InspectorSection>
-  );
-}
-
-const openInPane = (w: Worktree, rel: string) => void openFile(w.id, rel);
-
-function RecentFiles({ w }: { w: Worktree }) {
-  const [files, setFiles] = useState<FsEntry[] | null>(null);
-  useEffect(() => {
-    setFiles(null);
-    if (!w.exists) return;
-    const load = () => rpcParsed("fs_recent", z.array(fsEntrySchema), { worktree_id: w.id, limit: 50 }).then(setFiles).catch(failQuietly("fs_recent"));
-    load();
-    const t = window.setInterval(load, 10_000);
-    return () => window.clearInterval(t);
-  }, [w.id, w.exists]);
-  return (
-    <div className="file-tree">
-      {files === null && w.exists && <SkeletonRows count={3} className="compact" label="looking for files" />}
-      {files?.length === 0 && <div className="muted">no files</div>}
-      {files?.map((e) => (
-        <Tooltip key={e.rel_path} content={<span className="mono">{e.rel_path}</span>} side="left">
-          <div className="file-row" onContextMenu={(ev) => openMenu(ev, fileMenu(w, e.rel_path), "file")} onClick={() => openInPane(w, e.rel_path)}>
-            <File className="icon" />
-            <span className="file-name">{e.name}</span>
-            <span className="file-age">{ago(e.modified_ms)}</span>
-          </div>
+        <Tooltip key={`${s.kind}-${s.id}`} content={`${s.turns} turns. ${paneId ? "Go to its tab." : "Resume it in a new tab."}`} side="left">
+          <button
+            type="button"
+            className="panel-row session-flat-row"
+            onClick={() => (paneId ? void focusPane(paneId) : spawnAgent(s.kind, w.id, { resume: s.id, newTab: true }))}
+          >
+            <ProcessIcon agent={s.kind} size={12} />
+            <span className="session-flat-title">{s.title ?? s.id.slice(0, 8)}</span>
+            <span className="panel-dim">{paneId ? "running" : ago(s.updated_at_ms)}</span>
+          </button>
         </Tooltip>
       ))}
-    </div>
-  );
-}
-
-function FileTree({ w }: { w: Worktree }) {
-  const [selected, setSelected] = useState<string>("");
-  const [dirs, setDirs] = useState<Record<string, FsEntry[]>>({});
-  const [openDirs, setOpenDirs] = useState<Set<string>>(new Set([""]));
-  const load = (rel: string) => rpcParsed("fs_list", z.array(fsEntrySchema), { worktree_id: w.id, rel_path: rel }).then((e) => setDirs((d) => ({ ...d, [rel]: e }))).catch(failQuietly("fs_list"));
-  useEffect(() => {
-    setDirs({});
-    setOpenDirs(new Set([""]));
-    setSelected("");
-    if (w.exists) load("");
-  }, [w.id, w.exists]);
-  const toggle = (rel: string) => {
-    const next = new Set(openDirs);
-    if (next.has(rel)) next.delete(rel);
-    else {
-      next.add(rel);
-      if (!dirs[rel]) load(rel);
-    }
-    setOpenDirs(next);
-  };
-  const render = (rel: string, depth: number): React.ReactNode =>
-    (dirs[rel] ?? []).map((e) => (
-      <div key={e.rel_path}>
-        <div className={`file-row${selected === e.rel_path ? " file-selected" : ""}`} style={{ paddingLeft: 14 + depth * 12 }} onClick={() => { setSelected(e.rel_path); if (e.is_dir) toggle(e.rel_path); else openInPane(w, e.rel_path); }} onContextMenu={(ev) => { setSelected(e.rel_path); openMenu(ev, fileMenu(w, e.rel_path), "file"); }}>
-          {e.is_dir ? (openDirs.has(e.rel_path) ? <ChevronDown className="icon" /> : <ChevronRight className="icon" />) : <File className="icon" />}
-          <span className="file-name">{e.name}</span>
-        </div>
-        {e.is_dir && openDirs.has(e.rel_path) && render(e.rel_path, depth + 1)}
-      </div>
-    ));
-  return (
-    <div className="file-tree">
-      <div className={`file-row${selected === "" ? " file-selected" : ""}`} onClick={() => setSelected("")} onContextMenu={(ev) => { setSelected(""); openMenu(ev, fileMenu(w, ""), "file"); }}><Folder className="icon" /> {w.name}/</div>
-      {render("", 1)}
-    </div>
+    </InspectorSection>
   );
 }
 
