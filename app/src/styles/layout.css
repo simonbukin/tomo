@@ -110,7 +110,7 @@
 .tag-edit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); min-width: 0; padding: 4px 0; }
 .tag-edit .chip { height: 20px; padding: 0 0 0 6px; }
 .tag-edit .chip .btn-icon { width: 20px; height: 20px; }
-.tag-edit .combobox-input { flex: 1; min-width: 72px; height: 20px; padding: 0 6px; font-size: var(--fs-1); }
+.tag-edit .combobox-input { flex: 1; min-width: 72px; height: 20px; padding: 0 var(--sp-2); font-size: var(--fs-1); }
 .kv span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kv .mono { font-size: var(--fs-1); }
 .kv .ins, .kv .del { margin-right: var(--sp-2); }

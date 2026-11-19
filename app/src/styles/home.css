@@ -13,7 +13,7 @@
 .home-bar > .ghost, .home-bar > button { display: inline-flex; align-items: center; gap: 6px; height: var(--u); padding: 0 var(--inset); box-shadow: inset -1px 0 0 var(--line); }
 .home-bar > .chip { align-self: center; margin-left: var(--sp-2); }
 .home-bar > button.link { height: var(--u); padding: 0 var(--inset); box-shadow: none; }
-.home-bar > .faint { display: flex; align-items: center; padding-left: var(--inset); font-family: var(--mono); font-size: var(--fs-1); }
+.home-bar > .faint { display: flex; align-items: center; justify-content: flex-end; min-width: 12ch; padding-left: var(--inset); font-family: var(--mono); font-size: var(--fs-1); }
 .home-search { flex: 1 1 240px; min-width: 160px; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-2) 0 var(--inset); box-shadow: inset -1px 0 0 var(--line); }
 .home-search .icon { flex: none; color: var(--fg-3); }
 .home-search input { flex: 1; height: var(--u); padding: 0; border: none; background: none; box-shadow: none; }
@@ -114,8 +114,8 @@
 .wt-list-lines:empty { display: none; }
 .wt-list-lines .wt-group { margin: 0 0 4px; }
 .wt-list-row.row-attention .name { color: var(--waiting); }
-.wt-list-row.row-missing, .wt-list-row.row-archived { opacity: 0.55; }
-.wt-list-row.row-archiving { opacity: 0.7; }
+.wt-list-row.row-missing, .wt-list-row.row-archived { opacity: 0.7; }
+.wt-list-row.row-archiving { opacity: 0.85; }
 
 /* ---- board: columns on 1 px rules, cards stacked on rules inside them */
 .board { display: flex; gap: 0; align-items: stretch; min-height: 100%; overflow-x: auto; }
@@ -126,8 +126,8 @@
 .card { position: relative; display: flex; flex-direction: column; gap: 1px; padding: var(--sp-2) var(--inset) var(--sp-3); background: var(--bg); transition: background-color var(--dur-fast) var(--ease-out); cursor: pointer; }
 .card:hover { background: var(--bg-1); }
 .card-attention::after { content: ""; position: absolute; inset: 0 0 0 0; box-shadow: inset 2px 0 0 var(--waiting); pointer-events: none; }
-.card-missing, .card-archived { opacity: 0.55; }
-.card-archiving { opacity: 0.7; cursor: default; }
+.card-missing, .card-archived { opacity: 0.7; }
+.card-archiving { opacity: 0.85; cursor: default; }
 .card-archived, .wt-list-row:is(.row-archived, .row-archiving) { cursor: default; }
 .card-dragging { opacity: 0.4; }
 .card-overlay { width: 280px; box-shadow: var(--shadow-pop); cursor: grabbing; }
