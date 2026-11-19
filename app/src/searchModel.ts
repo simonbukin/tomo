@@ -167,3 +167,10 @@ export function highlight(text: string, query: string): { text: string; hit: boo
     return last && last.hit === hit ? [...parts.slice(0, -1), { text: last.text + ch, hit }] : [...parts, { text: ch, hit }];
   }, []);
 }
+
+type Cell = { x: number; y: number };
+type Span = { start: Cell; end: Cell };
+
+/** True when two terminal selections cover the same cells. No selection matches nothing. */
+export const sameSpan = (a: Span | undefined, b: Span | undefined): boolean =>
+  !!a && !!b && a.start.x === b.start.x && a.start.y === b.start.y && a.end.x === b.end.x && a.end.y === b.end.y;

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { onFrame, rpc } from "./api";
 import { focusPane, openWorktree, spawnAgent } from "./actions";
 import { openFile } from "./editor/editor";
-import { DEBOUNCE_MS, LOCAL, mergeOrigins, pendingFor, SOURCES, type ByOrigin, type Results, type Scope } from "./searchModel";
+import { DEBOUNCE_MS, LOCAL, mergeOrigins, pendingFor, sameSpan, SOURCES, type ByOrigin, type Results, type Scope } from "./searchModel";
 import { failQuietly, getState, setUi } from "./store";
 import { findInTerminal, getTerminal } from "./terminals";
 import type { SearchHit, SearchSource } from "./generated";
@@ -79,13 +79,18 @@ const FOUND_SHOWN_MS = 1600;
 
 /**
  * A terminal that was not on screen mounts and replays its scrollback first, so the find tries a few times. The
- * found line stays selected for a moment, then the selection goes, so a click in the pane does not copy it.
+ * found line stays selected for a moment, then the selection goes, so a click in the pane does not copy it. A
+ * selection made in that moment stays.
  */
 async function findSoon(paneId: Id, text: string): Promise<void> {
   for (const wait of FIND_WAITS_MS) {
     await new Promise((r) => window.setTimeout(r, wait));
     if (await findInTerminal(paneId, text)) {
-      window.setTimeout(() => getTerminal(paneId)?.term?.clearSelection(), FOUND_SHOWN_MS);
+      const term = getTerminal(paneId)?.term;
+      const found = term?.getSelectionPosition();
+      window.setTimeout(() => {
+        if (term && getTerminal(paneId)?.term === term && sameSpan(term.getSelectionPosition(), found)) term.clearSelection();
+      }, FOUND_SHOWN_MS);
       return;
     }
   }
