@@ -97,7 +97,6 @@
 .copy-prompt-actions { display: flex; gap: 6px; }
 .copy-prompt-actions .btn { height: 26px; }
 
-/* ---- Machines */
 .machine-row { grid-template-columns: 8px minmax(0, 1fr) auto; column-gap: 10px; }
 .machine-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--fg-3); }
 .machine-dot[data-tone="ok"] { background: var(--success); }
@@ -110,7 +109,6 @@
 .machine-add > input { flex: 1; min-width: 0; }
 .machine-add > input.mono { flex: 1.6; }
 
-/* ---- Integrations */
 .editor-field { width: 160px; }
 .hook-state-row { padding: 9px 0; }
 .hook-state { font-size: var(--fs-1); color: var(--fg-3); }

@@ -43,7 +43,7 @@ const chips = (v: unknown): HomeChip[] =>
     .map((c) => ({ field: c.field as HomeField, negate: c.negate === true, values: [...new Set(strings(c.values).filter((x) => x !== ""))] }))
     .filter((c, i, all) => c.values.length > 0 && all.findIndex((x) => x.field === c.field) === i);
 
-/** A filter of the old Home, as the field and value of a chip. The old agent `none` and the attention filter became states. */
+/** A filter of the old Home, as the field and value of a chip. */
 function legacyFilter(f: Record<string, unknown>): { field: HomeField; value: string } | null {
   const kind = TAG_KINDS_BEFORE_TAGS.includes(f.kind as string) ? "tag" : f.kind;
   const value = typeof f.value === "string" ? f.value : "";

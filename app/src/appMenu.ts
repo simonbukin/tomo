@@ -71,9 +71,9 @@ function tauriItem(it: MenuBarItem, run: (id: string) => void) {
 }
 
 export async function installAppMenu(spec: MenuBarMenu[], run: (id: string) => void): Promise<void> {
-  // ponytail: the previous menu resource is not closed on a rebuild; it happens only when the keybindings change.
   const menu = await Menu.new({ items: spec.map((m) => ({ text: m.text, items: m.items.map((it) => tauriItem(it, run)) })) });
-  await menu.setAsAppMenu();
+  const previous = await menu.setAsAppMenu();
+  await previous?.close();
 }
 
 /** Builds the macOS menu bar from the command registry and rebuilds it when the keybindings change. */

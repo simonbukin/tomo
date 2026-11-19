@@ -15,7 +15,7 @@ export const isBuiltin = (id: string): boolean => BUILTIN_VIEWS.some((v) => v.id
 export const selectedView = (o: Pick<HomeOptions, "views" | "view">): HomeView => homeViews(o).find((v) => v.id === o.view) ?? BUILTIN_VIEWS[0];
 
 /**
- * The name on a view's tab. A view with no name, such as a repo page of the old Home, is named after its one value:
+ * The name on a view's tab. A view with no name is named after its one value:
  * `tomo`, `#sidebar`, `On jimbo`.
  */
 export function viewTitle(view: HomeView, list: readonly Worktree[], ctx: HomeContext): string {

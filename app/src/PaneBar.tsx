@@ -6,6 +6,7 @@ import { Button, cx, IconButton } from "./components/ui";
 import { barTone, barWords, orderedActions, type BarTone, type PaneBarAction, type PaneLife } from "./paneBarModel";
 import { StateMark } from "./StateMark";
 import { useStore } from "./store";
+import { useEveryMinute } from "./useEveryMinute";
 import type { Id } from "./types";
 
 export type { PaneBarAction } from "./paneBarModel";
@@ -30,18 +31,16 @@ export interface PaneBarProps {
   readonly actions?: readonly PaneBarAction[];
   /** A × at the right end. */
   readonly onDismiss?: () => void;
-  /** `foot` under a terminal, `head` over a file. */
-  readonly edge?: "foot" | "head";
   readonly className?: string;
 }
 
 /**
  * The one bar of a pane: optional Close, an icon, the state word and a detail, then at most two actions with the main
- * one rightmost. Terminal tabs put it at the foot, file tabs at the top. See the System and Lifecycle boards.
+ * one rightmost, at the foot of a terminal tab. See the System and Lifecycle boards.
  */
-export function PaneBar({ tone = "neutral", icon, word, wordTone, detail, note, onClose, aside, actions = [], onDismiss, edge = "foot", className }: PaneBarProps) {
+export function PaneBar({ tone = "neutral", icon, word, wordTone, detail, note, onClose, aside, actions = [], onDismiss, className }: PaneBarProps) {
   return (
-    <div className={cx("pane-bar", className)} data-tone={tone} data-edge={edge} data-close={onClose ? "" : undefined} role="status">
+    <div className={cx("pane-bar", className)} data-tone={tone} data-close={onClose ? "" : undefined} role="status">
       {onClose && (
         <Button variant="ghost" size="sm" className="pane-bar-close" onClick={onClose}>
           Close
@@ -72,7 +71,6 @@ export function PaneBar({ tone = "neutral", icon, word, wordTone, detail, note, 
   );
 }
 
-/** Seconds since `since`, counted up once a second. */
 function useSeconds(since: number): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -80,16 +78,6 @@ function useSeconds(since: number): number {
     return () => window.clearInterval(timer);
   }, []);
   return Math.max(0, Math.floor((now - since) / 1000));
-}
-
-/** Re-renders once a minute, so "12m ago" stays true. */
-function useMinute(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
-  return now;
 }
 
 const Firefly = () => <StateMark mark="working" waking />;
@@ -110,7 +98,8 @@ export interface PaneLifeBarProps {
 
 /** The pane bar for each state of the pane's life. */
 export function PaneLifeBar({ paneId, life, wakingSince, typedWhileWaking = false }: PaneLifeBarProps) {
-  const now = useMinute();
+  useEveryMinute();
+  const now = Date.now();
   const replacing = useStore((s) => !!s.replacing[paneId]);
   const { word, detail } = barWords(life, now);
   const tone = barTone(life);
