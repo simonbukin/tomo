@@ -75,7 +75,6 @@ pub fn poll_once(daemon: &Arc<Daemon>, inner: &mut Inner, force_full: bool) {
     let index = procs::children_index(&inner.proc_rows);
     let now = now_ms();
 
-    let plain_names = Daemon::plain_names(inner);
     let pane_ids: Vec<Id> = inner.panes.keys().cloned().collect();
     for pane_id in pane_ids {
         let Some(root_pid) = inner.panes.get(&pane_id).filter(|p| p.exit_code.is_none()).and_then(|p| p.pty.as_ref()).map(|p| p.pid) else { continue };
@@ -157,10 +156,7 @@ pub fn poll_once(daemon: &Arc<Daemon>, inner: &mut Inner, force_full: bool) {
         }
     }
 
-    if Daemon::plain_names(inner) != plain_names {
-        let worktrees = Daemon::worktree_views(inner);
-        Daemon::emit(inner, Event::WorktreesChanged { worktrees });
-    }
+    Daemon::emit_plain_names(inner);
 
     let expired: Vec<AgentPresence> = inner
         .agents

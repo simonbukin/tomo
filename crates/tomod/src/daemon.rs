@@ -203,6 +203,8 @@ pub struct Inner {
     /// The tab ids of each worktree, the most recently active first.
     // ponytail: kept in memory only, so a daemon restart forgets it and a close falls back to the first tab.
     pub recent_tabs: HashMap<Id, Vec<Id>>,
+    /// The plain names that the last `WorktreesChanged` carried. See `emit_plain_names`.
+    pub plain_names: Vec<(Id, String)>,
     /// The repositories that `sync` works on now.
     pub main_syncing: HashSet<Id>,
     pub remotes: std::collections::BTreeMap<String, crate::machines::Remote>,
@@ -395,6 +397,7 @@ impl Daemon {
                 sleep_clocks: HashMap::new(),
                 main_synced_ms: HashMap::new(),
                 recent_tabs: HashMap::new(),
+                plain_names: Vec::new(),
                 main_syncing: HashSet::new(),
                 remotes: Default::default(),
                 ports: Default::default(),
@@ -427,6 +430,9 @@ impl Daemon {
             if let Err(e) = inner.store.pane_agent_save(agent) {
                 tracing::warn!("save agent of pane {}: {e}", agent.pane_id);
             }
+        }
+        if let Event::WorktreesChanged { .. } = &event {
+            inner.plain_names = Self::plain_names(inner);
         }
         inner.seq += 1;
         let merged = crate::machines::merged(inner, &event).map(|event| Frame::Event { seq: inner.seq, event });
@@ -470,6 +476,16 @@ impl Daemon {
         let tabs = Self::tabs_of(inner, worktree_id);
         Self::remember_active_tab(inner, worktree_id, &tabs);
         Self::emit(inner, Event::TabsChanged { worktree_id: worktree_id.to_string(), tabs });
+        Self::emit_plain_names(inner);
+    }
+
+    /// Sends the spaces again when a plain name differs from the last one sent: a cd, a close or a move of tabs
+    /// can change which terminal comes first.
+    pub(crate) fn emit_plain_names(inner: &mut Inner) {
+        if Self::plain_names(inner) != inner.plain_names {
+            let worktrees = Self::worktree_views(inner);
+            Self::emit(inner, Event::WorktreesChanged { worktrees });
+        }
     }
 
     fn remember_active_tab(inner: &mut Inner, worktree_id: &str, tabs: &[Tab]) {
@@ -4012,6 +4028,53 @@ pub(crate) mod tests {
         let missing = again.handle_inner(0, Call::SpaceCreate { name: None, folder: Some(dir.join("nope")) }).await.unwrap_err();
         assert!(missing.message.contains("is not a folder"));
         again.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_close_or_move_of_tabs_sends_the_new_plain_name_of_a_space() {
+        let (dir, _repo) = repo_fixture("plain-space-tabs");
+        let folder = dir.join("notes");
+        let scratch = dir.join("scratch");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::create_dir_all(&scratch).unwrap();
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.lock().config.shell = "/bin/sh".into();
+        let created: Worktree =
+            serde_json::from_value(daemon.handle_inner(0, Call::SpaceCreate { name: None, folder: Some(folder.clone()) }).await.unwrap()).unwrap();
+        daemon.handle_inner(0, Call::WorktreeOpen { worktree_id: created.id.clone() }).await.unwrap();
+        let second: Tab = serde_json::from_value(daemon.handle_inner(0, Call::TabCreate { worktree_id: created.id.clone(), title: None }).await.unwrap()).unwrap();
+        {
+            let mut inner = daemon.lock();
+            let pane = inner.panes.values_mut().find(|p| p.row.tab_id == second.id).unwrap();
+            pane.row.cwd = canonical(&scratch);
+            let worktrees = Daemon::worktree_views(&inner);
+            Daemon::emit(&mut inner, Event::WorktreesChanged { worktrees });
+        }
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut client = Client::new(tx);
+        client.subscribed = true;
+        daemon.lock().clients.insert(1, client);
+        let sent_names = |rx: &mut mpsc::UnboundedReceiver<Out>| -> Vec<String> {
+            std::iter::from_fn(|| rx.try_recv().ok())
+                .filter_map(Out::into_line)
+                .filter_map(|text| match serde_json::from_str::<Frame>(&text) {
+                    Ok(Frame::Event { event: Event::WorktreesChanged { worktrees }, .. }) => worktrees.into_iter().find(|w| w.id == created.id).map(|w| w.name),
+                    _ => None,
+                })
+                .collect()
+        };
+
+        daemon.handle_inner(0, Call::TabMove { tab_id: second.id.clone(), position: 0 }).await.unwrap();
+        assert_eq!(sent_names(&mut rx), ["scratch"], "a move puts another terminal first");
+        daemon.handle_inner(0, Call::TabMove { tab_id: second.id.clone(), position: 9 }).await.unwrap();
+        assert_eq!(sent_names(&mut rx), ["notes"]);
+        let first = Daemon::tabs_of(&daemon.lock(), &created.id).into_iter().find(|t| t.id != second.id).unwrap();
+        daemon.handle_inner(0, Call::TabClose { tab_id: first.id, force: true }).await.unwrap();
+        assert_eq!(sent_names(&mut rx), ["scratch"], "a close puts another terminal first");
+        daemon.handle_inner(0, Call::TabMove { tab_id: second.id.clone(), position: 0 }).await.unwrap();
+        assert!(sent_names(&mut rx).is_empty(), "no new name, nothing to send");
+        daemon.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
     }
 
