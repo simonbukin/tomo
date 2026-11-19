@@ -59,6 +59,23 @@ the line ends and do not change the tab.
 | Cmd+L | go to line | CodeMirror |
 | Cmd+Z, Shift+Cmd+Z | undo, redo | CodeMirror; the Edit menu items reach the same history |
 
+## Keys on Home
+
+Home reads single keys while no field, menu, or terminal has the focus
+(`homeKey` in `app/src/homeScope.ts`). They are not registry commands: they
+act only on Home, and a key with Cmd, Ctrl, or Alt passes through.
+
+| Key | What it does |
+|-----|--------------|
+| / | search |
+| F | open the filter |
+| Shift+F | clear the chips and the search |
+| J, K | move down and up the rows |
+| X | select the row |
+| Return | open the row |
+| 1 to 9 | switch views |
+| Escape | clear the selection |
+
 ## Shortcut reference
 
 Press `?` when the focus is not in a terminal and not in a text field.
