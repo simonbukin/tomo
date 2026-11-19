@@ -7,6 +7,7 @@ import type { SettingsSection } from "../settingsModel";
 
 
 export function openSettings(): void {
+  setState({ settingsAt: undefined });
   setUi({ view: "settings" });
 }
 

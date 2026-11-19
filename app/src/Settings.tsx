@@ -77,6 +77,12 @@ function useConfigIssues(config: Config | null): ConfigIssue[] {
 /** Settings opens in the main area. Every change goes to config.toml at once; only zoom stays in UI state. */
 export function Settings() {
   const [active, setActive] = useState<SettingsSection>(() => getState().settingsAt ?? "appearance");
+  const asked = useStore((s) => s.settingsAt);
+  useEffect(() => {
+    if (!asked) return;
+    setActive(asked);
+    setState({ settingsAt: undefined });
+  }, [asked]);
   const config = useStore((s) => s.config);
   const path = useConfigPath();
   const issues = useConfigIssues(config);

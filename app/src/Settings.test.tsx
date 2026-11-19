@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const H = 3_600_000;
@@ -53,6 +53,19 @@ describe("settings", () => {
     await waitFor(() => expect(screen.getByLabelText("1 issue")).toBeTruthy());
     section("Notifications");
     expect(screen.getByRole("heading", { name: "Notifications" })).toBeTruthy();
+  });
+
+  it("opens at the section it was asked for once, and switches when asked again while open", async () => {
+    setState({ settingsAt: "keyboard" });
+    render(<Settings />);
+    expect(screen.getByRole("heading", { name: "Keyboard" })).toBeTruthy();
+    expect(getState().settingsAt).toBeUndefined();
+    act(() => setState({ settingsAt: "notifications" }));
+    expect(screen.getByRole("heading", { name: "Notifications" })).toBeTruthy();
+    expect(getState().settingsAt).toBeUndefined();
+    cleanup();
+    render(<Settings />);
+    expect(screen.getByRole("heading", { name: "Appearance" })).toBeTruthy();
   });
 
   it("picks a look apart from the theme", async () => {
