@@ -131,6 +131,13 @@ describe("looks", () => {
     expect(root.dataset.look).toBe("slab");
   });
 
+  it("come from the config before the theme's hint, so any look works with any theme", () => {
+    const file: ThemeFile = { name: "dusk", label: "Dusk", scheme: "dark", css: "/* look: herdr */", builtin: true };
+    expect(resolveTheme(config({ name: "dusk", look: "slab" }), true, [file]).look).toBe("slab");
+    expect(resolveTheme(config({ name: "slab-dark", look: "herdr" }), true, [file]).look).toBe("herdr");
+    expect(resolveTheme(config({ name: "dusk", look: null }), true, [file]).look).toBe("herdr");
+  });
+
   it("dusk ships in the herdr look; the other built-in themes keep their own shape", async () => {
     const nodeFsWithoutNodeTypes = "node:fs";
     const { readFileSync } = await import(/* @vite-ignore */ nodeFsWithoutNodeTypes);

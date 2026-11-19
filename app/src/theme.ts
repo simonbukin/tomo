@@ -8,7 +8,7 @@ export type Token = (typeof TOKENS)[number];
 export type Palette = Record<Token, string>;
 export type Scheme = "light" | "dark";
 
-/** The shapes a theme can pick with `look:` in its header comment. Slab is the default. See app/src/styles/looks.css. */
+/** The shapes of the window. `[theme] look` picks one; unset, a theme's `look:` header hint does. See app/src/styles/looks.css. */
 export const LOOKS = ["slab", "herdr"] as const;
 export type Look = (typeof LOOKS)[number];
 
@@ -36,7 +36,7 @@ export const THEMES: Record<BaseThemeId, { scheme: Scheme; palette: Palette }> =
   },
 };
 
-export const defaultThemeConfig: ThemeConfig = { name: "system", light: "slab-light", dark: "slab-dark", colors: {} };
+export const defaultThemeConfig: ThemeConfig = { name: "system", light: "slab-light", dark: "slab-dark", colors: {}, look: null };
 
 /** Until the daemon answers, the two slab themes are all there is. */
 export const FALLBACK_THEMES: ThemeFile[] = BASE_THEMES.map((name) => ({ name, label: name.replace("-", " "), scheme: THEMES[name].scheme, css: "", builtin: true }));
@@ -88,7 +88,7 @@ export function resolveTheme(config: ThemeConfig | null | undefined, osDark: boo
   const merged: Palette = { ...themed, ...overrides };
   const accentChanged = merged.accent !== themed.accent && !overrides.accent_soft;
   const palette = accentChanged ? { ...merged, accent_soft: mixHex(merged.accent, merged.bg, scheme === "dark" ? 0.18 : 0.14) } : merged;
-  return { id: file.name, scheme, palette, ansi, look: themeLook(file.css), css: file.css };
+  return { id: file.name, scheme, palette, ansi, look: c.look ?? themeLook(file.css), css: file.css };
 }
 
 export const cssVar = (token: Token) => `--${token.replace(/_/g, "-")}`;
