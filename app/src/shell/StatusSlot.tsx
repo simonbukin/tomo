@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { GLYPH } from "../glyphs";
 import { setState, useStore } from "../store";
 
-const STATUS_MS = 2500;
-const FADE_MS = 120;
+const STATUS_MS = 4000;
+const FADE_MS = 200;
 
 /** The latest status message for a short time. The polite live region stays mounted so each message is read once. */
 export function StatusSlot() {

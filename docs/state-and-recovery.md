@@ -43,8 +43,8 @@ runs: the pane stays **live**, with the same pid, and the holder replays its
 output ring. For every other pane, for example after a reboot or
 `tomo daemon stop --kill-panes`, it:
 
-1. loads the saved scrollback, when present, and appends a dim separator line
-   `[tomo] daemon restarted: output above is from the previous session`;
+1. loads the saved scrollback, when present, and appends a dim rule
+   `──── before the restart ────`, where the old run ends;
 2. starts a login shell in the saved cwd, or in the home directory when the cwd
    no longer exists;
 3. when the pane has an agent kind and a session reference, queues the resume
@@ -54,6 +54,16 @@ output ring. For every other pane, for example after a reboot or
 The queued line is typed into the shell 200 ms after the shell's first
 output. This keeps the user's shell environment (PATH, rc files) and leaves a
 shell behind when the agent exits.
+
+The window shows the origin on the pane's one bar, at its foot, in blue:
+`Resumed after a restart  claude picked up its session`, or `Restored  the
+old process was gone; a new shell in the same folder`. The tab shows a blue
+dot. Both go on the first key in the pane, on the bar's `×`, or 10 s after
+the pane came back, whether its tab was open or not. A pane of this Mac came
+back when the daemon started, so a reload of the window does not bring the
+note back. A pane of a remote machine counts from the time the window first
+saw it. The client keeps both facts in the store (`originSeen`,
+`originFirstSeen`) and drops them when the pane closes.
 
 Tabs whose panes all vanished are deleted. Layout trees that reference a
 missing pane are pruned to the panes that exist.
@@ -131,6 +141,28 @@ the presence exited.
 A restored agent pane starts with state `unknown`. The first hook or
 extension event sets the real state. If the agent process never appears, the
 state stays `unknown` and the pane shows the shell.
+
+## When a pane ends, or its line is gone
+
+A tab holds one pane, so the pane's state is the tab's state. The pane keeps
+its last output, dimmed, and its one bar says what happened:
+
+| Case | Bar | Actions |
+|------|-----|---------|
+| The agent ended as asked, or the pane's process exited | `Exited 12m ago` | `Close`, `New session`, `Resume` (a plain shell: `Restart`) |
+| The agent died, or a signal ended the process (exit code 128 + n) | `Crashed 2m ago  signal 9`, in red | `Close`, `Copy log`, `Resume` |
+| The daemon link is lost | no pane bar; the window's bottom bar says it | none |
+| The machine of a remote space drops | `jimbo is unreachable`, red, and `reconnecting` | none |
+
+`Resume` starts the agent again in its saved session, `New session` starts
+it fresh, and `Restart` opens a new shell in the pane's folder. Each one
+opens the new pane in the same tab and then closes the old pane. `Copy log`
+copies the last 400 lines of the output. The time of an exit comes from the
+agent's last change; for a plain pane, the daemon keeps no exit time, so the
+window counts from when it first saw the process gone.
+
+While the daemon link or a remote line is gone, the panes dim and take no
+keys, so nothing typed is lost. App shortcuts still work.
 
 ## Attention items
 

@@ -19,7 +19,7 @@ describe("sanitizeUi", () => {
       leftWidth: 300,
       rightWidth: 420,
       sidebarSort: "manual",
-      home: { query: "labor", scope: { kind: "all" }, filters: [{ kind: "tag", value: "active" }], view: "board", sort: "recent", group: "repo", showArchived: true },
+      home: { query: "labor", view: "v-ui", chips: [{ field: "tag", negate: true, values: ["active"] }], group: "repo", order: "name", properties: ["branch", "pr"], layout: "board", showArchived: true, showEmpty: true, views: [{ id: "v-ui", name: "UI", chips: [], group: "tag", order: "created", properties: ["repo"] }], collapsed: ["state:idle"] },
       manualOrder: { "machine:": ["w2", "w1"] },
       pinned: ["w1"],
     };
@@ -36,20 +36,23 @@ describe("sanitizeUi", () => {
     expect(sanitizeUi({ view: "settings" }, []).view).toBe("settings");
   });
 
-  it("keeps a good Home scope and falls back to all work for a bad one", () => {
-    expect(sanitizeUi({ home: { scope: { kind: "repo", repoId: "r1" } } }, []).home.scope).toEqual({ kind: "repo", repoId: "r1" });
-    expect(sanitizeUi({ home: { scope: { kind: "tag", tag: "design" } } }, []).home.scope).toEqual({ kind: "tag", tag: "design" });
-    expect(sanitizeUi({ home: { scope: { kind: "repo" } } }, []).home.scope).toEqual({ kind: "all" });
-    expect(sanitizeUi({ home: { scope: "nope" } }, []).home.scope).toEqual({ kind: "all" });
-    expect(sanitizeUi({ home: { scope: { kind: "elsewhere", repoId: "r1" } } }, []).home.scope).toEqual({ kind: "all" });
+  it("turns the repo or tag page of the old Home into a selected view", () => {
+    const repo = sanitizeUi({ home: { scope: { kind: "repo", repoId: "r1" } } }, []).home;
+    expect(repo.view).toBe("repo-r1");
+    expect(repo.views).toEqual([{ id: "repo-r1", name: "", chips: [{ field: "repo", negate: false, values: ["r1"] }], group: "state", order: "recent", properties: defaultUi.home.properties }]);
+    expect(repo.chips).toEqual([{ field: "repo", negate: false, values: ["r1"] }]);
+    expect(sanitizeUi({ home: { scope: { kind: "tag", tag: "design" } } }, []).home.view).toBe("tag-design");
+    expect(sanitizeUi({ home: { scope: { kind: "repo" } } }, []).home).toEqual(defaultUi.home);
+    expect(sanitizeUi({ home: { scope: "nope" } }, []).home).toEqual(defaultUi.home);
   });
 
-  it("reads a saved project or state as the tag it became", () => {
+  it("reads the old filters, sort and view as chips, order and layout", () => {
     const ui = sanitizeUi(
-      { home: { scope: { kind: "project", project: "labor" }, filters: [{ kind: "state", value: "merged" }, { kind: "project", value: "" }], sort: "state", group: "state" } },
+      { home: { scope: { kind: "project", project: "labor" }, filters: [{ kind: "state", value: "merged" }, { kind: "project", value: "" }, { kind: "agent", value: "working" }, { kind: "attention", value: "yes" }], sort: "name", view: "board", group: "repo" } },
       [],
     );
-    expect(ui.home).toEqual({ ...defaultUi.home, scope: { kind: "tag", tag: "labor" }, filters: [{ kind: "tag", value: "merged" }] });
+    expect(ui.home).toMatchObject({ view: "tag-labor", order: "name", layout: "board", group: "repo" });
+    expect(ui.home.chips).toEqual([{ field: "tag", negate: false, values: ["labor"] }, { field: "state", negate: false, values: ["working", "waiting"] }]);
   });
 
   it("loads the lens, the folds, and the repository order of the old sidebar without an error, and drops them", () => {
@@ -57,8 +60,14 @@ describe("sanitizeUi", () => {
     expect(ui).not.toHaveProperty("lens");
     expect(ui).not.toHaveProperty("collapsedRepos");
     expect(ui).not.toHaveProperty("repoOrder");
-    expect(ui.collapsedSections).toEqual(["git"]);
+    expect(ui).not.toHaveProperty("collapsedSections");
+    expect(ui.closedSections).toEqual(["processes", "sessions"]);
     expect(ui.sidebarSort).toBe("manual");
+  });
+
+  it("keeps the right panel sections that the person closed, and an empty list when they opened them all", () => {
+    expect(sanitizeUi({ closedSections: ["git", 4] }, []).closedSections).toEqual(["git"]);
+    expect(sanitizeUi({ closedSections: [] }, []).closedSections).toEqual([]);
   });
 
   it("clamps sidebar widths and rejects non-numbers", () => {
@@ -76,12 +85,17 @@ describe("sanitizeUi", () => {
     expect(sanitizeUi({ view: "no-such-view" }, []).view).toBe("home");
   });
 
-  it("drops bad Home filters, lists, and enum values", () => {
+  it("drops bad Home chips, views, lists, and enum values", () => {
     const ui = sanitizeUi(
-      { home: { query: 3, filters: [{ kind: "priority", value: "1" }, { kind: "tag", value: "x" }, "junk"], view: "grid", sort: "size" }, collapsedRepos: ["r1", 2], manualOrder: { r1: ["a", null], r2: "b" }, sidebarSort: "random" },
+      {
+        home: { query: 3, chips: [{ field: "priority", values: ["1"] }, { field: "tag", values: ["x", "", 4, "x"] }, { field: "tag", values: ["y"] }, { field: "repo", values: [] }, "junk"], view: "elsewhere", group: "size", order: "size", layout: "grid", properties: ["repo", "nope"], views: [{ id: "all" }, { id: "v-a", name: 3, chips: "x" }, { id: "v-a" }, "junk"] },
+        collapsedRepos: ["r1", 2],
+        manualOrder: { r1: ["a", null], r2: "b" },
+        sidebarSort: "random",
+      },
       [],
     );
-    expect(ui.home).toEqual({ ...defaultUi.home, filters: [{ kind: "tag", value: "x" }] });
+    expect(ui.home).toEqual({ ...defaultUi.home, chips: [{ field: "tag", negate: false, values: ["x"] }], properties: ["repo"], views: [{ id: "v-a", name: "", chips: [], group: "state", order: "recent", properties: defaultUi.home.properties }] });
     expect(ui.manualOrder).toEqual({ r1: ["a"] });
     expect(ui.sidebarSort).toBe("name");
   });

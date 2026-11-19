@@ -392,7 +392,8 @@ const MOTION: { label: string; run: () => void }[] = [
 
 /** Every dialog the app opens, so each one can be read in each theme. */
 const DIALOGS: { label: string; dialog: Dialog }[] = [
-  { label: "import", dialog: { kind: "new-space", mode: "import" } },
+  { label: "import", dialog: { kind: "import-session" } },
+  { label: "reopen", dialog: { kind: "reopen-space" } },
   { label: "add repo", dialog: { kind: "add-repo" } },
   { label: "create worktree", dialog: { kind: "create-worktree" } },
   { label: "confirm", dialog: { kind: "confirm", title: "Close the tab?", body: "The shell in this tab stops.", confirmLabel: "Close", onConfirm: () => {} } },
@@ -432,10 +433,10 @@ function ButtonBoard() {
   );
 }
 
-/** The Home layouts. The list shows only for a search or a filter, so the list view filters out archived work. */
+/** The Home layouts: a board of one repository, and a list of every space that is not archived. */
 const HOME_VIEWS: { label: string; home: Partial<HomeOptions> }[] = [
-  { label: "cards", home: { scope: { kind: "repo", repoId: REPO.id }, filters: [] } },
-  { label: "list", home: { scope: { kind: "all" }, filters: [{ kind: "archived", value: "no" }], view: "list", group: "none" } },
+  { label: "board", home: { chips: [{ field: "repo", negate: false, values: [REPO.id] }], layout: "board" } },
+  { label: "list", home: { chips: [{ field: "archived", negate: false, values: ["no"] }], layout: "list", group: "none" } },
 ];
 
 export function Gallery() {
@@ -512,17 +513,6 @@ export function Gallery() {
       </div>
       <div className="app gallery-home">
         <Home />
-      </div>
-      <h2 className="gallery-head">new space</h2>
-      <div className="gallery-picker">
-        {(["loose", "worktree", "reopen"] as const).map((mode) => (
-          <button key={mode} type="button" className="seg" data-new-space={mode} onClick={() => setState({ dialog: { kind: "new-space", mode } })}>
-            {mode}
-          </button>
-        ))}
-        <button type="button" className="seg" data-new-space="studio" onClick={() => setState({ dialog: { kind: "new-space", mode: "loose", machine: "studio" } })}>
-          loose on studio
-        </button>
       </div>
       <div className="gallery-picker">
         {DIALOGS.map((d) => (

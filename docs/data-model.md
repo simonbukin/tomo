@@ -51,7 +51,11 @@ to it later. Deleting a row loses organization only; the worktree stays
 usable.
 
 A loose space is a row with an empty `repo_id`, a random `id`, and the folder
-that its tabs start in as `path`; `display_name` is its name. Discovery adds
+that its tabs start in as `path`; `display_name` is its name. A loose space
+with no `display_name` is named after the folder its first terminal is in, and
+the name follows that terminal as it changes folder: `home` for the home
+folder, `scratch` after `cd ~/code/scratch`. A rename sets `display_name` and
+stops the follow; clearing the name starts it again. Discovery adds
 these rows to the worktrees as they are, so tabs, panes, agents, attention,
 and restore work for a loose space as for a worktree. At restore, each pane
 of a stored split tab moves into a tab of its own.
@@ -239,12 +243,13 @@ commented copy when the file is missing.
 | `sleep_after_minutes` | `60`                                      | An idle agent sleeps after this many minutes. `0` turns sleeping off. See [sleeping-agents.md](sleeping-agents.md) |
 | `[theme]`             | `name = "system"`, slab light and dark | Base theme, `light`/`dark` for system mode, and color overrides. See [theming.md](theming.md) |
 | `[terminal]`          | `font_family = "CommitMono, Menlo, monospace"`, `font_size = 13` | Terminal font. The older top-level `font_family`, `font_size`, and `theme = "dark"` still work |
-| `[notifications]`     | `desktop = true`, `sounds = false`        | Desktop notifications and rare sounds   |
+| `[notifications]`     | `desktop = true`, `sounds = false`, `dock_badge = true` | Desktop notifications, rare sounds and the dock badge |
 | `[keybindings]`       | see below                                 | Overrides merge with the defaults       |
 | `[agents.<name>]`     | `command = "<name>"`, `args = []`         | Program used for `claude`, `codex`, `pi` |
 | `[[hooks]]`           | none                                      | `event`, `command`, optional `tag`, `mode` (`async`/`pane`), `timeout_s` (60). See [hooks.md](hooks.md) |
 | `[notifications] desktop` | `true`                                | A desktop notification for a new attention item while the Tomo window is not focused. See [ui.md](ui.md) |
 | `[notifications] sounds`  | `false`                               | A short chime for a human checkpoint and a rare town unlock |
+| `[notifications] dock_badge` | `true`                             | The number of spaces that need you, on the dock icon |
 
 Default keybindings (`mod` is ⌘):
 
@@ -252,16 +257,11 @@ Default keybindings (`mod` is ⌘):
 home = "mod+h"                 palette = "mod+k"
 settings = "mod+,"             next_attention = "mod+shift+a"
 prev_worktree = "mod+shift+["  next_worktree = "mod+shift+]"
-new_terminal = "mod+d"         split_vertical = "mod+shift+d"
 new_tab = "mod+t"              close_pane = "mod+w"
 reopen_tab = "mod+shift+t"
 next_tab = "mod+shift+right"   prev_tab = "mod+shift+left"
-focus_left/right/up/down = "mod+alt+<arrow>"
 toggle_left_sidebar = "mod+b"  toggle_right_sidebar = "mod+shift+b"
-zoom_pane = "mod+shift+enter"
 move_tab_left/right = "mod+alt+shift+<arrow>"
-move_pane_left/right/up/down = "mod+ctrl+alt+<arrow>"
-equalize_panes = "mod+alt+e"
 open_file = "mod+p"            editor_save = "mod+s"
 next_needs_you = "mod+j"
 ```

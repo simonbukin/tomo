@@ -24,3 +24,18 @@ export function cssPoint(points: Point, zoom: number): Point {
 export function containsPoint(rect: { left: number; top: number; right: number; bottom: number }, p: Point): boolean {
   return rect.right > rect.left && p.x >= rect.left && p.x < rect.right && p.y >= rect.top && p.y < rect.bottom;
 }
+
+/** What the drop zone says while files hover over a terminal: what a drop will do. */
+export const dropZoneText = (count: number): string => `Drop to type ${count === 1 ? "1 path" : `${count} paths`}`;
+
+export interface DropFacts {
+  /** The pane's tab is the one on screen. A kept tab lies hidden under it, at the same place. */
+  readonly shown: boolean;
+  /** Keys go nowhere: the line to the daemon or to the machine is down. */
+  readonly inert: boolean;
+  /** The pointer is over the pane. */
+  readonly over: boolean;
+}
+
+/** Files dropped, or about to be, go to this pane: the one on screen under the pointer, while it takes keys. */
+export const takesDrop = ({ shown, inert, over }: DropFacts): boolean => shown && !inert && over;

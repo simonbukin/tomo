@@ -14,7 +14,7 @@ import { Dialogs } from "./Dialogs";
 import { Home } from "./Home";
 import { findAction } from "./keys";
 import { EditorHost } from "./editor/EditorPane";
-import { LayoutStack } from "./Layout";
+import { LayoutStack, PaneOpening } from "./Layout";
 import { MenuHost } from "./MenuHost";
 import { Palette } from "./Palette";
 import { RightSidebar } from "./RightSidebar";
@@ -27,11 +27,8 @@ import { Sidebar } from "./Sidebar";
 import { activeTab, failQuietly, getState, setState, useStore } from "./store";
 import { applyFrame, applySnapshot } from "./daemonSync";
 import { keyBindings } from "./bindings";
-import { TabBar } from "./Tabs";
-import { MachineBanner } from "./MachineHead";
 import { LayoutDnd } from "./LayoutDnd";
 import { focusTerminal } from "./terminals";
-import { CheckpointBanner } from "./WorktreeHeader";
 import { BottomStrip } from "./shell/BottomStrip";
 import { LeftRail } from "./shell/LeftRail";
 import { ResizeHandle } from "./shell/ResizeHandle";
@@ -53,6 +50,7 @@ const DEV_ROUTES: Record<string, () => Promise<{ default: ComponentType }>> = {
   "#terminal-lab": () => import("./dev/TerminalLab").then((m) => ({ default: m.TerminalLab })),
   "#editor-lab": () => import("./dev/EditorLab").then((m) => ({ default: m.EditorLab })),
   "#echo-lab": () => import("./dev/EchoLab").then((m) => ({ default: m.EchoLab })),
+  "#window-lab": () => import("./dev/WindowLab").then((m) => ({ default: m.WindowLab })),
 };
 
 const devRoute = import.meta.env.DEV ? DEV_ROUTES[window.location.hash] : undefined;
@@ -82,20 +80,6 @@ export function App() {
 const SPLASH_MAX_WAIT_MS = 1500;
 
 function Shell() {
-  const connected = useStore((s) => s.connected);
-  const loaded = useStore((s) => s.loaded);
-  const ui = useStore((s) => s.ui);
-  const worktree = useStore((s) => s.worktrees.find((w) => w.id === s.ui.activeWorktreeId) ?? null);
-  const tab = useStore((s) => activeTab(s, s.ui.view === "worktree" ? s.ui.activeWorktreeId : null));
-  const focusRequest = useStore((s) => s.focusRequest);
-  useWindowChrome();
-  useAgentSeen();
-  useCovers();
-  const windowWidth = useWindowWidth();
-  useAppMenu();
-  useDockBadge();
-  const theme = useResolvedTheme();
-
   useEffect(() => {
     const offFrame = onFrame(applyFrame);
     const offConn = onConnection((up) => {
@@ -114,6 +98,24 @@ function Shell() {
       stopInsights();
     };
   }, []);
+  return <ShellFrame />;
+}
+
+/** The window itself: everything the daemon link fills. The window lab renders it from fixtures. */
+export function ShellFrame() {
+  const connected = useStore((s) => s.connected);
+  const loaded = useStore((s) => s.loaded);
+  const ui = useStore((s) => s.ui);
+  const worktree = useStore((s) => s.worktrees.find((w) => w.id === s.ui.activeWorktreeId) ?? null);
+  const tab = useStore((s) => activeTab(s, s.ui.view === "worktree" ? s.ui.activeWorktreeId : null));
+  const focusRequest = useStore((s) => s.focusRequest);
+  useWindowChrome();
+  useAgentSeen();
+  useCovers();
+  const windowWidth = useWindowWidth();
+  useAppMenu();
+  useDockBadge();
+  const theme = useResolvedTheme();
 
   useEffect(() => {
     window.addEventListener("blur", markSeen);
@@ -202,10 +204,7 @@ function Shell() {
         {loaded && !showWorktree && !addonView && !CoreCenter && <Home />}
         {loaded && showWorktree && (
           <LayoutDnd>
-            <MachineBanner worktreeId={worktree.id} />
-            <CheckpointBanner worktree={worktree} />
-            <TabBar worktreeId={worktree.id} />
-            {tab ? <LayoutStack active={tab} /> : <div className="center-empty muted">Opening...</div>}
+            {tab ? <LayoutStack active={tab} /> : <PaneOpening />}
           </LayoutDnd>
         )}
       </main>

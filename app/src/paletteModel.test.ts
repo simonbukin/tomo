@@ -61,12 +61,18 @@ describe("menuEntries", () => {
       { label: "active", checked: true, run },
     ];
     const list = menuEntries(items, "wt:1");
-    expect(list.map((x) => [x.key, x.label, x.shortcut, x.hint])).toEqual([
+    expect(list.map((x) => [x.key, x.label, x.shortcut, x.lead?.kind])).toEqual([
       ["wt:1/open", "open", "⌘O", undefined],
       ["wt:1/copy", "copy", undefined, undefined],
-      ["wt:1/active", "active", undefined, "current"],
+      ["wt:1/active", "active", undefined, "icon"],
     ]);
     expect(list[1].children?.().map((x) => x.key)).toEqual(["wt:1/copy/path"]);
+  });
+
+  it("shows a key chord but not a menu's one-key accel, since a key types into the palette", () => {
+    const run = () => {};
+    const list = menuEntries([{ label: "Codex", accel: "2", run }, { label: "Close", shortcut: "⌘W", accel: "c", run }], "new");
+    expect(list.map((x) => x.shortcut)).toEqual([undefined, "⌘W"]);
   });
 });
 

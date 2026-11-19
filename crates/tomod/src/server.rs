@@ -42,6 +42,8 @@ fn is_slow(call: &Call) -> bool {
                 | Call::WorktreeArchive { .. }
                 | Call::WorktreeRestore { .. }
                 | Call::GitSummary { .. }
+                | Call::GitChanges { .. }
+                | Call::GitDiff { .. }
                 | Call::BranchList { .. }
                 | Call::FsRecent { .. }
                 | Call::SystemStats

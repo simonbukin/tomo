@@ -1,8 +1,10 @@
-/* Bottom strip: one unit tall, three sections on the shell columns. A cell is one unit square or one unit tall.
- * A section is never narrower than its content, so health and version always show. */
+
+/* Bottom strip: the left part is as wide as the sidebar and holds the New menu, help and settings. The rest holds the
+ * status line at its left end, then addon items, this Mac's load and the version at the right. A part is never
+ * narrower than its content, so the controls and the version always show. */
 .bottom-strip {
   display: grid;
-  grid-template-columns: minmax(max-content, var(--left-col)) minmax(0, 1fr) minmax(max-content, var(--right-col));
+  grid-template-columns: minmax(max-content, var(--left-col)) minmax(0, 1fr) max-content;
   align-items: stretch;
   gap: 0;
   height: var(--status-h);
@@ -12,22 +14,37 @@
   box-shadow: inset 0 1px 0 var(--line);
   font-size: var(--fs-0);
   line-height: 1;
+  transition: background-color var(--dur-open) var(--ease-out);
 }
-.bottom-strip[data-left="closed"] { grid-template-columns: minmax(0, 1fr) minmax(max-content, var(--right-col)); }
 
-.bottom-left, .bottom-right { display: flex; align-items: stretch; min-width: 0; }
-.bottom-left { box-shadow: inset -1px 0 0 var(--line); }
-.bottom-right { justify-content: flex-end; box-shadow: inset 1px 0 0 var(--line); }
-.bottom-strip[data-left="minimal"] .bottom-left { justify-content: center; }
-.bottom-left .btn-icon, .bottom-right .btn-icon { width: var(--u); height: var(--u); }
-.bottom-left .icon, .bottom-right .icon { width: 13px; height: 13px; }
-.bottom-left .bottom-add { margin-left: auto; }
+.bottom-left, .bottom-right { display: flex; align-items: center; min-width: 0; }
+.bottom-left { gap: 2px; padding: 0 var(--sp-2); box-shadow: inset -1px 0 0 var(--line); }
+.bottom-left-gap { flex: 1; min-width: var(--sp-2); }
+.bottom-right { justify-content: flex-end; padding-right: var(--sp-2); }
+.bottom-left .btn-icon { width: 26px; height: 26px; border-radius: var(--control-radius, var(--radius-sm)); }
+.bottom-left .icon { width: 14px; height: 14px; }
+.bottom-left .bottom-add { color: var(--fg-1); }
 
-.bottom-middle { display: flex; align-items: stretch; gap: 0; min-width: 0; }
-.bottom-middle > :last-child { margin-left: auto; flex: none; }
-.bottom-items, .bottom-status, .bottom-metrics { display: flex; align-items: stretch; min-width: 0; overflow: hidden; }
-.bottom-status { justify-content: center; white-space: nowrap; }
+.bottom-middle { display: flex; align-items: stretch; gap: var(--sp-4); min-width: 0; padding-left: var(--inset); }
+.bottom-status { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+.bottom-items, .bottom-metrics { display: flex; align-items: stretch; flex: none; min-width: 0; overflow: hidden; }
 .bottom-metrics { justify-content: flex-end; }
+
+.bottom-status .glyph-complete { color: var(--success); }
+
+/* The daemon line: the only time the bar takes a colour. Red says what is lost; the blue ring says Tomo is on it. */
+.daemon-line { display: inline-flex; align-items: center; gap: var(--sp-4); min-width: 0; font-size: var(--fs-1); }
+.daemon-line > span { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.daemon-line .state { width: 12px; height: 12px; }
+.daemon-lost { color: var(--danger); }
+.daemon-retry { color: var(--back, var(--accent)); }
+.daemon-line[data-kind="back"] .daemon-retry { color: var(--success); animation: daemon-back 2400ms var(--ease-in) forwards; }
+.daemon-try { height: 22px; padding: 0 var(--sp-2); font-size: var(--fs-1); }
+@keyframes daemon-back { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+.bottom-strip[data-daemon="lost"] { background: color-mix(in srgb, var(--danger) 8%, var(--chrome)); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--danger) 30%, transparent); }
+.bottom-strip[data-daemon="lost"] .bottom-left { box-shadow: inset -1px 0 0 color-mix(in srgb, var(--danger) 30%, transparent); }
+.bottom-strip[data-daemon="lost"] .health .state { display: none; }
+.health[data-health="healthy"] .state { display: none; }
 
 .bottom-item { display: inline-flex; align-items: center; gap: 6px; height: var(--u); padding: 0 var(--sp-2); border: 0; background: transparent; color: var(--fg-2); font: inherit; white-space: nowrap; cursor: pointer; }
 .bottom-item:hover, .bottom-item[data-popup-open] { background: var(--bg-2); color: var(--fg-1); }
@@ -76,3 +93,11 @@
 
 .frame-meter { display: inline-flex; align-items: center; height: var(--u); padding: 0 var(--sp-2); border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .frame-meter:hover .num { color: var(--fg); }
+
+[data-look="herdr"] .app { --status-h: 34px; }
+[data-look="herdr"] .bottom-strip { font-size: var(--fs-0); }
+[data-look="herdr"] .bottom-item { height: 24px; margin: auto 0; border-radius: var(--control-radius); }
+[data-look="herdr"] .bottom-left .btn-icon:hover { background: var(--tint-hover); }
+[data-look="herdr"] .metrics { gap: var(--sp-4); }
+[data-look="herdr"] .metric-label { color: var(--fg-3); }
+[data-look="herdr"] .bottom-strip :is(.metric, .health) { font-family: var(--mono); }

@@ -1,40 +1,15 @@
-/* Terminal workspace: splits, panes, legends. The terminal stays dominant.
-   Panes sit edge to edge on 1 px rules. Each pane starts with a one-unit legend row. */
+/* Terminal workspace: one tab, one pane. The terminal stays dominant: no header over it, and at most one bar at its
+   foot. The legend row is the file pane's header. */
 
 .layout-stack { position: relative; flex: 1; min-height: 0; display: flex; }
 .layout-root { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; padding: var(--pane-pad); background: var(--canvas); }
 /* A kept layout keeps its size, so its terminals never fit again; it only stops showing. */
 .layout-root[data-hidden] { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
 .layout-root[data-leaving] { visibility: visible; z-index: 3; }
-.split { display: flex; flex: 1; min-width: 0; min-height: 0; }
-.split-horizontal { flex-direction: row; }
-.split-vertical { flex-direction: column; }
-.split-child { display: flex; min-width: 0; min-height: 0; flex-grow: 0; flex-shrink: 1; overflow: hidden; }
-.split-child > * { flex: 1; min-width: 0; min-height: 0; }
-.splitter { flex: none; position: relative; background: var(--pane-gap-bg); }
-.splitter::before { content: ""; position: absolute; z-index: 2; }
-.splitter:hover, body.resizing-h .splitter-horizontal, body.resizing-v .splitter-vertical { background: var(--fg-3); }
-.splitter-horizontal { width: var(--pane-gap); cursor: col-resize; }
-.splitter-horizontal::before { top: 0; bottom: 0; left: -4px; right: -4px; }
-.splitter-vertical { height: var(--pane-gap); cursor: row-resize; }
-.splitter-vertical::before { left: 0; right: 0; top: -4px; bottom: -4px; }
-
-/* ---- pane drag: the legend chip is the handle; the preview draws the layout the drop makes */
-.pane-grip { cursor: grab; }
-body.pane-dragging, body.pane-dragging * { cursor: grabbing !important; }
-body.pane-dragging .xterm { pointer-events: none; }
-.pane-drop { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
-.pane-preview-layer { position: absolute; }
-.pane-preview { position: fixed; z-index: 6; pointer-events: none; display: flex; align-items: center; justify-content: center; color: var(--bg); font-family: var(--mono); font-size: var(--fs-0); left: 0; top: 0; will-change: transform; transition: transform var(--dur-open) var(--ease-out), width var(--dur-open) var(--ease-out), height var(--dur-open) var(--ease-out); }
-.pane-preview::before { content: ""; position: absolute; z-index: -1; inset: 0; background: color-mix(in srgb, var(--fg) 88%, transparent); }
-.pane-preview-target { color: transparent; }
-.pane-preview-target::before { background: none; box-shadow: inset 0 0 0 2px var(--fg); }
-.pane-drag-chip { display: inline-block; padding: 0 var(--inset); line-height: var(--u); background: var(--fg); box-shadow: var(--shadow-pop); color: var(--bg); font-family: var(--mono); font-size: var(--fs-0); white-space: nowrap; }
 
 .pane-wrap { flex: 1; display: flex; min-width: 0; min-height: 0; }
 .pane { container-type: inline-size; position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); border-radius: var(--pane-radius); box-shadow: var(--pane-frame); }
 .pane-active { box-shadow: var(--pane-frame-active); }
-.pane-dead .pane-body { opacity: 0.55; }
 .pane-legend { display: flex; align-items: stretch; flex: none; height: var(--legend-h); box-shadow: inset 0 -1px 0 var(--line); font-family: var(--legend-font); font-size: var(--fs-0); color: var(--fg-3); transition: color var(--dur-hover) var(--ease-out); }
 .pane-active .pane-legend { color: var(--fg); }
 .pane-legend .chip { display: inline-flex; align-items: center; gap: 6px; height: auto; min-width: 0; max-width: 60%; padding: 0 var(--sp-2) 0 var(--inset); background: none; border: none; box-shadow: none; color: inherit; font-family: inherit; font-size: inherit; }
@@ -47,16 +22,64 @@ body.pane-dragging .xterm { pointer-events: none; }
 .pane:hover .pane-legend .chip.right .btn-icon, .pane-legend .chip.right .btn-icon:focus-visible { opacity: 1; }
 @container (max-width: 320px) { .pane-legend .chip.right span, .pane-legend .chip .agent-state, .pane-legend .chip .pane-note { display: none; } .pane-legend .chip { max-width: 80%; } }
 .pane-note { color: var(--fg-3); }
-.pane-zoomed { color: var(--fg); }
 .pane-body { flex: 1; min-height: 0; padding: var(--term-pad); user-select: text; overflow: hidden; }
 .pane-body .xterm { height: 100%; }
 .pane-body .xterm-viewport { overflow-y: auto; }
 /* xterm.css paints the viewport black, and xterm 6 paints the theme background only on the rows it lays out.
    The part of a row that does not fit showed as a black band under the last row. The pane ground is the theme background. */
 .pane-body .xterm .xterm-viewport { background: none; }
-/* A sleeping agent: a thin bar that says how to wake it, over its saved terminal, read only. */
+/* A sleeping agent: its terminal as it was, read only, under the pane bar that says how to wake it. */
 .pane-asleep { display: flex; flex-direction: column; padding: 0; }
 .pane-snapshot { flex: 1; min-height: 0; padding: var(--term-pad); cursor: default; }
-.pane-sleep-bar { flex: none; height: var(--u); display: flex; align-items: center; padding: 0 var(--inset); box-shadow: inset 0 -1px 0 var(--line); font-family: var(--mono); font-size: var(--fs-0); color: var(--fg-3); }
-.pane-sleep-bar-waking { color: var(--fg); animation: pulse 1.2s ease-in-out infinite; }
 .term-link-hint { position: absolute; z-index: 10; box-sizing: border-box; border-bottom: 1px dotted var(--fg-2); pointer-events: none; }
+
+/* ---- the pane's life: the output dims when the pane is not the live thing it was, and takes no keys while the
+   line is gone. Asleep dims a little; the snapshot stays readable. */
+.pane-body, .pane-asleep { transition: opacity var(--dur-open) var(--ease-out); }
+.pane[data-dim] > .pane-body { opacity: 0.55; }
+.pane[data-dim]:is([data-life="asleep"], [data-life="waking"]) > .pane-body { opacity: 0.72; }
+.pane[data-inert] > .pane-body { cursor: default; }
+.pane-opening { flex: 1; }
+
+/* ---- the pane bar: at most one per pane, at the foot of a terminal. Close on the left, the
+   state word in its colour and a detail, at most two actions with the main one rightmost. Neutral by default,
+   yellow when it waits on you, red when the line is gone. */
+.pane-bar { --bar-back: var(--back, var(--ansi-4, var(--accent))); flex: none; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 var(--sp-2) 0 var(--inset); font-size: var(--fs-1); line-height: 16px; color: var(--fg-2); background: var(--bg); box-shadow: inset 0 1px 0 var(--line); }
+.pane-bar[data-close] { padding-left: var(--sp-1); }
+.pane-bar[data-tone="wait"] { background: color-mix(in srgb, var(--waiting) 9%, var(--bg)); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--waiting) 28%, transparent); }
+.pane-bar[data-tone="gone"] { background: color-mix(in srgb, var(--danger) 9%, var(--bg)); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--danger) 30%, transparent); }
+.pane-bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 9px 0; }
+.pane-bar-line { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.pane-bar-icon { display: inline-flex; flex: none; }
+.pane-bar-word { flex: none; color: var(--fg); font-weight: 500; white-space: nowrap; }
+.pane-bar-word[data-tone="quiet"] { color: var(--fg-1); font-weight: 400; }
+.pane-bar-word[data-tone="back"] { color: var(--bar-back); }
+.pane-bar-word[data-tone="wait"] { color: var(--waiting); }
+.pane-bar-word[data-tone="gone"] { color: var(--danger); }
+.pane-bar-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-3); }
+.pane-bar[data-tone="wait"] .pane-bar-detail { color: color-mix(in srgb, var(--waiting) 70%, var(--fg-3)); }
+.pane-bar-note { color: var(--fg-1); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.pane-bar-aside { flex: none; display: inline-flex; align-items: center; gap: 6px; color: var(--fg-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pane-bar-back { display: inline-flex; align-items: center; gap: 6px; color: var(--bar-back); }
+.pane-bar .pane-bar-link { color: var(--accent); font-weight: 400; }
+.pane-bar .pane-bar-link:hover { color: var(--fg); }
+.pane-bar-action, .pane-bar-close { flex: none; height: 26px; padding: 0 10px; }
+.pane-bar-close { color: var(--fg-2); }
+.pane-bar-dismiss { flex: none; width: 24px; height: 24px; }
+.pane-bar-dismiss .icon { width: 12px; height: 12px; }
+
+/* ---- the marks a tab adds for its pane: the red dot of an ended process, the blue dot of a pane back after a
+   restart, the sun of an agent kept awake. They are round in every look. */
+.mark:is([data-mark="back"], [data-mark="awake"]) > svg, .mark[data-mark="failed"].glyph > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.mark[data-mark="back"] .core { fill: var(--back, var(--ansi-4, var(--accent))); }
+.mark[data-mark="failed"].glyph .core { fill: var(--danger); }
+.mark[data-mark="awake"] .sun { fill: var(--working); }
+.mark[data-mark="awake"] .rays { fill: none; stroke: var(--working); stroke-width: 1.4; stroke-linecap: round; }
+.state.mark:is([data-mark="back"], [data-mark="awake"]) { box-shadow: none; background: none; }
+
+/* ---- starting up: the skeleton keeps the grid of a sidebar row, a 22px tile and the name, so nothing moves when
+   the real rows land */
+.shell-loading .skeleton-rows { max-width: 240px; }
+.shell-loading .skeleton-row { gap: 10px; height: 30px; }
+.shell-loading .skeleton-row::before { content: ""; flex: none; width: 22px; height: 22px; border-radius: var(--radius-sm); background: var(--bg-2); animation: skeleton-pulse 1.4s ease-in-out infinite; }
+[data-look="herdr"] .shell-loading .skeleton-row::before { border-radius: 6px; }

@@ -14,16 +14,19 @@ see. The rules below make that true.
 `Pane.kind` is `editor`. The pane carries `Pane.editor`:
 
 ```json
-{ "path": "src/main.rs", "line": 12, "col": 4 }
+{ "path": "src/main.rs", "line": 12, "col": 4, "diff": false }
 ```
 
-`path` is relative to the worktree root. `line` and `col` start at 1 and
+`path` is relative to the worktree root. `diff` is true for a diff tab: the
+pane shows the diff of the file against HEAD, not the file (see Diff tab). `line` and `col` start at 1 and
 hold the last cursor position. The `panes` table keeps them in the
 `editor` column as JSON, so the pane opens the same file at the same
 place after a daemon restart or a GUI restart. The text is not kept:
 unsaved edits are lost when the GUI stops.
 
-The pane title is the file name. The daemon refuses `pane_send`,
+A file tab is one pane: it has no pane header. Its one bar sits at its top,
+next to line one, and shows only when there is something to say. The pane
+title is the file name; a diff tab is named `<file name> diff`. The daemon refuses `pane_send`,
 `pane_resize`, and `pane_attach` on an editor pane with `bad_request`.
 `pane_close`, `pane_move`, `pane_swap`, zoom, rename, and the layout calls
 work as for any pane. `tab_reopen` brings back an editor pane with its file
@@ -38,7 +41,9 @@ thing: it starts the external `editor_command`.
 
 | Call | Params | Result |
 |------|--------|--------|
-| `editor_open` | `worktree_id`, `path`, `line?`, `col?`, `tab_id?` | `{ pane, tab }`. Without `tab_id`, a new tab named after the file. `path` is relative to the worktree, or absolute inside it. A file that does not exist yet is allowed when its folder exists. |
+| `editor_open` | `worktree_id`, `path`, `line?`, `col?`, `tab_id?`, `diff?` | `{ pane, tab }`. Without `tab_id`, a new tab named after the file. `path` is relative to the worktree, or absolute inside it. A file that does not exist yet is allowed when its folder exists. With `diff: true` the tab shows the diff of the file. |
+| `git_changes` | `worktree_id` | `ChangedFile[] { path, change, insertions, deletions }`: the files that differ from HEAD, tracked files by path, then untracked ones. `change` is `modified`, `added`, `deleted`, `renamed`, `conflicted`, or `untracked`. |
+| `git_diff` | `worktree_id`, `path` | `FileDiff { path, diff, insertions, deletions, binary }`: the unified diff of one file against HEAD. An untracked file is all added lines. `diff` is empty when the file has no change. A diff over 2 MB fails with `git`. `path` must be relative and stay inside the worktree. |
 | `editor_cursor` | `pane_id`, `line`, `col` | `null`. Stores the cursor. The GUI sends it 800 ms after the cursor stops. |
 | `fs_read` | `worktree_id`, `path` | `FileText { path, content, version, mtime_ms }` |
 | `fs_write` | `worktree_id`, `path`, `content`, `expected_version` | `FileWritten { version, mtime_ms }` |
@@ -88,7 +93,7 @@ A pane picks its view by the file extension (`fileView` in
 
 | View | Extensions | Element |
 |------|------------|---------|
-| image | png jpg jpeg gif webp avif heic heif jxl svg bmp ico tif tiff | `<img>`; a click toggles fit and actual size; the corner shows the pixel size |
+| image | png jpg jpeg gif webp avif heic heif jxl svg bmp ico tif tiff | `<img>` on a checkerboard, so transparency shows; Fit and Actual size at the foot, with the pixel size beside them |
 | video | mp4 m4v mov webm | `<video controls>` |
 | audio | mp3 m4a aac wav flac ogg oga opus | `<audio controls>` |
 | text | everything else | CodeMirror |
@@ -104,7 +109,20 @@ on the `tomo-file://localhost/<encoded absolute path>` scheme
 
 When the watch reports `file_changed` for the file, the view loads it again.
 A format that macOS cannot play, such as mkv, opens as text and shows the
-binary error. A PDF does the same.
+binary error. A PDF does the same. Every error body says `Can't show this
+file` and offers `Open in Zed` (the program of `editor_command`).
+
+## Diff tab
+
+A click on a file in the right panel's Changed files, or in a Review, opens
+its diff as a tab (`openDiff` in `app/src/editor/editor.ts`). A second click
+goes to the tab that is open. The bar has the path (mono), the line counts,
+and Open file, which opens the file in an editor tab at the first line of
+the current hunk. The body is the unified diff by hunk (`parseDiff` in
+`diffModel.ts`): the `@@ section @@` line, then each line with its number.
+A removed line shows its old number in red on a red tint; an added line its
+new number in green on a green tint. J and K move to the next and the
+previous hunk. The diff reads again when the file changes on disk.
 
 ## Versions and conflicts
 
@@ -171,22 +189,29 @@ saved to), `dirty`, a notice, and `overwrite`.
 A reload applies the smallest change (`minimalChange`), so the cursor and
 the scroll stay. Undo can take the reload back.
 
-The `Changed on disk` bar has three actions:
+The bar says the state on the left, in one or two words, and the sentence
+in its tooltip (`your edits are kept`). `Changed on disk` is yellow, and
+the bar has three actions, the main one last:
 
-- **Reload** replaces the buffer with the disk text. Undo brings the edits
-  back.
-- **Compare** shows the buffer and the disk text side by side
-  (`@codemirror/merge`, read-only). The bar stays, so the user can choose.
-- **Keep mine** hides the bar. The next save asks `Replace the file on
-  disk?` and then writes over that disk version. If the disk changes again,
-  the bar comes back.
+- **Keep mine** (quiet) hides the bar. The next save asks `Replace the file
+  on disk?` and then writes over that disk version. If the disk changes
+  again, the bar comes back. Until the save, the bar says `Keeping your
+  version`.
+- **Compare** shows the buffer and the disk text side by side in the same
+  pane, yours on the left (`@codemirror/merge`, read-only). The bar stays
+  and says `Compare, yours, left; on disk, right`, so Keep mine and Reload
+  stay one move away. Close ends the compare.
+- **Reload** (primary) replaces the buffer with the disk text. Undo brings
+  the edits back.
+
+`Not on disk` uses the same bar, with Dismiss.
 
 A save (Cmd+S) with the bar open also asks first. A plain save writes
 against the base version. A save that gets `conflict` keeps the edits,
 reads the disk, and shows the bar. Any other save error shows a toast and
 a red line in the bar.
 
-The legend and the tab show `●` before the file name while the buffer has
+The tab shows `●` before the file name while the buffer has
 edits. Undo back to the saved text removes the dot. Closing a pane or a tab
 with edits asks `Discard and close`. The archive dialog names the files with
 unsaved edits, because an archive closes the panes. `close others` asks for each tab, and
@@ -212,7 +237,7 @@ theme. The code font is the terminal font (`[terminal] font_family` and
 | Cmd+Z, Shift+Cmd+Z | Undo and redo |
 | Tab, Shift+Tab | Indent and outdent. Press Esc first to move the focus with Tab. |
 
-A Tomo key wins over a CodeMirror key: Cmd+D splits the pane, Cmd+W closes
+A Tomo key wins over a CodeMirror key: Cmd+T opens a new tab, Cmd+W closes
 it, Cmd+K opens the palette. The one exception: Shift with an arrow key
 stays in the editor, because it extends a selection. So in an editor
 pane, Shift+Cmd+Left and Shift+Cmd+Right select to the line ends and do
@@ -226,8 +251,11 @@ not change the tab. See [keyboard.md](keyboard.md).
   text file outside the worktree opens in `editor_command`. The right-click
   menu has `open in Tomo` and `open in zed` (the program of
   `editor_command`).
-- The Files section of the inspector: a click on a file opens it in a pane.
-  The file menu has `open in Tomo` and `open in zed`.
+- Holding Cmd over a link in the terminal draws a solid underline and a tip
+  that says where a click goes, such as `⌘-click opens line 42 in Tomo`, or
+  `in Zed`, or `github.com ↗`. A plain hover draws a dotted underline.
+- The Changed files section of the right panel: a click on a file opens its
+  diff. The file menu has `open in Tomo` and `open in zed`.
 - The palette: `Open file...` (Cmd+P) lists the files of `fs_recent`,
   newest change first, and matches the path.
 - A second open of a file that a pane already shows focuses that pane and
@@ -265,7 +293,10 @@ reload, notice, compare, and conflict paths show in a browser.
 - `store.rs`: the `editor` column round trip. `reopen.rs`: an editor pane
   comes back from a closed tab.
 - `app/src/editor/model.test.ts`: the table above. `editor.test.ts`: the
-  close confirms and the path rules.
+  close confirms and the path rules. `diffModel.test.ts`: hunks, line
+  numbers, and J and K.
+- `git.rs`: `parse_changes`, `count_diff`, `relative_inside`, and
+  `git_changes` and `git_diff` on a real repository.
 - `scripts/torture/editor.sh`: the calls over the socket with the real
   daemon: containment, conflict, atomic write under a reader, binary
   refusal, the watch, and restore.

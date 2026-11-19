@@ -171,8 +171,8 @@ export interface Addon {
   repoAvatar?: ComponentType<{ repo: Repo; size: number }>;
   /** A field in the create-worktree dialog. The first addon that has one wins, like the daemon's one worktree namer. */
   worktreeNameField?: ComponentType<WorktreeNameFieldProps>;
-  /** The worktree top bar. `buttons` render before the editor button; `marks` render after it, before the overflow menu. */
-  topbar?: { buttons?: ComponentType<TopbarProps>; marks?: ComponentType<TopbarProps> };
+  /** The worktree top bar. `buttons` render before the editor button; `marks` render after it, before the overflow menu. `folded` lists the buttons as menu items for the overflow menu when the head is too narrow for them. */
+  topbar?: { buttons?: ComponentType<TopbarProps>; marks?: ComponentType<TopbarProps>; folded?: (w: Worktree, s: State) => MenuItem[] };
   /** Items at the top of the worktree overflow menu. The menu adds a separator after a list that is not empty. */
   worktreeMenu?: (w: Worktree, s: State) => MenuItem[];
   /** A mark inside the control of a pane source that another addon draws, such as the arrow in an Action button. It reads the store and starts no work. */

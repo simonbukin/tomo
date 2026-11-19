@@ -1,22 +1,46 @@
+import { Check } from "lucide-react";
+import { createElement, type ReactNode } from "react";
 import type { MenuItem } from "./components/ui";
+import type { Mark } from "./glyphs";
 import type { AgentKind } from "./types";
+
+/** What stands before the label: a space's tile, the glyph of a kind of hit, or a menu item's own icon. */
+export type Lead =
+  | { kind: "space"; id: string; name: string }
+  | { kind: "command" }
+  | { kind: "file" }
+  | { kind: "terminal" }
+  | { kind: "icon"; icon: ReactNode };
 
 export interface PaletteEntry {
   /** Stable id. The recency list stores it. */
   key: string;
   label: string;
+  /** Text that also matches the query: repo, branch, tags, group. It does not show. */
   hint?: string;
+  /** Grey text after the label: a branch, the ask of a waiting agent, the space of a hit. */
+  sub?: string;
+  /** The sub text is code: a branch or a path. */
+  subMono?: boolean;
+  /** The label is code: a path or a terminal line. */
+  mono?: boolean;
+  /** A grey word in the right column, as in a menu: "keeps branch". */
+  note?: string;
   shortcut?: string;
+  lead?: Lead;
+  /** The state glyph in the right column. */
+  mark?: Mark;
+  danger?: boolean;
   /** The entry belongs to the worktree on screen. */
   context?: boolean;
   run?: () => void;
-  /** Present on an entry that opens a sub-list instead of running. */
+  /** Present on an entry that opens a sub-list instead of running: a submenu, or a tag's spaces. */
   children?: () => PaletteEntry[];
-  /** A search hit: the text around the match, shown on a second line. */
-  snippet?: string;
-  /** A search hit: the name of its worktree. */
+  /** The action list behind the entry, which the Right arrow opens. */
+  actions?: () => PaletteEntry[];
+  /** A second line under the label: where a terminal line was printed. */
   where?: string;
-  /** A search hit: when it last changed. */
+  /** A search hit, or a space: when it last changed. */
   at?: number;
   /** An agent entry: its kind, so a look can show its mark. */
   agent?: AgentKind;
@@ -88,17 +112,23 @@ export function rankEntries(entries: PaletteEntry[], query: string, recent: stri
     .map((r) => r.entry);
 }
 
-/** Turns a context menu into palette entries, so nested palette lists reuse the menu builders. */
+const CHECK = createElement(Check, { className: "icon", "aria-hidden": true });
+
+/**
+ * Turns a menu into palette entries, item for item and in the same order, so the palette's action list and the
+ * right-click menu are one list. A disabled item stays out: the palette has no way to show why it cannot run.
+ */
 export function menuEntries(items: MenuItem[], prefix: string): PaletteEntry[] {
   return items.flatMap((it): PaletteEntry[] => {
     if ("separator" in it || it.disabled) return [];
     const key = `${prefix}/${it.label}`;
-    const hint = it.checked ? "current" : undefined;
+    const icon = it.checked ? CHECK : it.icon;
+    const base = { key, label: it.label, lead: icon ? ({ kind: "icon", icon } as const) : undefined, note: it.hint, danger: it.danger };
     if (it.submenu) {
       const sub = it.submenu;
-      return [{ key, label: it.label, hint, children: () => menuEntries(sub, key) }];
+      return [{ ...base, children: () => menuEntries(sub, key) }];
     }
-    return it.run ? [{ key, label: it.label, hint, shortcut: it.shortcut, run: it.run }] : [];
+    return it.run ? [{ ...base, shortcut: it.shortcut, run: it.run }] : [];
   });
 }
 

@@ -10,9 +10,11 @@ import { stepZoom, type Appearance } from "./appearance";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { RpcFailure, rpc, rpcParsed } from "./api";
 import { isDirty } from "./editor/sessions";
-import {activeTab, agentsOf, clearSelection, errorText, failQuietly, failToast, getState, needsMe, paneIds, setRowError, setState, setUi, showStatus, splitsAllowed, queryContext, toast, type State} from "./store";
-import { focusTerminal, neighbor } from "./terminals";
-import type { AgentKind, CheckpointMode, Id, Machine, SidebarSort, SplitDirection, Tab, Worktree } from "./types";
+import {activeTab, agentsOf, clearSelection, errorText, failQuietly, failToast, getState, needsMe, paneIds, setRowError, setState, setUi, showStatus, queryContext, toast, type State} from "./store";
+import { newSpace, openImportSessions, openReopenSpaces } from "./spaceOpeners";
+import { archiveBody } from "./createWorktree";
+import { focusTerminal } from "./terminals";
+import type { AgentKind, CheckpointMode, Id, Machine, SidebarSort, Tab, Worktree } from "./types";
 
 const byId = (id: Id) => getState().worktrees.find((w) => w.id === id) ?? null;
 
@@ -54,9 +56,9 @@ export async function openWorktree(worktreeId: Id, paneId?: Id): Promise<void> {
 /** The element id of a Home section, so a command can scroll to it. */
 export const homeSectionId = (id: string): string => `home-${id}`;
 
-/** Shows Home with no search and no scope, then scrolls to one of its sections and focuses its first row. */
+/** Shows the All view of Home with no search and no filter, then scrolls to one of its sections and focuses its first row. */
 export function showHomeSection(id: string): void {
-  setUi({ view: "home", home: { ...getState().ui.home, scope: { kind: "all" }, query: "", filters: [] } });
+  setUi({ view: "home", home: { ...getState().ui.home, view: "all", query: "", chips: [] } });
   window.requestAnimationFrame(() =>
     window.requestAnimationFrame(() => {
       const section = document.getElementById(homeSectionId(id));
@@ -81,7 +83,7 @@ export function closeSpace(w: Worktree | null): void {
   if (!w) return;
   const agents = Object.values(getState().agents).filter((a) => a.worktree_id === w.id && a.state !== "exited").length;
   const tabs = w.tab_count === 1 ? "Its tab ends" : `Its ${w.tab_count} tabs end`;
-  const body = `${tabs}${agents ? `, with ${agents === 1 ? "an agent" : `${agents} agents`}` : ""}. The space stays: reopen it from New space.`;
+  const body = `${tabs}${agents ? `, with ${agents === 1 ? "an agent" : `${agents} agents`}` : ""}. The space stays: reopen it from Home.`;
   setState({
     dialog: {
       kind: "confirm",
@@ -111,20 +113,6 @@ export function focusedPaneId(): Id | null {
 export async function focusPane(paneId: Id): Promise<void> {
   focusTerminal(paneId);
   await rpc("pane_focus", { pane_id: paneId }).catch(failQuietly("pane_focus"));
-}
-
-export async function splitPane(direction: SplitDirection): Promise<void> {
-  const w = currentWorktree();
-  if (!w) return;
-  const pane = focusedPaneId();
-  try {
-    const r = pane
-      ? await rpcParsed("pane_split", paneResultSchema, { pane_id: pane, direction, command: null })
-      : await rpcParsed("pane_create", paneResultSchema, { worktree_id: w.id, tab_id: null, cwd: null, command: null, title: null });
-    window.setTimeout(() => focusPane(r.pane.id), 50);
-  } catch (e) {
-    failToast("Split failed")(e);
-  }
 }
 
 export async function newTab(): Promise<void> {
@@ -217,8 +205,11 @@ export function cycleTab(delta: number): void {
   activateTab(tabs[(idx + delta + tabs.length) % tabs.length].id);
 }
 
+/** The parts of the store that the sidebar list reads. */
+export type SidebarInput = Pick<State, "worktrees" | "ui" | "machines" | "repos" | "agents" | "attention">;
+
 /** The sidebar as the store has it now: the open spaces, and the spaces that need you, in sidebar order. */
-export function sidebarOf(s: State): SidebarList {
+export function sidebarOf(s: SidebarInput): SidebarList {
   const active = s.ui.view === "worktree" ? s.ui.activeWorktreeId : null;
   const ui = s.ui;
   return sidebarList(s.worktrees.filter((w) => isOpenSpace(w, active)), needsYouOf(s), queryContext(s), {
@@ -239,15 +230,6 @@ export function cycleWorktree(delta: number): void {
   const idx = open.findIndex((w) => w.id === s.ui.activeWorktreeId);
   const next = open[(idx + delta + open.length) % open.length];
   openWorktree(next.id);
-}
-
-export function focusDirection(dir: "left" | "right" | "up" | "down"): void {
-  const s = getState();
-  const tab = activeTab(s, s.ui.activeWorktreeId);
-  const from = tab?.active_pane_id;
-  if (!tab || !from) return;
-  const target = neighbor(from, paneIds(tab.layout), dir);
-  if (target) focusPane(target);
 }
 
 /** Opens the next space that needs you, in the order of the needs-you group, and focuses the agent that waits or died there. */
@@ -288,8 +270,6 @@ export async function nextAttention(): Promise<void> {
 export interface SpawnOptions {
   /** Resume this agent session id instead of a fresh one. */
   resume?: string;
-  /** Open the agent in its own tab instead of a split of the focused pane. */
-  newTab?: boolean;
 }
 
 export async function spawnAgent(kind: AgentKind, worktreeId?: Id, opts: SpawnOptions = {}): Promise<void> {
@@ -298,9 +278,8 @@ export async function spawnAgent(kind: AgentKind, worktreeId?: Id, opts: SpawnOp
     toast({ level: "info", title: "Open a worktree first" });
     return;
   }
-  const from = !opts.newTab && splitsAllowed(getState()) && w.id === currentWorktree()?.id ? focusedPaneId() : null;
   try {
-    const r = await rpcParsed("agent_spawn", spawnResultSchema, { kind, worktree_id: w.id, cwd: null, tab_id: null, split_from: from, resume: opts.resume ?? null, new_tab: !!opts.newTab, extra_args: [] });
+    const r = await rpcParsed("agent_spawn", spawnResultSchema, { kind, worktree_id: w.id, cwd: null, tab_id: null, split_from: null, resume: opts.resume ?? null, new_tab: true, extra_args: [] });
     if (w.id !== getState().ui.activeWorktreeId) await openWorktree(w.id);
     window.setTimeout(() => focusPane(r.pane.id), 80);
   } catch (e) {
@@ -343,11 +322,7 @@ const ARCHIVE_BODY = "tomo commits a checkpoint of uncommitted changes to the br
 const DISCARD_LABEL = "discard uncommitted changes";
 const checkpointMode = (discard: boolean): CheckpointMode => (discard ? "discard" : "checkpoint");
 
-const failOn = (worktreeId: Id, op: string) => (e: unknown) => {
-  const message = (e as Error).message;
-  setRowError(worktreeId, { op, message });
-  toast({ level: "error", title: `${op} failed`, detail: message });
-};
+const failOn = (worktreeId: Id, op: string, retry: () => void) => (e: unknown) => setRowError(worktreeId, { op, message: errorText(e), retry });
 
 /** A warning for an archive that drops unsaved editor buffers, or an empty string. */
 function unsavedIn(worktreeIds: Id[]): string {
@@ -364,15 +339,16 @@ export function archiveWorktree(worktreeId: Id): void {
     dialog: {
       kind: "confirm",
       title: `Archive ${w.name}?`,
-      body: ARCHIVE_BODY + unsavedIn([worktreeId]),
+      body: archiveBody(w) + unsavedIn([worktreeId]),
       confirmLabel: "Archive",
+      destructive: true,
       check: DISCARD_LABEL,
       onConfirm: (discard) => {
         if (getState().ui.activeWorktreeId === worktreeId) setUi({ view: "home" });
         rpc("worktree_archive", { worktree_id: worktreeId, checkpoint: checkpointMode(discard) }).then(() => {
           setRowError(worktreeId, null);
           showStatus(`Archived ${w.name}`);
-        }, failOn(worktreeId, "archive"));
+        }, failOn(worktreeId, "archive", () => archiveWorktree(worktreeId)));
       },
     },
   });
@@ -389,7 +365,7 @@ export function restoreWorktree(worktreeId: Id): void {
     .then((w) => {
       setRowError(worktreeId, null);
       openWorktree(w.id);
-    }, failOn(worktreeId, "restore"));
+    }, failOn(worktreeId, "restore", () => restoreWorktree(worktreeId)));
 }
 
 export function parseTags(text: string): string[] {
@@ -398,31 +374,6 @@ export function parseTags(text: string): string[] {
 
 export async function bulkMetadata(ids: Id[], patch: Record<string, unknown>): Promise<void> {
   await Promise.allSettled(ids.map((id) => setMetadata(id, patch)));
-}
-
-function tabOfPane(paneId: Id): Tab | null {
-  const s = getState();
-  const pane = s.panes[paneId];
-  return pane ? Object.values(s.tabs).flat().find((t) => t.id === pane.tab_id) ?? null : null;
-}
-
-export function toggleZoom(paneId?: Id): void {
-  const id = paneId ?? focusedPaneId();
-  const tab = id ? tabOfPane(id) : null;
-  if (!id || !tab) return;
-  rpc("pane_zoom", { pane_id: id, tab_id: tab.id }).catch(failToast("Zoom failed"));
-}
-
-export function equalizeTab(tabId: Id): void {
-  rpc("layout_equalize", { tab_id: tabId }).catch(failToast("Layout change failed"));
-}
-
-export function rotateSplit(tabId: Id): void {
-  rpc("layout_rotate", { tab_id: tabId, split_id: null }).catch(failToast("Layout change failed"));
-}
-
-export function swapPanes(a: Id, b: Id): void {
-  rpc("pane_swap", { pane_a: a, pane_b: b }).catch(failToast("Layout change failed"));
 }
 
 export function bulkAddTag(ids: Id[]): void {
@@ -582,12 +533,6 @@ export function setKeepAwake(paneId: Id, keep: boolean): void {
   rpc("pane_keep_awake", { pane_id: paneId, keep }).catch(failToast("Keep awake failed"));
 }
 
-export function splitPaneById(paneId: Id, direction: SplitDirection): void {
-  rpcParsed("pane_split", paneResultSchema, { pane_id: paneId, direction, command: null })
-    .then((r) => window.setTimeout(() => focusPane(r.pane.id), 50))
-    .catch(failToast("Split failed"));
-}
-
 export async function setMetadata(worktreeId: Id, patch: Record<string, unknown>): Promise<void> {
   try {
     await rpc("metadata_set", { worktree_id: worktreeId, patch });
@@ -651,26 +596,19 @@ export const actions: Action[] = [
   { id: "next_needs_you", label: "Next space that needs you", run: goToNextNeedsYou },
   { id: "prev_worktree", label: "Previous worktree", run: () => cycleWorktree(-1) },
   { id: "next_worktree", label: "Next worktree", run: () => cycleWorktree(1) },
-  { id: "new_terminal", label: "New terminal (split right)", run: () => splitPane("horizontal"), whenWorktree: true, offered: () => splitsAllowed(getState()) },
-  { id: "split_vertical", label: "New terminal (split down)", run: () => splitPane("vertical"), whenWorktree: true, offered: () => splitsAllowed(getState()) },
   { id: "new_tab", label: "New tab", run: newTab, whenWorktree: true },
   { id: "close_pane", label: "Close pane", run: () => closePane(), whenWorktree: true },
-  { id: "zoom_pane", label: "Zoom pane", run: () => toggleZoom(), whenWorktree: true },
   { id: "rename_tab", label: "Rename tab", run: renameCurrentTab, whenWorktree: true },
   { id: "next_tab", label: "Next tab", run: () => cycleTab(1), whenWorktree: true },
   { id: "prev_tab", label: "Previous tab", run: () => cycleTab(-1), whenWorktree: true },
-  { id: "focus_left", label: "Focus pane left", run: () => focusDirection("left"), whenWorktree: true },
-  { id: "focus_right", label: "Focus pane right", run: () => focusDirection("right"), whenWorktree: true },
-  { id: "focus_up", label: "Focus pane up", run: () => focusDirection("up"), whenWorktree: true },
-  { id: "focus_down", label: "Focus pane down", run: () => focusDirection("down"), whenWorktree: true },
   { id: "spawn_claude", label: "Start Claude here", run: () => spawnAgent("claude"), whenWorktree: true },
   { id: "spawn_codex", label: "Start Codex here", run: () => spawnAgent("codex"), whenWorktree: true },
   { id: "spawn_pi", label: "Start Pi here", run: () => spawnAgent("pi"), whenWorktree: true },
   { id: "spawn_opencode", label: "Start OpenCode here", run: () => spawnAgent("opencode"), whenWorktree: true },
   { id: "add_repo", label: "Add repository...", run: () => setState({ dialog: { kind: "add-repo" } }) },
-  { id: "new_space", label: "New space...", run: () => setState({ dialog: { kind: "new-space", mode: "loose" } }) },
-  { id: "reopen_space", label: "Reopen a space...", run: () => setState({ dialog: { kind: "new-space", mode: "reopen" } }) },
-  { id: "import_session", label: "Import an agent session...", run: () => setState({ dialog: { kind: "new-space", mode: "import" } }) },
+  { id: "new_space", label: "New space", run: () => void newSpace() },
+  { id: "reopen_space", label: "Reopen a space…", run: () => openReopenSpaces() },
+  { id: "import_session", label: "Import a session…", run: () => openImportSessions() },
   { id: "close_space", label: "Close this space", whenWorktree: true, run: () => closeSpace(currentWorktree()) },
   { id: "create_worktree", label: "Create worktree...", run: () => setState({ dialog: { kind: "create-worktree", repoId: currentWorktree()?.repo_id } }) },
   { id: "refresh", label: "Refresh repositories and worktrees", run: () => rpc("worktree_refresh").then(() => undefined) },
@@ -691,7 +629,7 @@ export const actions: Action[] = [
   { id: "new_worktree_here", label: "New worktree in this repo...", run: () => setState({ dialog: { kind: "create-worktree", repoId: currentWorktree()!.repo_id } }), whenWorktree: true },
   { id: "hide_repo", label: "Hide this repo", run: () => setRepoHidden(currentWorktree()!.repo_id, true), whenWorktree: true, when: () => !getState().ui.hiddenRepos.includes(currentWorktree()?.repo_id ?? "") },
   { id: "unhide_repo", label: "Unhide this repo", run: () => setRepoHidden(currentWorktree()!.repo_id, false), whenWorktree: true, when: () => getState().ui.hiddenRepos.includes(currentWorktree()?.repo_id ?? "") },
-  { id: "toggle_board", label: "Home: toggle board / list", run: () => setUi({ home: { ...getState().ui.home, view: getState().ui.home.view === "board" ? "list" : "board" }, view: "home" }) },
+  { id: "toggle_board", label: "Home: toggle board / list", run: () => setUi({ home: { ...getState().ui.home, layout: getState().ui.home.layout === "board" ? "list" : "board" }, view: "home" }) },
   { id: "show_archived", label: "Show archived worktrees", run: () => setUi({ showArchivedInSidebar: true, home: { ...getState().ui.home, showArchived: true } }) },
   { id: "hide_archived", label: "Hide archived worktrees", run: () => setUi({ showArchivedInSidebar: false, home: { ...getState().ui.home, showArchived: false } }) },
   { id: "clear_selection", label: "Clear selection", run: clearSelection, when: () => getState().selection.size > 0 },
@@ -730,14 +668,7 @@ const COMMAND_GROUPS: Record<string, CommandGroup> = {
   next_tab: "Tabs",
   prev_tab: "Tabs",
   close_tab: "Tabs",
-  new_terminal: "Panes",
-  split_vertical: "Panes",
   close_pane: "Panes",
-  zoom_pane: "Panes",
-  focus_left: "Panes",
-  focus_right: "Panes",
-  focus_up: "Panes",
-  focus_down: "Panes",
   kill_pane_tree: "Panes",
   next_attention: "Agents",
   spawn_claude: "Agents",

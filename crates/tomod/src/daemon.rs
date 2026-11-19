@@ -203,6 +203,8 @@ pub struct Inner {
     /// The tab ids of each worktree, the most recently active first.
     // ponytail: kept in memory only, so a daemon restart forgets it and a close falls back to the first tab.
     pub recent_tabs: HashMap<Id, Vec<Id>>,
+    /// The plain names that the last `WorktreesChanged` carried. See `emit_plain_names`.
+    pub plain_names: Vec<(Id, String)>,
     /// The repositories that `sync` works on now.
     pub main_syncing: HashSet<Id>,
     pub remotes: std::collections::BTreeMap<String, crate::machines::Remote>,
@@ -394,6 +396,7 @@ impl Daemon {
                 sleep_clocks: HashMap::new(),
                 main_synced_ms: HashMap::new(),
                 recent_tabs: HashMap::new(),
+                plain_names: Vec::new(),
                 main_syncing: HashSet::new(),
                 remotes: Default::default(),
                 ports: Default::default(),
@@ -426,6 +429,9 @@ impl Daemon {
             if let Err(e) = inner.store.pane_agent_save(agent) {
                 tracing::warn!("save agent of pane {}: {e}", agent.pane_id);
             }
+        }
+        if let Event::WorktreesChanged { .. } = &event {
+            inner.plain_names = Self::plain_names(inner);
         }
         inner.seq += 1;
         let merged = crate::machines::merged(inner, &event).map(|event| Frame::Event { seq: inner.seq, event });
@@ -469,6 +475,16 @@ impl Daemon {
         let tabs = Self::tabs_of(inner, worktree_id);
         Self::remember_active_tab(inner, worktree_id, &tabs);
         Self::emit(inner, Event::TabsChanged { worktree_id: worktree_id.to_string(), tabs });
+        Self::emit_plain_names(inner);
+    }
+
+    /// Sends the spaces again when a plain name differs from the last one sent: a cd, a close or a move of tabs
+    /// can change which terminal comes first.
+    pub(crate) fn emit_plain_names(inner: &mut Inner) {
+        if Self::plain_names(inner) != inner.plain_names {
+            let worktrees = Self::worktree_views(inner);
+            Self::emit(inner, Event::WorktreesChanged { worktrees });
+        }
     }
 
     fn remember_active_tab(inner: &mut Inner, worktree_id: &str, tabs: &[Tab]) {
@@ -506,13 +522,38 @@ impl Daemon {
             .collect()
     }
 
+    /// The names of the loose spaces with no name of their own, which follow their first terminal.
+    pub fn plain_names(inner: &Inner) -> Vec<(Id, String)> {
+        let home = dirs::home_dir();
+        let panes: Vec<&PaneRow> = inner.panes.values().map(|p| &p.row).collect();
+        inner
+            .worktrees
+            .values()
+            .filter(|w| crate::spaces::is_loose(&w.repo_id) && Self::own_name(w).is_none())
+            .map(|w| (w.id.clone(), Self::plain_name(inner, w, &panes, home.as_deref())))
+            .collect::<std::collections::BTreeMap<_, _>>()
+            .into_iter()
+            .collect()
+    }
+
+    fn own_name(w: &WorktreeState) -> Option<String> {
+        w.metadata.display_name.clone().filter(|n| !n.trim().is_empty())
+    }
+
+    fn plain_name(inner: &Inner, w: &WorktreeState, panes: &[&PaneRow], home: Option<&std::path::Path>) -> String {
+        let first = crate::spaces::first_terminal(&w.id, inner.tabs.values(), panes);
+        crate::spaces::plain_name(first.map(|p| p.cwd.as_path()), &w.path, home)
+    }
+
     pub fn worktree_view(inner: &Inner, w: &WorktreeState) -> Worktree {
-        let name = w
-            .metadata
-            .display_name
-            .clone()
-            .filter(|n| !n.trim().is_empty())
-            .unwrap_or_else(|| w.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| w.path.to_string_lossy().into_owned()));
+        let name = Self::own_name(w).unwrap_or_else(|| {
+            if crate::spaces::is_loose(&w.repo_id) {
+                let panes: Vec<&PaneRow> = inner.panes.values().map(|p| &p.row).collect();
+                Self::plain_name(inner, w, &panes, dirs::home_dir().as_deref())
+            } else {
+                w.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| w.path.to_string_lossy().into_owned())
+            }
+        });
         let tab_count = inner.tabs.values().filter(|t| t.worktree_id == w.id).count();
         let pane_count = inner.panes.values().filter(|p| p.row.worktree_id == w.id).count();
         Worktree {
@@ -1420,7 +1461,7 @@ impl Daemon {
     fn worktree_for_spawn(worktrees: &HashMap<Id, WorktreeState>, worktree_id: Option<&str>, cwd: Option<&Path>) -> Result<(Id, PathBuf), RpcError> {
         if let Some(id) = worktree_id {
             let w = worktrees.get(id).ok_or_else(|| err(ErrorCode::NotFound, format!("worktree {id} not found")))?;
-            return Ok((w.id.clone(), cwd.map(Path::to_path_buf).unwrap_or_else(|| w.path.clone())));
+            return Ok((w.id.clone(), cwd.filter(|c| c.is_dir()).map(Path::to_path_buf).unwrap_or_else(|| w.path.clone())));
         }
         let cwd = cwd.ok_or_else(|| err(ErrorCode::BadRequest, "worktree_id or cwd required"))?;
         let id = Self::resolve_worktree(worktrees, cwd).ok_or_else(|| err(ErrorCode::NotFound, format!("{} is not inside a known worktree", cwd.display())))?;
@@ -1572,7 +1613,7 @@ impl Daemon {
             if scrollback.modes().left_on() {
                 scrollback.push(crate::term_modes::Modes::disarm());
             }
-            scrollback.push(b"\r\n\x1b[2m[tomo] daemon restarted: output above is from the previous session\x1b[0m\r\n");
+            scrollback.push("\r\n\x1b[2m──── before the restart ────\x1b[0m\r\n".as_bytes());
             if row.agent_kind.is_some() {
                 let _ = inner.store.attention_resolve_waiting(&row.id, now_ms());
             }
@@ -2171,6 +2212,10 @@ impl Daemon {
             .collect();
         entries.sort_by_key(|a| (!a.is_dir, a.name.to_lowercase()));
         ok(entries)
+    }
+
+    fn worktree_path(&self, worktree_id: &str) -> Result<PathBuf, RpcError> {
+        Ok(self.lock().worktrees.get(worktree_id).ok_or_else(|| err(ErrorCode::NotFound, "worktree not found"))?.path.clone())
     }
 
     async fn fs_recent(self: &Arc<Self>, worktree_id: Id, limit: Option<usize>) -> Result<Value, RpcError> {
@@ -3066,6 +3111,15 @@ impl Daemon {
             }
 
             Call::GitSummary { worktree_id } => ok(self.refresh_git(&worktree_id).await),
+            Call::GitChanges { worktree_id } => {
+                let root = self.worktree_path(&worktree_id)?;
+                ok(git::changes(&root).await.map_err(|e| err(ErrorCode::Git, e.to_string()))?)
+            }
+            Call::GitDiff { worktree_id, path } => {
+                let root = self.worktree_path(&worktree_id)?;
+                let rel = git::relative_inside(&path).ok_or_else(|| err(ErrorCode::BadRequest, format!("{path} is not a path inside the worktree")))?;
+                ok(git::file_diff(&root, rel).await.map_err(|e| err(ErrorCode::Git, e.to_string()))?)
+            }
             Call::BranchList { repo_id, limit } => {
                 let repo_path = {
                     let inner = self.lock();
@@ -3129,7 +3183,7 @@ impl Daemon {
             }
             Call::CheckpointCreate(spec) => self.checkpoint_create(spec).await,
             Call::CheckpointResolve { id } => self.checkpoint_resolve(id).await,
-            Call::EditorOpen { worktree_id, path, line, col, tab_id } => self.editor_open(worktree_id, path, line, col, tab_id),
+            Call::EditorOpen { worktree_id, path, line, col, tab_id, diff } => self.editor_open(worktree_id, path, line, col, tab_id, diff),
             Call::EditorCursor { pane_id, line, col } => self.editor_cursor(pane_id, line, col),
             Call::FsRead { worktree_id, path } => self.fs_read(worktree_id, path).await,
             Call::FsWrite { worktree_id, path, content, expected_version } => self.fs_write(worktree_id, path, content, expected_version).await,
@@ -3186,6 +3240,8 @@ pub(crate) fn tracked_call(call: &Call) -> Option<String> {
             | Call::AttentionList { .. }
             | Call::AttentionNext { .. }
             | Call::GitSummary { .. }
+            | Call::GitChanges { .. }
+            | Call::GitDiff { .. }
             | Call::BranchList { .. }
             | Call::FsList { .. }
             | Call::FsRecent { .. }
@@ -3484,8 +3540,12 @@ pub(crate) mod tests {
         let (id, cwd) = Daemon::worktree_for_spawn(&all, Some("w1"), None).unwrap();
         assert_eq!((id.as_str(), cwd), ("w1", PathBuf::from("/repo/wt")));
 
-        let (_, cwd) = Daemon::worktree_for_spawn(&all, Some("w1"), Some(Path::new("/elsewhere"))).unwrap();
-        assert_eq!(cwd, PathBuf::from("/elsewhere"), "a named worktree keeps the directory it was given");
+        let elsewhere = std::env::temp_dir();
+        let (_, cwd) = Daemon::worktree_for_spawn(&all, Some("w1"), Some(&elsewhere)).unwrap();
+        assert_eq!(cwd, elsewhere, "a named worktree keeps the directory it was given");
+
+        let (_, cwd) = Daemon::worktree_for_spawn(&all, Some("w1"), Some(Path::new("/no/such/folder"))).unwrap();
+        assert_eq!(cwd, PathBuf::from("/repo/wt"), "a directory that is gone falls back to the worktree");
 
         let (id, _) = Daemon::worktree_for_spawn(&all, None, Some(Path::new("/repo/wt/sub/deeper"))).unwrap();
         assert_eq!(id, "w2", "the longest matching path wins, not the first");
@@ -3971,6 +4031,86 @@ pub(crate) mod tests {
         let missing = again.handle_inner(0, Call::SpaceCreate { name: None, folder: Some(dir.join("nope")) }).await.unwrap_err();
         assert!(missing.message.contains("is not a folder"));
         again.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_close_or_move_of_tabs_sends_the_new_plain_name_of_a_space() {
+        let (dir, _repo) = repo_fixture("plain-space-tabs");
+        let folder = dir.join("notes");
+        let scratch = dir.join("scratch");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::create_dir_all(&scratch).unwrap();
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.lock().config.shell = "/bin/sh".into();
+        let created: Worktree =
+            serde_json::from_value(daemon.handle_inner(0, Call::SpaceCreate { name: None, folder: Some(folder.clone()) }).await.unwrap()).unwrap();
+        daemon.handle_inner(0, Call::WorktreeOpen { worktree_id: created.id.clone() }).await.unwrap();
+        let second: Tab = serde_json::from_value(daemon.handle_inner(0, Call::TabCreate { worktree_id: created.id.clone(), title: None }).await.unwrap()).unwrap();
+        {
+            let mut inner = daemon.lock();
+            let pane = inner.panes.values_mut().find(|p| p.row.tab_id == second.id).unwrap();
+            pane.row.cwd = canonical(&scratch);
+            let worktrees = Daemon::worktree_views(&inner);
+            Daemon::emit(&mut inner, Event::WorktreesChanged { worktrees });
+        }
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut client = Client::new(tx);
+        client.subscribed = true;
+        daemon.lock().clients.insert(1, client);
+        let sent_names = |rx: &mut mpsc::UnboundedReceiver<Out>| -> Vec<String> {
+            std::iter::from_fn(|| rx.try_recv().ok())
+                .filter_map(Out::into_line)
+                .filter_map(|text| match serde_json::from_str::<Frame>(&text) {
+                    Ok(Frame::Event { event: Event::WorktreesChanged { worktrees }, .. }) => worktrees.into_iter().find(|w| w.id == created.id).map(|w| w.name),
+                    _ => None,
+                })
+                .collect()
+        };
+
+        daemon.handle_inner(0, Call::TabMove { tab_id: second.id.clone(), position: 0 }).await.unwrap();
+        assert_eq!(sent_names(&mut rx), ["scratch"], "a move puts another terminal first");
+        daemon.handle_inner(0, Call::TabMove { tab_id: second.id.clone(), position: 9 }).await.unwrap();
+        assert_eq!(sent_names(&mut rx), ["notes"]);
+        let first = Daemon::tabs_of(&daemon.lock(), &created.id).into_iter().find(|t| t.id != second.id).unwrap();
+        daemon.handle_inner(0, Call::TabClose { tab_id: first.id, force: true }).await.unwrap();
+        assert_eq!(sent_names(&mut rx), ["scratch"], "a close puts another terminal first");
+        daemon.handle_inner(0, Call::TabMove { tab_id: second.id.clone(), position: 0 }).await.unwrap();
+        assert!(sent_names(&mut rx).is_empty(), "no new name, nothing to send");
+        daemon.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_space_with_no_name_follows_its_first_terminal_until_it_is_renamed() {
+        let (dir, _repo) = repo_fixture("plain-space");
+        let folder = dir.join("notes");
+        let scratch = dir.join("scratch");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::create_dir_all(&scratch).unwrap();
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.lock().config.shell = "/bin/sh".into();
+        let created: Worktree =
+            serde_json::from_value(daemon.handle_inner(0, Call::SpaceCreate { name: None, folder: Some(folder.clone()) }).await.unwrap()).unwrap();
+        assert_eq!(created.name, "notes", "with no terminal yet it is named after its folder");
+        daemon.handle_inner(0, Call::WorktreeOpen { worktree_id: created.id.clone() }).await.unwrap();
+        let name = |d: &Arc<Daemon>| {
+            let inner = d.lock();
+            Daemon::worktree_view(&inner, &inner.worktrees[&created.id]).name
+        };
+        let before = Daemon::plain_names(&daemon.lock());
+        {
+            let mut inner = daemon.lock();
+            let pane = inner.panes.values_mut().find(|p| p.row.worktree_id == created.id).unwrap();
+            pane.row.cwd = canonical(&scratch);
+        }
+        assert_eq!(name(&daemon), "scratch", "the name follows a cd in the first terminal");
+        assert_ne!(Daemon::plain_names(&daemon.lock()), before, "the monitor sees the new name");
+        let patch = MetadataPatch { display_name: Some(Some("Side stuff".into())), ..MetadataPatch::default() };
+        daemon.handle_inner(0, Call::MetadataSet { worktree_id: created.id.clone(), patch }).await.unwrap();
+        assert_eq!(name(&daemon), "Side stuff");
+        assert!(Daemon::plain_names(&daemon.lock()).is_empty(), "a renamed space stops following");
+        daemon.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
     }
 

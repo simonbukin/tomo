@@ -22,11 +22,28 @@ a worktree is archived) go to Activity, never to Diagnostics.
   - failed hook runs (`hook_log`), when there are some
   - usage providers that have no data, with the reason
 - Click `Open diagnostics` in the popover, or run `Diagnostics…` in the
-  palette, for the dialog. It shows the same sections with up to 200 events.
+  palette, for the Diagnostics view. The issue count in Settings opens it on
+  the Config tab, and Hook log in Settings opens it on the Hooks tab.
 
-The health dot uses a color and a text label: `Daemon healthy` (green),
-`Daemon reconnecting` (amber), `Daemon disconnected` (red). The text is the
-accessible name of the control.
+## The Diagnostics view
+
+One view holds the system events, the config issues and the hook runs. Its
+tabs are All, Config, Hooks and System. Config and Hooks show their count of
+problems. Each line has a time in mono, a level dot and the message, newest
+first. A config issue is true now, so it shows `now` and comes first. All
+leaves out the hook runs that passed.
+
+A hook line names the event and the space: `opencode hook failed in
+Higashiura`. Under a failed run is its exit code and last output line. Click
+the line to see the command and its output, with a Copy prompt block that
+hands the fix to an agent with that output and the hooks docs. Copy all
+copies the lines of the tab as plain text.
+
+The version control has a text label: `Daemon healthy`, `Daemon
+reconnecting`, or `Daemon disconnected`, then the version. The text is the
+accessible name of the control. An amber dot shows beside the version while
+the daemon reconnects. After the grace period, the bottom bar says it
+instead (see [ui.md](ui.md#bottom-strip)).
 
 ## Data flow
 
@@ -36,7 +53,7 @@ accessible name of the control.
   first. The history does not survive a daemon restart.
 - The client adds each `diagnostic` event and each client-side
   `recordDiagnostic` call to `store.diagnostics`.
-- When the popover or the dialog opens, it calls `diagnostics_list`,
+- When the popover or the view opens, it calls `diagnostics_list`,
   `integrations_status`, `config_check`, and `hook_log`. It merges the daemon
   history with `store.diagnostics` (`mergeDiagnostics` in
   `app/src/shell/bottomModel.ts`): duplicates go, newest first.

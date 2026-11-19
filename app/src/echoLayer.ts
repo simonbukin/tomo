@@ -38,8 +38,8 @@ function paintCell(el: HTMLElement, term: Terminal, cell: OverlayCell) {
     textAlign: "center",
     pointerEvents: "none",
     background: cell.cursor ? (theme.cursor ?? fg) : bg,
-    color: cell.cursor ? (theme.cursorAccent ?? bg) : fg,
-    textDecoration: cell.guess ? "underline" : "none",
+    color: cell.cursor ? (theme.cursorAccent ?? bg) : cell.guess ? `color-mix(in srgb, ${fg} 55%, ${bg})` : fg,
+    textDecoration: cell.guess ? "underline dotted" : "none",
     textUnderlineOffset: "2px",
     boxShadow: cell.hidesCursor && !cell.cursor ? `0 0 0 1px ${bg}` : "none",
   });

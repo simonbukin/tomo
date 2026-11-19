@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { candidatePaths, findLinks, resolvePath } from "./links";
+import { candidatePaths, findLinks, linkTip, resolvePath } from "./links";
 
 const texts = (line: string) => findLinks(line).map((l) => line.slice(l.start, l.end));
 
@@ -57,5 +57,15 @@ describe("candidatePaths", () => {
     expect(candidatePaths("/etc/hosts", "/w/app", "/w", null)).toEqual(["/etc/hosts"]);
     expect(candidatePaths("~/n.md", "/w/app", "/w", "/Users/me")).toEqual(["/Users/me/n.md"]);
     expect(candidatePaths("~/n.md", "/w/app", "/w", null)).toEqual([]);
+  });
+});
+
+describe("linkTip", () => {
+  const file = (line: number | null) => ({ kind: "file" as const, start: 0, end: 1, path: "/w/app/src/Sidebar.test.tsx", line, col: null });
+  it("says where a click goes", () => {
+    expect(linkTip(file(42), { kind: "editor", editor: "Zed" })).toBe("⌘-click opens line 42 in Zed");
+    expect(linkTip(file(null), { kind: "tomo" })).toBe("⌘-click opens it in Tomo");
+    expect(linkTip(file(7), { kind: "machine", editor: "Zed", machine: "jimbo" })).toBe("⌘-click opens line 7 in Zed on jimbo");
+    expect(linkTip({ kind: "url", start: 0, end: 1, url: "https://github.com/acme/tomo/pull/412" }, { kind: "browser" })).toBe("⌘-click opens github.com ↗");
   });
 });

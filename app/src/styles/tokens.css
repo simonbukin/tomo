@@ -114,12 +114,14 @@
   --font-meta: var(--mono);
   --fw-body: 500;
 
-  /* motion: one curve, two speeds, no scale */
+  /* motion: three steps and two curves. 80 for a highlight you steer and small things closing, 160 for a selection
+     sliding and a panel or group closing, 200 for anything opening. Closing eases in, opening eases out. */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --ease-in: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --dur-fast: 120ms;
-  --dur-hover: 120ms;
-  --dur-open: 240ms;
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --dur-fast: 80ms;
+  --dur-hover: 80ms;
+  --dur-select: 160ms;
+  --dur-open: 200ms;
   --press-scale: 1;
 
   /* the smallest clickable area, whatever the control looks like */

@@ -1,189 +1,238 @@
-import { addonSummaries } from "./addons";
-import { configIssueSchema, integrationStatusSchema, statusSchema } from "./schemas";
-import { z } from "zod";
-import { Minus, Plus, X } from "lucide-react";
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { activityEventSchema, configIssueSchema, integrationStatusSchema, statusSchema } from "./schemas";
+import { z, type ZodType } from "zod";
+import { Bell, ChartNoAxesColumn, Check, FileText, Keyboard, Minus, Monitor, Palette, Plug, Plus } from "lucide-react";
+import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { addMachine, allActions, applyZoom } from "./actions";
 import { rpc, rpcParsed } from "./api";
-import { openConfigFile, setConfig } from "./commands/settings";
-import { Button, IconButton, Select, SkeletonRows } from "./components/ui";
-import { INSIGHTS_EMPTY, MACHINES_EMPTY } from "./emptyStates";
+import { openConfigFile, openThemesFolder, setConfig } from "./commands/settings";
+import { Button, CopyPrompt, IconButton, Switch } from "./components/ui";
+import { useGlide } from "./glide";
 import { track } from "./insights";
-import { EmptyState, InlineError } from "./states";
-import { machineTitle, STATE_TEXT } from "./machineText";
 import { describeBinding } from "./keys";
-import { bindingFromEvent, SETTINGS_SECTIONS, splitList, type SettingsSection } from "./settingsModel";
-import { failToast, getState, setState, setUi, showStatus, toast, useStore } from "./store";
-import { resolveTheme, TOKENS, useResolvedTheme, type Token } from "./theme";
-import { openThemesFolder } from "./commands/settings";
-import type { Config, ConfigIssue, InsightsReport, IntegrationStatus, PredictiveEcho, ThemeFile } from "./types";
+import {
+  AGENT_ORDER,
+  agentName,
+  agentTime,
+  bindingFromEvent,
+  clashOf,
+  configPrompt,
+  configRows,
+  hookState,
+  hooksPrompt,
+  hoursLabel,
+  keysPrompt,
+  machinePrompt,
+  machineState,
+  SECTION_LABEL,
+  SETTINGS_SECTIONS,
+  shortcutRows,
+  splitList,
+  swapWrites,
+  tildePath,
+  unusedAgents,
+  type SettingsSection,
+} from "./settingsModel";
+import { InlineError } from "./states";
+import { failToast, getState, setState, showStatus, useStore } from "./store";
+import { resolveTheme, useResolvedTheme, type Look } from "./theme";
+import type { Config, ConfigIssue, IntegrationStatus, ThemeFile } from "./types";
 
-/** Settings reads and writes config.toml through the daemon; only zoom stays in UI state. */
+const SECTION_ICON: Record<SettingsSection, typeof Palette> = {
+  appearance: Palette,
+  notifications: Bell,
+  keyboard: Keyboard,
+  machines: Monitor,
+  integrations: Plug,
+  insights: ChartNoAxesColumn,
+  config: FileText,
+};
+
+type Loaded<T> = T | "loading" | "failed";
+
+function useDaemon<T>(method: string, schema: ZodType<T>, params: unknown, deps: readonly unknown[]): Loaded<T> {
+  const [value, setValue] = useState<Loaded<T>>("loading");
+  useEffect(() => {
+    let live = true;
+    rpcParsed(method, schema, params)
+      .then((v) => live && setValue(v))
+      .catch(() => live && setValue("failed"));
+    return () => {
+      live = false;
+    };
+  }, deps);
+  return value;
+}
+
+const loadedOr = <T,>(v: Loaded<T>, fallback: T): T => (v === "loading" || v === "failed" ? fallback : v);
+
+function useConfigPath(): string | null {
+  const status = useDaemon("status", statusSchema, undefined, []);
+  return typeof status === "object" ? tildePath(`${status.data_dir}/config.toml`, status.home) : null;
+}
+
+function useConfigIssues(config: Config | null): ConfigIssue[] {
+  return loadedOr(useDaemon("config_check", z.array(configIssueSchema), undefined, [config]), []);
+}
+
+/** Settings opens in the main area. Every change goes to config.toml at once; only zoom stays in UI state. */
 export function Settings() {
-  const [active, setActive] = useState<SettingsSection>("appearance");
+  const [active, setActive] = useState<SettingsSection>(() => getState().settingsAt ?? "appearance");
+  const asked = useStore((s) => s.settingsAt);
+  useEffect(() => {
+    if (!asked) return;
+    setActive(asked);
+    setState({ settingsAt: undefined });
+  }, [asked]);
   const config = useStore((s) => s.config);
+  const path = useConfigPath();
+  const issues = useConfigIssues(config);
+  const glide = useGlide<HTMLElement>('[aria-current="page"]');
   const open = (section: SettingsSection) => {
     track("settings.section", { section });
     setActive(section);
   };
   return (
     <div className="settings-page">
-      <ConfigFile config={config} />
-      <div className="settings">
-        <nav className="settings-nav" aria-label="Settings sections">
-          {SETTINGS_SECTIONS.map((s) => (
-            <button key={s} className="settings-tab" aria-current={active === s ? "page" : undefined} onClick={() => open(s)}>
-              {s}
-            </button>
-          ))}
+      <aside className="settings-side">
+        <div className="settings-side-head">Settings</div>
+        <nav ref={glide} className="settings-nav" aria-label="Settings sections">
+          <span className="glide" aria-hidden />
+          {SETTINGS_SECTIONS.map((s) => {
+            const Icon = SECTION_ICON[s];
+            return (
+              <button key={s} type="button" className="settings-tab" aria-current={active === s ? "page" : undefined} onClick={() => open(s)}>
+                <Icon className="icon" aria-hidden />
+                <span>{SECTION_LABEL[s]}</span>
+                {s === "config" && issues.length > 0 && <span className="settings-tab-badge" aria-label={issueCount(issues.length)}>{issues.length}</span>}
+              </button>
+            );
+          })}
         </nav>
-        <div className="settings-body">
-          {!config && <div className="faint">loading...</div>}
+      </aside>
+      <section className="settings-main" aria-label={SECTION_LABEL[active]}>
+        <header className="settings-head">
+          <h2 className="settings-title">{SECTION_LABEL[active]}</h2>
+          <span className="settings-path mono" title={path ?? undefined}>
+            {path ?? "config.toml"}
+          </span>
+        </header>
+        <div className="settings-body" key={active}>
+          {!config && <div className="settings-note">Reading config.toml</div>}
           {config && active === "appearance" && <AppearanceSection config={config} />}
-          {config && active === "terminal" && <TerminalSection config={config} />}
-          {config && active === "keyboard" && <KeyboardSection config={config} />}
-          {config && active === "agents" && <AgentsSection config={config} />}
           {config && active === "notifications" && <NotificationsSection config={config} />}
+          {config && active === "keyboard" && <KeyboardSection config={config} />}
           {active === "machines" && <MachinesSection />}
-          {active === "insights" && <InsightsSection />}
-          {active === "addons" && <AddonsSection />}
           {config && active === "integrations" && <IntegrationsSection config={config} />}
+          {active === "insights" && <InsightsSection />}
+          {config && active === "config" && <ConfigSection config={config} issues={issues} path={path ?? "~/.config/tomo/config.toml"} />}
         </div>
+      </section>
+    </div>
+  );
+}
+
+const issueCount = (n: number) => `${n} ${n === 1 ? "issue" : "issues"}`;
+
+function Row({ label, note, children, className }: { label: ReactNode; note?: ReactNode; children?: ReactNode; className?: string }) {
+  return (
+    <div className={`set-row${className ? ` ${className}` : ""}`}>
+      <div className="set-row-text">
+        <span className="set-row-label">{label}</span>
+        {note && <span className="set-row-note">{note}</span>}
       </div>
+      {children && <div className="set-row-control">{children}</div>}
     </div>
   );
 }
 
-function ConfigFile({ config }: { config: Config | null }) {
-  const [path, setPath] = useState<string | null>(null);
-  const [issues, setIssues] = useState<ConfigIssue[]>([]);
-  useEffect(() => {
-    rpcParsed("status", statusSchema)
-      .then((s) => setPath(`${s.data_dir}/config.toml`))
-      .catch(() => setPath(null));
-  }, []);
-  useEffect(() => {
-    rpcParsed("config_check", z.array(configIssueSchema))
-      .then(setIssues)
-      .catch(() => setIssues([]));
-  }, [config]);
+function SwitchRow({ label, note, checked, onChange }: { label: string; note: string; checked: boolean; onChange: (next: boolean) => void }) {
   return (
-    <div className="settings-file">
-      <span className="faint">configuration</span>
-      <span className="mono settings-path" title={path ?? undefined}>
-        {path ?? "config.toml"}
-      </span>
-      {issues.length > 0 && (
-        <Button variant="link" onClick={() => setState({ dialog: { kind: "config-check" } })}>
-          {issues.length} {issues.length === 1 ? "issue" : "issues"}
-        </Button>
-      )}
-      <Button size="sm" onClick={openConfigFile}>
-        open file
-      </Button>
-      <IconButton label="Close settings" onClick={() => setUi({ view: getState().ui.activeWorktreeId ? "worktree" : "home" })}>
-        <X className="icon" />
-      </IconButton>
-    </div>
+    <Row label={label} note={note}>
+      <Switch aria-label={label} checked={checked} onCheckedChange={onChange} />
+    </Row>
   );
 }
 
-function Row({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
+function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <>
-      <label>{label}</label>
-      <div className="settings-control">{children}</div>
-      {note && <div className="settings-note">{note}</div>}
-    </>
+    <section className="set-group">
+      <h3 className="set-group-title">{title}</h3>
+      {children}
+    </section>
   );
 }
 
-function TextField({ label, value, placeholder, onCommit }: { label: string; value: string; placeholder?: string; onCommit: (text: string) => void }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  const commit = () => draft !== value && onCommit(draft);
-  return <input className="mono" aria-label={label} value={draft} placeholder={placeholder} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />;
-}
+const LOOK_CHOICES: readonly { look: Look; name: string; about: string }[] = [
+  { look: "herdr", name: "Herdr", about: "two grounds, pills, tinted selection" },
+  { look: "slab", name: "Slab", about: "one ground, square, inverted selection" },
+];
 
-function Stepper({ label, value, min, max, unit = "", onChange }: { label: string; value: number; min: number; max: number; unit?: string; onChange: (next: number) => void }) {
+function LookCard({ look, name, about, selected, onPick }: { look: Look; name: string; about: string; selected: boolean; onPick: () => void }) {
   return (
-    <span className="stepper">
-      <IconButton label={`Decrease ${label}`} disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))}>
-        <Minus className="icon" />
-      </IconButton>
-      <span className="value">
-        {value}
-        {unit}
-      </span>
-      <IconButton label={`Increase ${label}`} disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))}>
-        <Plus className="icon" />
-      </IconButton>
-    </span>
-  );
-}
-
-function ColorField({ token, value, overridden }: { token: Token; value: string; overridden: boolean }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  useEffect(() => {
-    if (draft === value) return;
-    const timer = window.setTimeout(() => setConfig(`theme.${token}`, draft), 300);
-    return () => window.clearTimeout(timer);
-  }, [draft]);
-  return (
-    <div className={`token${overridden ? " overridden" : ""}`}>
-      <input type="color" aria-label={token} value={draft} onChange={(e) => setDraft(e.target.value)} />
-      <span className="mono">{token}</span>
-      {overridden && (
-        <Button variant="link" onClick={() => setConfig(`theme.${token}`, null)}>
-          reset
-        </Button>
-      )}
-    </div>
-  );
-}
-
-function ThemeCard({ theme, selected, focusable, onPick }: { theme: ThemeFile; selected: boolean; focusable: boolean; onPick: () => void }) {
-  const { palette: p } = resolveTheme({ name: theme.name, light: theme.name, dark: theme.name, colors: {} }, theme.scheme === "dark", [theme]);
-  return (
-    <Button variant="ghost" role="radio" aria-checked={selected} className="theme-card" tabIndex={focusable ? 0 : -1} onClick={onPick} data-theme-name={theme.name} data-insight={`Theme ${theme.name}`}>
-      <span className="theme-swatch" style={{ background: p.bg, color: p.fg, boxShadow: `inset 0 0 0 1px ${p.border}` }} aria-hidden>
-        <span className="theme-swatch-chrome" style={{ background: p.surface }}>
-          <i style={{ background: p.working }} />
-          <i style={{ background: p.waiting }} />
+    <button type="button" role="radio" aria-checked={selected} className="look-card" data-look-card={look} onClick={onPick}>
+      <span className="look-preview" aria-hidden>
+        <span className="look-preview-side">
+          <i />
+          <i />
+          <i />
         </span>
-        <span className="theme-swatch-text">Aa</span>
-        <span className="theme-swatch-accent" style={{ background: p.accent }} />
+        <span className="look-preview-pane" />
       </span>
-      <span className="theme-card-label">
-        {theme.label}
-        {!theme.builtin && <span className="theme-card-own">yours</span>}
+      <span className="look-card-name">
+        <span>{name}</span>
+        <span className="look-card-about">{about}</span>
+        {selected && <Check className="icon look-card-check" aria-hidden />}
       </span>
-    </Button>
+    </button>
   );
 }
 
-function ThemePicker({ label, themes, value, onPick }: { label: string; themes: ThemeFile[]; value: string; onPick: (name: string) => void }) {
+function ThemeCard({ theme, selected, mine, onPick }: { theme: ThemeFile; selected: boolean; mine: boolean; onPick: () => void }) {
+  const { palette: p } = resolveTheme({ name: theme.name, light: theme.name, dark: theme.name, colors: {}, look: null }, theme.scheme === "dark", [theme]);
+  return (
+    <button type="button" role="radio" aria-checked={selected} className="theme-card" data-theme-name={theme.name} onClick={onPick} data-insight={`Theme ${theme.name}`}>
+      <span className="theme-preview" style={{ background: p.surface }} aria-hidden>
+        <span className="theme-preview-side" style={{ background: p.bg }} />
+        <span className="theme-preview-lines">
+          <i style={{ background: p.accent, width: "80%" }} />
+          <i style={{ background: p.border_strong, width: "55%" }} />
+          <i style={{ background: p.border_strong, width: "70%" }} />
+          <i style={{ background: p.success, width: "40%" }} />
+        </span>
+      </span>
+      <span className="theme-card-name">
+        <span>{theme.label}</span>
+        {mine && <span className="theme-card-own">yours</span>}
+        {selected && <Check className="icon theme-card-check" aria-hidden />}
+      </span>
+    </button>
+  );
+}
+
+function ThemeRow({ label, themes, value, onPick, extra }: { label: string; themes: ThemeFile[]; value: string; onPick: (name: string) => void; extra?: ReactNode }) {
   const pick = (name: string) => {
     track("theme.picked", { theme: name });
     onPick(name);
   };
-  const move = (e: React.KeyboardEvent<HTMLDivElement>) => {
+  const move = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!step || themes.length === 0) return;
     e.preventDefault();
     const at = Math.max(0, themes.findIndex((t) => t.name === value));
     const next = themes[(at + step + themes.length) % themes.length];
-    const group = e.currentTarget;
     pick(next.name);
-    group.querySelector<HTMLElement>(`[data-theme-name="${next.name}"]`)?.focus();
+    e.currentTarget.querySelector<HTMLElement>(`[data-theme-name="${next.name}"]`)?.focus();
   };
   return (
-    <div className="theme-grid" role="radiogroup" aria-label={label} onKeyDown={move}>
-      {themes.map((t, i) => (
-        <ThemeCard key={t.name} theme={t} selected={t.name === value} focusable={i === Math.max(0, themes.findIndex((x) => x.name === value))} onPick={() => pick(t.name)} />
-      ))}
-    </div>
+    <>
+      <span className="theme-row-label">{label}</span>
+      <div className="theme-row" role="radiogroup" aria-label={`${label} theme`} onKeyDown={move}>
+        {themes.map((t) => (
+          <ThemeCard key={t.name} theme={t} selected={t.name === value} mine={!t.builtin} onPick={() => pick(t.name)} />
+        ))}
+        {extra}
+      </div>
+    </>
   );
 }
 
@@ -192,113 +241,125 @@ function AppearanceSection({ config }: { config: Config }) {
   const resolved = useResolvedTheme();
   const zoom = useStore((s) => s.ui.appearance.zoom);
   const themes = useStore((s) => s.themes);
-  const system = theme.name === "system";
+  const follow = theme.name === "system";
   const ofScheme = (scheme: string) => themes.filter((t) => t.scheme === scheme);
+  const pickIn = (key: "dark" | "light") => (name: string) => setConfig(follow ? `theme.${key}` : "theme.name", name);
+  const accentSet = typeof theme.colors?.accent === "string";
+  const folder = (
+    <button type="button" className="theme-card theme-folder" onClick={openThemesFolder}>
+      <Plus className="icon" aria-hidden />
+      Open themes folder
+    </button>
+  );
   return (
-    <div className="settings-grid">
-      <Row label="follow macOS" note="switches between the two themes with the macOS appearance">
-        <label className="check">
-          <input type="checkbox" checked={system} onChange={(e) => setConfig("theme.name", e.target.checked ? "system" : resolved.id)} /> a light and a dark theme
-        </label>
-      </Row>
-      {system ? (
-        <>
-          <Row label="light theme">
-            <ThemePicker label="Light theme" themes={ofScheme("light")} value={theme.light} onPick={(v) => setConfig("theme.light", v)} />
-          </Row>
-          <Row label="dark theme">
-            <ThemePicker label="Dark theme" themes={ofScheme("dark")} value={theme.dark} onPick={(v) => setConfig("theme.dark", v)} />
-          </Row>
-        </>
-      ) : (
-        <Row label="theme">
-          <ThemePicker label="Theme" themes={themes} value={theme.name} onPick={(v) => setConfig("theme.name", v)} />
-        </Row>
-      )}
-      <Row label="your themes" note="a CSS file in the themes folder becomes a theme here as soon as you save it">
-        <Button variant="link" onClick={openThemesFolder}>
-          Open themes folder
-        </Button>
-      </Row>
-      <Row label="colors" note="a color here overrides the theme, in [theme]">
-        <div className="token-grid">
-          {TOKENS.map((t) => (
-            <ColorField key={t} token={t} value={resolved.palette[t]} overridden={t in theme.colors} />
+    <>
+      <Group title="Look: shape, spacing and layout">
+        <div className="look-cards" role="radiogroup" aria-label="Look">
+          {LOOK_CHOICES.map((c) => (
+            <LookCard key={c.look} {...c} selected={resolved.look === c.look} onPick={() => setConfig("theme.look", c.look)} />
           ))}
         </div>
-      </Row>
-      <Row label="zoom" note="⌘ + and ⌘ − zoom the window; ⌘ 0 resets. zoom is per window, not in config.toml">
-        <span className="stepper">
-          <IconButton label="Zoom out" onClick={() => applyZoom("out")}>
-            <Minus className="icon" />
-          </IconButton>
-          <span className="value">{Math.round(zoom * 100)}%</span>
-          <IconButton label="Zoom in" onClick={() => applyZoom("in")}>
-            <Plus className="icon" />
-          </IconButton>
-          {zoom !== 1 && (
-            <Button variant="link" onClick={() => applyZoom("reset")}>
-              reset
+        <p className="settings-note">Any look works with any theme. A theme can still suggest one with look: in its header; the choice here wins.</p>
+      </Group>
+      <Group title="Theme: colours and fonts">
+        <SwitchRow label="Follow macOS" note="Use the light theme by day and the dark theme by night." checked={follow} onChange={(on) => setConfig("theme.name", on ? "system" : resolved.id)} />
+        <div className="theme-rows">
+          <ThemeRow label="Dark" themes={ofScheme("dark")} value={follow ? theme.dark : theme.name} onPick={pickIn("dark")} />
+          <ThemeRow label="Light" themes={ofScheme("light")} value={follow ? theme.light : theme.name} onPick={pickIn("light")} extra={folder} />
+        </div>
+      </Group>
+      <Group title="Colours and size">
+        <Row label="Accent" note="Overrides the theme's accent. Reset brings the theme's back.">
+          <AccentField value={resolved.palette.accent} />
+          {accentSet && (
+            <Button variant="link" onClick={() => setConfig("theme.accent", null)}>
+              Reset
             </Button>
           )}
-        </span>
-      </Row>
-    </div>
+        </Row>
+        <Row label="Zoom" note="The whole window, text and terminal together.">
+          <span className="stepper">
+            <IconButton label="Zoom out" onClick={() => applyZoom("out")}>
+              <Minus className="icon" />
+            </IconButton>
+            <Button variant="ghost" className="value mono" aria-label="Reset zoom" onClick={() => applyZoom("reset")}>
+              {Math.round(zoom * 100)}%
+            </Button>
+            <IconButton label="Zoom in" onClick={() => applyZoom("in")}>
+              <Plus className="icon" />
+            </IconButton>
+          </span>
+        </Row>
+      </Group>
+    </>
   );
 }
 
-function TerminalSection({ config }: { config: Config }) {
-  const whole = (key: string, label: string) => (text: string) => {
-    const n = Number(text.trim());
-    if (Number.isInteger(n) && n >= 0) setConfig(key, n);
-    else toast({ level: "error", title: `${label} must be a whole number` });
-  };
+function AccentField({ value }: { value: string }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  useEffect(() => {
+    if (draft === value) return;
+    const timer = window.setTimeout(() => setConfig("theme.accent", draft), 300);
+    return () => window.clearTimeout(timer);
+  }, [draft]);
   return (
-    <div className="settings-grid">
-      <Row label="font family">
-        <TextField label="Terminal font family" value={config.font_family} onCommit={(v) => setConfig("terminal.font_family", v.trim() || null)} />
-      </Row>
-      <Row label="font size">
-        <Stepper label="terminal font size" value={config.font_size} min={6} max={72} unit="px" onChange={(v) => setConfig("terminal.font_size", v)} />
-      </Row>
-      <Row label="scrollback" note="lines kept per terminal">
-        <TextField label="Scrollback lines" value={String(config.scrollback_lines)} onCommit={whole("scrollback_lines", "scrollback")} />
-      </Row>
-      <Row label="shell" note="new terminals use this shell">
-        <TextField label="Shell" value={config.shell} onCommit={(v) => setConfig("shell", v.trim() || null)} />
-      </Row>
-      <Row label="predictive echo" note="a terminal on another machine shows typed keys, underlined, before the echo comes back. auto does this when the round trip is slower than 60 ms">
-        <Select<PredictiveEcho>
-          aria-label="Predictive echo"
-          size="sm"
-          value={config.predictive_echo}
-          onValueChange={(v) => setConfig("terminal.predictive_echo", v)}
-          options={[
-            { value: "off", label: "off" },
-            { value: "auto", label: "auto" },
-            { value: "always", label: "always" },
-          ]}
-        />
-      </Row>
-    </div>
+    <label className="accent-field">
+      <input type="color" aria-label="Accent" value={draft} onChange={(e) => setDraft(e.target.value)} />
+      <span className="mono">{draft}</span>
+    </label>
+  );
+}
+
+function NotificationsSection({ config }: { config: Config }) {
+  const n = config.notifications;
+  return (
+    <Group title="Where news reaches you">
+      <SwitchRow label="Desktop notifications" note="When the window is in the background: review requests, questions, crashes." checked={n.desktop} onChange={(v) => setConfig("notifications.desktop", v)} />
+      <SwitchRow label="Chime" note="For review requests only." checked={n.sounds} onChange={(v) => setConfig("notifications.sounds", v)} />
+      <SwitchRow label="Dock badge" note="Counts the Inbox." checked={n.dock_badge} onChange={(v) => setConfig("notifications.dock_badge", v)} />
+      <p className="settings-note">Which news goes where is the matrix on the Feedback board.</p>
+    </Group>
   );
 }
 
 function KeyboardSection({ config }: { config: Config }) {
-  const labels = Object.fromEntries(allActions({ withUnoffered: true }).map((a) => [a.id, a.label]));
+  const [query, setQuery] = useState("");
+  const labels = useMemo(() => Object.fromEntries(allActions({ withUnoffered: true }).map((a) => [a.id, a.label.replace(/\.{3}$|…$/, "")])), []);
+  const rows = shortcutRows(config.keybindings, labels, query);
+  const assign = (id: string, binding: string) => {
+    const other = clashOf(config.keybindings, id, binding);
+    const write = () => swapWrites(config.keybindings, id, binding).reduce<Promise<boolean>>((done, w) => done.then((ok) => ok && setConfig(w.key, w.value)), Promise.resolve(true));
+    if (!other) return void write();
+    const keys = describeBinding(binding);
+    setState({
+      dialog: {
+        kind: "confirm",
+        title: `Give ${keys} to ${labels[id] ?? id}?`,
+        body: `${keys} runs ${labels[other] ?? other} now. ${labels[other] ?? other} gets ${describeBinding(config.keybindings[id])} instead.`,
+        confirmLabel: "Swap",
+        onConfirm: () => void write(),
+      },
+    });
+  };
   return (
-    <div className="settings-keys">
-      <div className="settings-note">click a shortcut, then press the new keys. reset returns to the default.</div>
-      {Object.entries(config.keybindings).map(([id, binding]) => (
-        <KeyRow key={id} id={id} label={labels[id] ?? id} binding={binding} />
-      ))}
-    </div>
+    <Group title="Shortcuts">
+      <input className="settings-search" type="search" aria-label="Search shortcuts" placeholder="Search shortcuts" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <div className="key-rows">
+        {rows.map((r) => (
+          <KeyRow key={r.id} label={r.label} binding={r.binding} onBind={(b) => b !== r.binding && assign(r.id, b)} />
+        ))}
+        {rows.length === 0 && <p className="settings-note">No shortcut matches.</p>}
+      </div>
+      <p className="settings-note">Click a shortcut, press the new keys. A clash names the other command and asks before it swaps.</p>
+      <CopyPrompt prompt={keysPrompt} />
+    </Group>
   );
 }
 
-function KeyRow({ id, label, binding }: { id: string; label: string; binding: string }) {
+function KeyRow({ label, binding, onBind }: { label: string; binding: string; onBind: (binding: string) => void }) {
   const [recording, setRecording] = useState(false);
-  const onKeyDown = (e: React.KeyboardEvent) => {
+  const onKeyDown = (e: ReactKeyboardEvent) => {
     if (!recording) return;
     e.preventDefault();
     e.stopPropagation();
@@ -306,229 +367,220 @@ function KeyRow({ id, label, binding }: { id: string; label: string; binding: st
     const next = bindingFromEvent(e.nativeEvent);
     if (!next) return;
     setRecording(false);
-    if (next !== binding) setConfig(`keybindings.${id}`, next);
+    onBind(next);
   };
   return (
-    <div className="settings-key">
-      <span className="name">{label}</span>
-      <button className={`key-capture${recording ? " recording" : ""}`} aria-label={`Shortcut for ${label}`} onClick={() => setRecording(true)} onBlur={() => setRecording(false)} onKeyDown={onKeyDown}>
-        {recording ? "press keys..." : describeBinding(binding)}
+    <div className="set-row key-row">
+      <span className="set-row-label">{label}</span>
+      <button type="button" className={`key-cap${recording ? " recording" : ""}`} aria-label={`Shortcut for ${label}`} onClick={() => setRecording(true)} onBlur={() => setRecording(false)} onKeyDown={onKeyDown}>
+        {recording ? "press keys…" : describeBinding(binding)}
       </button>
-      <Button variant="link" onClick={() => setConfig(`keybindings.${id}`, null)}>
-        reset
-      </Button>
     </div>
   );
 }
-
-function AgentsSection({ config }: { config: Config }) {
-  const saveArgs = async (name: string, command: string, text: string) => {
-    if (await setConfig(`agents.${name}.command`, command)) setConfig(`agents.${name}.args`, splitList(text, /\s+/));
-  };
-  return (
-    <div className="settings-grid">
-      {Object.entries(config.agents).map(([name, agent]) => (
-        <Fragment key={name}>
-          <Row label={name}>
-            <div className="settings-pair">
-              <TextField label={`${name} command`} value={agent.command} onCommit={(v) => (v.trim() ? setConfig(`agents.${name}.command`, v.trim()) : toast({ level: "error", title: "The command can not be empty" }))} />
-              <TextField label={`${name} arguments`} value={agent.args.join(" ")} placeholder="arguments" onCommit={(v) => saveArgs(name, agent.command, v)} />
-              <Button variant="link" onClick={() => setConfig(`agents.${name}`, null)}>
-                reset
-              </Button>
-            </div>
-          </Row>
-        </Fragment>
-      ))}
-      <div className="settings-note">arguments are separated by spaces</div>
-    </div>
-  );
-}
-
-function NotificationsSection({ config }: { config: Config }) {
-  const n = config.notifications;
-  return (
-    <div className="settings-stack">
-      <label className="check">
-        <input type="checkbox" checked={n.desktop} onChange={(e) => setConfig("notifications.desktop", e.target.checked)} /> desktop notifications while tomo is in the background
-      </label>
-      <label className="check">
-        <input type="checkbox" checked={n.sounds} onChange={(e) => setConfig("notifications.sounds", e.target.checked)} /> sounds for human checkpoints
-      </label>
-    </div>
-  );
-}
-
-const INSIGHT_DAYS = 7;
-
-function InsightsSection() {
-  const [report, setReport] = useState<InsightsReport | null>(null);
-  useEffect(() => {
-    const since_ms = Date.now() - INSIGHT_DAYS * 24 * 3600 * 1000;
-    rpc<InsightsReport>("insights_report", { since_ms }).then(setReport).catch(failToast("Could not read insights"));
-  }, []);
-  if (!report) return <SkeletonRows count={6} label="loading insights" />;
-  const total = report.counts.reduce((n, c) => n + c.count, 0);
-  const top = report.counts.slice(0, 15);
-  const most = Math.max(1, ...top.map((c) => c.count));
-  return (
-    <div className="settings-stack">
-      <p className="settings-note">
-        What was used in the last {INSIGHT_DAYS} days, by you, the CLI, or an agent, recorded on this Mac only. Tomo records named events such as a menu that opened or a command that ran, never a path, a branch, or what you type. Ask an agent, or run <code>tomo insights</code>.
-      </p>
-      {total === 0 ? (
-        <EmptyState title={INSIGHTS_EMPTY.title} detail={INSIGHTS_EMPTY.detail} />
-      ) : (
-        <div className="insight-list">
-          {top.map((c) => (
-            <div key={c.name} className="insight-row">
-              <span className="insight-kind">{Object.keys(c.by_source).join(" ")}</span>
-              <span className="insight-name">{c.name}</span>
-              <span className="insight-bar"><span style={{ width: `${(c.count / most) * 100}%` }} /></span>
-              <span className="insight-count num">{c.count}</span>
-            </div>
-          ))}
-        </div>
-      )}
-      {report.unused.length > 0 && (
-        <>
-          <p className="settings-note">Not used in {INSIGHT_DAYS} days ({report.unused.length}):</p>
-          <p className="insight-unused mono">{report.unused.map((u) => u.replace(/^[a-z]+:/, "")).join("  ·  ")}</p>
-        </>
-      )}
-    </div>
-  );
-}
-
 
 function MachinesSection() {
   const machines = useStore((s) => s.machines);
   const [name, setName] = useState("");
   const [target, setTarget] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ready = name.trim() !== "" && target.trim() !== "" && !busy;
   const add = () => {
+    if (!ready) return;
+    setBusy(true);
     setError(null);
     addMachine(name, target)
       .then(() => {
+        showStatus(`Added ${name.trim()}`);
         setName("");
         setTarget("");
       })
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setBusy(false));
   };
   return (
-    <div className="settings-stack">
-      <p className="settings-note">
-        Another machine that this Tomo reaches over SSH. Its spaces show in the sidebar under its name, and its terminals and agents run there. A key login must work first: run <code>ssh {target.trim() || "me@studio"}</code> once in a terminal.
-      </p>
-      <div className="mod-list">
-        {machines.length === 0 && <EmptyState {...MACHINES_EMPTY} />}
+    <Group title="Machines this Tomo reaches">
+      <div className="machine-rows">
+        <MachineRow name="This Mac" target="local" state={{ text: "here", tone: "quiet", dot: "ok" }} />
         {machines.map((m) => (
-          <div key={m.name} className="mod-list-row machine-row" title={machineTitle(m)}>
-            <span className="mod-list-name">{m.name}</span>
-            <span className="mod-list-where">{STATE_TEXT[m.state]}</span>
-            <p className="mod-list-about">
-              <span className="mono">{m.target}</span>
-              {m.problem ? <span className="danger"> · {m.problem}</span> : m.version ? ` · Tomo ${m.version}` : ""}
-            </p>
-          </div>
+          <MachineRow key={m.name} name={m.name} target={m.target} state={machineState(m)} title={m.problem ?? undefined} />
         ))}
       </div>
-      <div className="field-row">
-        <input aria-label="Machine name" value={name} placeholder="studio" onChange={(e) => setName(e.target.value)} />
+      <div className="machine-add">
+        <input aria-label="Machine name" value={name} placeholder="name" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
         <input aria-label="SSH target" className="mono" value={target} placeholder="me@studio.local" onChange={(e) => setTarget(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
-        <Button disabled={!name.trim() || !target.trim()} onClick={add}>
+        <Button disabled={!ready} onClick={add}>
           Add
         </Button>
       </div>
       {error && <InlineError>{error}</InlineError>}
-    </div>
+      <CopyPrompt prompt={machinePrompt(target)} />
+    </Group>
   );
 }
 
-function AddonsSection() {
-  const addons = addonSummaries();
+function MachineRow({ name, target, state, title }: { name: string; target: string; state: ReturnType<typeof machineState>; title?: string }) {
   return (
-    <div className="settings-stack">
-      <p className="settings-note">Tomo's own views are core. Everything below is an addon, and each one fills the slots core leaves open.</p>
-      <div className="addon-list">
-        {addons.map((a) => (
-          <div key={a.id} className="addon-row">
-            <span className="addon-name">{a.label}</span>
-            <span className="addon-slots num">{a.slots} slots</span>
-            <p className="addon-desc">{a.description}</p>
-          </div>
-        ))}
+    <div className="set-row machine-row" title={title}>
+      <span className="machine-dot" data-tone={state.dot} aria-hidden />
+      <div className="set-row-text">
+        <span className="set-row-label">{name}</span>
+        <span className="set-row-note mono">{target}</span>
       </div>
-      {addons.length === 0 ? (
-        <p className="settings-note">No addons yet. docs/addons.md shows how to write one.</p>
-      ) : (
-        <p className="settings-note">{addons.length} addons loaded.</p>
-      )}
+      <span className="machine-state" data-tone={state.tone}>
+        {state.text}
+      </span>
     </div>
   );
 }
 
 function IntegrationsSection({ config }: { config: Config }) {
   return (
-    <div className="settings-stack">
-      <div className="settings-grid">
-        <Row label="editor" note="{path} is replaced with the file or folder">
-          <TextField label="Editor command" value={config.editor_command.join(" ")} onCommit={(v) => setConfig("editor_command", splitList(v, /\s+/))} />
-        </Row>
-      </div>
-      <IntegrationStatusList />
-    </div>
+    <Group title="Editor and agent hooks">
+      <Row label="Editor" note={'Opens files and "Open in" from Tomo.'}>
+        <EditorField value={config.editor_command} />
+      </Row>
+      <AgentHooks />
+    </Group>
   );
 }
 
-/** Agent hook status with an install button. Also used by the integration status dialog. */
-export function IntegrationStatusList() {
-  const [items, setItems] = useState<IntegrationStatus[] | null>(null);
+/** One row per agent: its hooks installed, or not with an Install button, then the prompt that installs the rest. */
+export function AgentHooks() {
+  const [nonce, setNonce] = useState(0);
   const [busy, setBusy] = useState(false);
-  const load = () =>
-    rpcParsed("integrations_status", z.array(integrationStatusSchema))
-      .then(setItems)
-      .catch((e) => {
-        failToast("Integration status failed")(e);
-        setItems([]);
-      });
-  useEffect(() => {
-    load();
-  }, []);
-  const install = async () => {
+  const status = useDaemon("integrations_status", z.array(integrationStatusSchema), undefined, [nonce]);
+  const list = loadedOr(status, [] as IntegrationStatus[]);
+  const prompt = hooksPrompt(list);
+  const install = () => {
     setBusy(true);
-    try {
-      await rpc("integrations_install");
-      showStatus("Hooks installed");
-      await load();
-    } catch (e) {
-      failToast("Hook install failed")(e);
-    } finally {
-      setBusy(false);
-    }
+    rpc("integrations_install")
+      .then(() => showStatus("Hooks installed"))
+      .catch(failToast("Hooks not installed"))
+      .finally(() => {
+        setBusy(false);
+        setNonce((n) => n + 1);
+      });
   };
   return (
     <>
-      <div className="dialog-list">
-        {items === null && <div className="faint">checking...</div>}
-        {items?.map((i) => (
-          <div key={i.kind} className="dialog-row" title={i.binary ?? "binary not found"}>
-            <span className={`state state-${i.level}`} />
-            <span className="name">{i.kind}</span>
-            <span className="detail">
-              {i.level.replace("_", " ")}
-              {i.reason ? ` · ${i.reason}` : ""}
-              {i.lifecycle ? "" : " · no lifecycle"}
-              {i.resume ? "" : " · no resume"}
+      {status === "failed" && <InlineError>Tomo could not read the hook status.</InlineError>}
+      {AGENT_ORDER.flatMap((kind) => list.filter((i) => i.kind === kind)).map((i) => {
+        const state = hookState(i);
+        return (
+          <Row key={i.kind} label={`${agentName(i.kind)} hooks`} className="hook-state-row">
+            <span className="hook-state" data-state={state.replace(" ", "-")} title={i.reason ?? i.binary ?? undefined}>
+              {state}
             </span>
+            {state === "not installed" && (
+              <Button size="sm" disabled={busy} onClick={install}>
+                Install
+              </Button>
+            )}
+          </Row>
+        );
+      })}
+      <p className="settings-note">
+        Hooks are how Tomo knows an agent is working, waiting or done.{" "}
+        <Button variant="link" onClick={() => setState({ dialog: { kind: "hook-log" } })}>
+          Hook log
+        </Button>
+      </p>
+      {prompt && <CopyPrompt prompt={prompt} />}
+    </>
+  );
+}
+
+function EditorField({ value }: { value: string[] }) {
+  const text = value.join(" ");
+  const [draft, setDraft] = useState(text);
+  useEffect(() => setDraft(text), [text]);
+  const commit = () => draft.trim() !== text && setConfig("editor_command", splitList(draft, /\s+/));
+  return <input className="mono editor-field" aria-label="Editor command" value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />;
+}
+
+const WEEK_MS = 7 * 24 * 3600 * 1000;
+
+function InsightsSection() {
+  const [now] = useState(() => Date.now());
+  const events = useDaemon("activity_list", z.array(activityEventSchema), { limit: 5000, before_ms: null, worktree_id: null, needs_me: false }, []);
+  if (events === "loading") return <p className="settings-note">Reading the last seven days</p>;
+  if (events === "failed") return <InlineError>Tomo could not read the activity of the last seven days.</InlineError>;
+  const time = agentTime(events, now - WEEK_MS, now);
+  const used = AGENT_ORDER.filter((k) => time[k] > 0).sort((a, b) => time[b] - time[a]);
+  const most = Math.max(1, ...used.map((k) => time[k]));
+  const unused = unusedAgents(time);
+  return (
+    <Group title="The last seven days">
+      <div className="usage-bars">
+        {used.map((k) => (
+          <div key={k} className="usage-bar" data-agent={k}>
+            <span className="usage-name">{agentName(k)}</span>
+            <span className="usage-track" aria-hidden>
+              <span style={{ width: `${(time[k] / most) * 100}%` }} />
+            </span>
+            <span className="usage-value mono">{hoursLabel(time[k])}</span>
           </div>
         ))}
       </div>
-      <div>
-        <Button size="sm" disabled={busy} onClick={install}>
-          {busy ? "installing..." : "install hooks"}
-        </Button>
+      {used.length === 0 && <p className="settings-note">No agent ran this week.</p>}
+      {unused && <p className="settings-note">{unused}</p>}
+      <p className="settings-note">Recorded on this Mac only. Run tomo insights for the features you use.</p>
+    </Group>
+  );
+}
+
+function ConfigSection({ config, issues, path }: { config: Config; issues: ConfigIssue[]; path: string }) {
+  const [request, setRequest] = useState("");
+  const rows = configRows(config, issues);
+  return (
+    <Group title="Everything else: config.toml, changed by an agent">
+      <div className="config-split">
+        <div className="config-list mono" role="table" aria-label="config.toml">
+          {rows.map((r) => (
+            <div key={r.key} role="row" className="config-line" data-problem={r.problem ? "" : undefined}>
+              <span role="cell" className="config-key">
+                {r.key}
+              </span>
+              <span role="cell" className="config-value">
+                {r.problem ?? r.value}
+              </span>
+            </div>
+          ))}
+        </div>
+        <div className="config-ask">
+          <p className="settings-note">Terminal, agents, addons, sleep, editor: set once, rarely touched, and easier to say than to find. They are shown here read-only, so you can see what is set, and changed by asking.</p>
+          <div className="ask-field">
+            <input className="ask-input" aria-label="What to change" value={request} placeholder="let idle agents sleep after 2 hours" onChange={(e) => setRequest(e.target.value)} />
+            <CopyRequest text={request.trim() ? configPrompt(request, path) : null} />
+          </div>
+          <p className="settings-note">Type what you want; Copy prompt wraps it with the file's path and where the config docs are, ready to paste into any agent. The change shows here as soon as the file saves; a bad value lands in the issues count, not in a broken app.</p>
+          <div className="config-actions">
+            <Button onClick={openConfigFile}>Open file</Button>
+            {issues.length > 0 && (
+              <Button className="issue-count" onClick={() => setState({ dialog: { kind: "config-check" } })}>
+                {issueCount(issues.length)}
+              </Button>
+            )}
+          </div>
+        </div>
       </div>
-    </>
+    </Group>
+  );
+}
+
+function CopyRequest({ text }: { text: string | null }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  const copy = () => text && navigator.clipboard.writeText(text).then(() => setCopied(true), failToast("Prompt not copied"));
+  return (
+    <Button variant="default" size="sm" disabled={!text} title={text ?? undefined} onClick={copy}>
+      {copied ? "Copied" : "Copy prompt"}
+    </Button>
   );
 }

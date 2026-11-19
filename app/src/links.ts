@@ -44,3 +44,19 @@ export function candidatePaths(path: string, cwd: string, root: string | null, h
   const paths = bases.map((base) => resolvePath(path, base, home)).filter((p): p is string => p !== null);
   return [...new Set(paths)];
 }
+
+/** Where a ⌘-click on a link goes: the browser, a Tomo tab, the external editor here, or the editor on another machine. */
+export type LinkTarget = { kind: "browser" } | { kind: "tomo" } | { kind: "editor"; editor: string } | { kind: "machine"; editor: string; machine: string };
+
+const at = (link: TermLink): string => (link.kind === "file" && link.line ? `line ${link.line}` : "it");
+
+/** The tip that shows while ⌘ is held over a link, such as `⌘-click opens line 42 in Zed`. */
+export function linkTip(link: TermLink, target: LinkTarget): string {
+  if (link.kind === "url" || target.kind === "browser") {
+    const host = link.kind === "url" ? link.url.replace(/^https?:\/\//, "").split("/")[0] : "it";
+    return `⌘-click opens ${host} ↗`;
+  }
+  if (target.kind === "tomo") return `⌘-click opens ${at(link)} in Tomo`;
+  if (target.kind === "machine") return `⌘-click opens ${at(link)} in ${target.editor} on ${target.machine}`;
+  return `⌘-click opens ${at(link)} in ${target.editor}`;
+}

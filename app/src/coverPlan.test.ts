@@ -15,8 +15,8 @@ describe("which cover a change gets", () => {
     expect(coversFor(scene({ tabId: null, tabIds: [] }), scene())).toEqual([{ kind: "cover", target: { kind: "layout" }, style: "aperture" }]);
   });
 
-  it("masks the old tab away from the pointer for a new tab, and surfaces the next tab after a close with silk", () => {
-    expect(coversFor(scene(), scene({ tabId: "t4", tabIds: ["t1", "t2", "t3", "t4"] }))).toEqual([{ kind: "swap", fromTabId: "t1", style: "iris", fromPointer: true, fallback: "aperture" }]);
+  it("opens a new tab's pane with the aperture from the pointer, and surfaces the next tab after a close with silk", () => {
+    expect(coversFor(scene(), scene({ tabId: "t4", tabIds: ["t1", "t2", "t3", "t4"] }))).toEqual([{ kind: "cover", target: { kind: "layout" }, style: "aperture", fromPointer: true }]);
     expect(coversFor(scene({ tabId: "t2" }), scene({ tabId: "t1", tabIds: ["t1", "t3"] }))).toEqual([{ kind: "cover", target: { kind: "layout" }, style: "silk" }]);
   });
 
@@ -25,7 +25,7 @@ describe("which cover a change gets", () => {
     expect(coversFor(scene({ tabId: "t3" }), scene({ tabId: "t1" }))).toEqual([{ kind: "swap", fromTabId: "t3", style: "sweep", reverse: true, fallback: "halftone" }]);
   });
 
-  it("covers a new split pane, and a pane that falls asleep or wakes", () => {
+  it("covers a pane that takes the place of the old one in its tab, and a pane that falls asleep or wakes", () => {
     expect(coversFor(scene(), scene({ leaves: ["p1", "p2"] }))).toEqual([{ kind: "cover", target: { kind: "pane", paneId: "p2" }, style: "halftone" }]);
     expect(coversFor(scene(), scene({ asleep: ["p1"] }))).toEqual([{ kind: "cover", target: { kind: "pane", paneId: "p1" }, style: "silk" }]);
     expect(coversFor(scene({ asleep: ["p1"] }), scene())).toEqual([{ kind: "cover", target: { kind: "pane", paneId: "p1" }, style: "silk" }]);

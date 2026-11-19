@@ -156,6 +156,8 @@ pub fn poll_once(daemon: &Arc<Daemon>, inner: &mut Inner, force_full: bool) {
         }
     }
 
+    Daemon::emit_plain_names(inner);
+
     let expired: Vec<AgentPresence> = inner
         .agents
         .values()

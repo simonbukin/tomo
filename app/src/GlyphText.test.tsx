@@ -43,6 +43,13 @@ describe("glyph text", () => {
     expect(container.querySelector(".glyph-letter")).toBeNull();
   });
 
+  it("changes a quiet text in place, with no letter boxes", () => {
+    const { container, rerender } = render(<GlyphText text="4m" />);
+    rerender(<GlyphText text="5m" quiet />);
+    expect(container.textContent).toBe("5m");
+    expect(container.querySelector(".glyph-letter")).toBeNull();
+  });
+
   it("hides the changing letters from assistive technology and says the final text once", () => {
     const { container, rerender } = render(<GlyphText text="Kanazawa" />);
     rerender(<GlyphText text="Hakone" />);

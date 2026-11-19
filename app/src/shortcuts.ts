@@ -22,10 +22,44 @@ export function useShortcuts(): (id: string) => string | undefined {
   return (id) => chordFor(id, effectiveBindings(config ?? {}));
 }
 
+/** The groups of the shortcut sheet, in its order: where you go, what you make, tabs, the layout, the editor. */
+export type SheetGroup = "Go" | "Make" | "Tabs" | "Layout" | "Editor" | "More";
+
+export const SHEET_ORDER: readonly SheetGroup[] = ["Go", "Make", "Tabs", "Layout", "Editor", "More"];
+
+const SHEET_OF_GROUP: Record<CommandGroup, SheetGroup> = { Navigation: "Go", Spaces: "Make", Worktrees: "Make", Agents: "Make", Tabs: "Tabs", Panes: "Tabs", Editor: "Editor", General: "More" };
+
+const SHEET_OF_ID: Record<string, SheetGroup> = {
+  palette: "Go",
+  keyboard_shortcuts: "Go",
+  open_file: "Go",
+  settings: "Go",
+  next_tab: "Go",
+  prev_tab: "Go",
+  new_tab: "Make",
+  reopen_tab: "Make",
+  toggle_left_sidebar: "Layout",
+  toggle_right_sidebar: "Layout",
+  zoom_in: "Layout",
+  zoom_out: "Layout",
+  zoom_reset: "Layout",
+};
+
+/** The short names of the sheet, where a command's own label says more than a key needs. */
+const SHEET_LABEL: Record<string, string> = {
+  toggle_left_sidebar: "Sidebar",
+  toggle_right_sidebar: "Right panel",
+  next_needs_you: "Next that needs you",
+  create_worktree: "New worktree",
+  new_space: "New space",
+};
+
+export const sheetGroupOf = (id: string, group: CommandGroup | undefined): SheetGroup => SHEET_OF_ID[id] ?? (id.startsWith("layout_") ? "Layout" : SHEET_OF_GROUP[group ?? "General"]);
+
 export interface ShortcutRow {
   id: string;
   label: string;
-  group: CommandGroup;
+  group: SheetGroup;
   binding: string;
   chord: string;
 }
@@ -33,7 +67,7 @@ export interface ShortcutRow {
 export function shortcutRows(commands: Pick<Action, "id" | "label" | "group">[], bindings: Record<string, string>): ShortcutRow[] {
   return commands
     .filter((c) => bindings[c.id])
-    .map((c) => ({ id: c.id, label: c.label, group: c.group ?? "General", binding: bindings[c.id], chord: describeBinding(bindings[c.id]) }));
+    .map((c) => ({ id: c.id, label: SHEET_LABEL[c.id] ?? c.label.replace(/(\.\.\.|…)$/, ""), group: sheetGroupOf(c.id, c.group), binding: bindings[c.id], chord: describeBinding(bindings[c.id]) }));
 }
 
 export function filterShortcuts(rows: ShortcutRow[], query: string): ShortcutRow[] {
@@ -44,8 +78,8 @@ export function filterShortcuts(rows: ShortcutRow[], query: string): ShortcutRow
   });
 }
 
-export function groupShortcuts(rows: ShortcutRow[]): { group: CommandGroup; rows: ShortcutRow[] }[] {
-  return GROUP_ORDER.map((group) => ({ group, rows: rows.filter((r) => r.group === group) })).filter((g) => g.rows.length > 0);
+export function groupShortcuts(rows: ShortcutRow[]): { group: SheetGroup; rows: ShortcutRow[] }[] {
+  return SHEET_ORDER.map((group) => ({ group, rows: rows.filter((r) => r.group === group) })).filter((g) => g.rows.length > 0);
 }
 
 /** True for a bare `?` outside a terminal and outside anything that takes text. */

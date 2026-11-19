@@ -1,0 +1,208 @@
+/* Settings, the agent handoff, and the dialogs: New worktree, Add a repository, the confirm and Diagnostics.
+ * The structure is shared; slab draws it square on one ground, herdr rounds it and puts the fields on the lit ground. */
+
+/* ---- the page: a section list on the left, the section on the right, a head row that names config.toml */
+.settings-page { display: grid; grid-template-columns: 230px minmax(0, 1fr); height: 100%; min-height: 0; background: var(--chrome); color: var(--fg); }
+.settings-side { display: flex; flex-direction: column; min-height: 0; box-shadow: inset -1px 0 0 var(--line); }
+.settings-side-head { display: flex; align-items: center; flex: none; height: 52px; padding: 0 20px; font-size: var(--fs-3); font-weight: 500; }
+.settings-nav { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 10px 10px; }
+.settings-nav > .glide { border-radius: var(--row-radius); }
+.settings-nav > .glide[data-ready] { transition: transform var(--dur-select) var(--ease-out), height var(--dur-select) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
+.settings-tab { position: relative; z-index: 1; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 10px; justify-content: stretch; align-items: center; height: 32px; padding: 0 10px; border-radius: var(--row-radius); background: none; color: var(--fg-1); font-size: var(--fs-2); font-weight: 400; text-align: left; transition: color var(--dur-select) var(--ease-out); }
+.settings-tab:not([aria-current]):hover { background: var(--bg-1); }
+.settings-tab[aria-current="page"], .settings-tab[aria-current="page"]:hover { background: none; color: var(--select-fg); }
+.settings-tab .icon { width: 14px; height: 14px; }
+.settings-tab-badge { font-size: var(--fs-0); color: var(--waiting); }
+.settings-tab[aria-current="page"] .settings-tab-badge { color: inherit; }
+.settings-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.settings-head { display: flex; align-items: center; flex: none; gap: 10px; height: 52px; padding: 0 24px; box-shadow: inset 0 -1px 0 var(--line); }
+.settings-title { margin: 0; font-size: var(--fs-3); font-weight: 500; }
+.settings-path { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-0); color: var(--fg-3); user-select: text; }
+.settings-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 24px; padding: 20px 24px 32px; animation: settings-in var(--dur-open) var(--ease-out); }
+.settings-body > * { max-width: 960px; }
+@keyframes settings-in { from { opacity: 0; translate: 0 4px; } }
+@media (prefers-reduced-motion: reduce) { .settings-body { animation: none; } }
+
+/* ---- a group is a small grey title over rows; a row is a label with a short line under it, and its control */
+.set-group { display: flex; flex-direction: column; }
+.set-group-title { margin: 0 0 6px; font-size: var(--fs-1); font-weight: 500; color: var(--fg-3); }
+.set-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 20px; align-items: center; padding: 11px 0; box-shadow: inset 0 -1px 0 var(--line); font-size: var(--fs-2); }
+.set-row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.set-row-label { color: var(--fg); }
+.set-row-note { font-size: var(--fs-1); color: var(--fg-3); }
+.set-row-control { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); }
+.settings-note { margin: var(--sp-2) 0 0; font-size: var(--fs-1); line-height: 1.5; color: var(--fg-3); }
+.settings-note .btn-link { font-size: inherit; color: var(--fg-2); text-decoration: underline; text-underline-offset: 2px; }
+.settings-body :is(input:not([type="checkbox"], [type="radio"], [type="color"]), select) { height: var(--u); background-color: var(--bg); font-size: var(--fs-1); }
+
+/* ---- a switch saves at once. Slab draws it square, herdr as a pill. */
+.switch { position: relative; display: inline-block; flex: none; width: 30px; height: 18px; min-height: 0; padding: 0; border-radius: var(--radius-sm); background: var(--line-strong); cursor: pointer; transition: background-color var(--dur-select) var(--ease-out); }
+.switch:hover { background: var(--line-strong); }
+.switch-thumb { position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: inherit; background: var(--fg-3); transition: translate var(--dur-select) var(--ease-out), background-color var(--dur-select) var(--ease-out); }
+.switch[data-checked], .switch[data-checked]:hover { background: var(--accent); }
+.switch[data-checked] .switch-thumb { translate: 12px 0; background: var(--bg); }
+.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---- Appearance: two look cards, then theme cards in a Dark and a Light row */
+.look-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 300px)); gap: 14px; padding-top: 4px; }
+.look-card, .theme-card { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; height: auto; padding: 0; overflow: hidden; border-radius: var(--radius-md); background: none; box-shadow: inset 0 0 0 1px var(--line); font-size: var(--fs-1); font-weight: 400; text-align: left; transition: box-shadow var(--dur-select) var(--ease-out); }
+.look-card:hover, .theme-card:hover { background: none; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.look-card[aria-checked="true"], .theme-card[aria-checked="true"] { box-shadow: 0 0 0 2px var(--accent); }
+.look-card:focus-visible, .theme-card:focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; }
+.look-preview { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 10px; height: 96px; padding: 12px; background: var(--bg); }
+.look-preview-side { display: flex; flex-direction: column; }
+.look-preview-side > i { display: block; }
+[data-look-card="herdr"] { --card-chrome: color-mix(in srgb, var(--bg) 66%, black); }
+[data-look-card="herdr"] .look-preview-side { gap: 5px; padding: 6px; border-radius: 8px; background: var(--card-chrome); }
+[data-look-card="herdr"] .look-preview-side > i { height: 12px; border-radius: 5px; }
+[data-look-card="herdr"] .look-preview-side > i:first-child { background: color-mix(in srgb, var(--fg) 9%, transparent); }
+[data-look-card="herdr"] .look-preview-pane { border-radius: 8px; background: var(--card-chrome); box-shadow: inset 0 0 0 1px var(--line); }
+[data-look-card="slab"] .look-preview { gap: 0; }
+[data-look-card="slab"] .look-preview-side { box-shadow: inset -1px 0 0 var(--line-strong); }
+[data-look-card="slab"] .look-preview-side > i { height: 14px; box-shadow: inset 0 -1px 0 var(--line); }
+[data-look-card="slab"] .look-preview-side > i:first-child { background: var(--fg); box-shadow: none; }
+.look-card-name, .theme-card-name { display: flex; align-items: center; gap: var(--sp-2); height: 30px; padding: 0 10px; background: var(--bg); box-shadow: inset 0 1px 0 var(--line); color: var(--fg); white-space: nowrap; }
+.look-card-about, .theme-card-own { overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-0); color: var(--fg-3); }
+.look-card-check, .theme-card-check { flex: none; width: 12px; height: 12px; margin-left: auto; color: var(--accent); }
+.theme-rows { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; column-gap: 24px; row-gap: 12px; padding-top: 14px; }
+.theme-row-label { padding-top: 4px; font-size: var(--fs-2); }
+.theme-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.theme-card { width: 150px; }
+.theme-preview { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 8px; height: 78px; padding: 10px; }
+.theme-preview-side { border-radius: min(4px, var(--radius-md)); }
+.theme-preview-lines { display: flex; flex-direction: column; gap: 6px; }
+.theme-preview-lines > i { display: block; height: 4px; border-radius: min(2px, var(--radius-md)); }
+.theme-card.theme-folder { align-items: center; justify-content: center; gap: 6px; height: 110px; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--fg-3); }
+.theme-card.theme-folder:hover { color: var(--fg); }
+.accent-field { display: inline-flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--fs-1); color: var(--fg); cursor: pointer; }
+.accent-field input[type="color"] { width: 14px; height: 14px; padding: 0; border: 0; border-radius: min(4px, var(--radius-md)); background: none; box-shadow: none; cursor: pointer; }
+.accent-field input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.accent-field input[type="color"]::-webkit-color-swatch { border: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 12%, transparent); }
+.stepper { display: inline-flex; align-items: center; height: var(--u); border-radius: var(--control-radius); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.stepper .btn-icon { width: var(--u); height: var(--u); }
+.stepper .value { min-width: 54px; height: var(--u); padding: 0 10px; border-radius: 0; box-shadow: inset 1px 0 0 var(--line-strong), inset -1px 0 0 var(--line-strong); font-size: var(--fs-1); font-weight: 400; color: var(--fg); }
+
+/* ---- Keyboard: search, rows with a key cap, then the handoff */
+.settings-search { width: 100%; max-width: 320px; margin-bottom: 4px; }
+.key-row { padding: 8px 0; }
+.key-cap { height: 20px; min-width: 0; padding: 0 6px; border-radius: var(--radius-sm); background: none; box-shadow: inset 0 0 0 1px var(--line-strong); font-family: var(--mono); font-size: var(--fs-0); font-weight: 400; color: var(--fg-1); }
+.key-cap:hover { background: var(--bg-1); color: var(--fg); }
+.key-cap.recording { color: var(--waiting); box-shadow: inset 0 0 0 1px var(--waiting); }
+
+/* ---- the one agent handoff: the exact prompt in mono and one Copy prompt button */
+.copy-prompt { display: flex; flex-direction: column; gap: var(--sp-2); max-width: 560px; margin-top: var(--sp-3); padding: 10px 12px; border-radius: var(--radius); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+.copy-prompt-head { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-1); color: var(--fg-3); }
+.copy-prompt-head .icon { width: 12px; height: 12px; }
+.copy-prompt-text { margin: 0; font-size: var(--fs-0); line-height: 1.55; color: var(--fg-1); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.copy-prompt-actions { display: flex; gap: 6px; }
+.copy-prompt-actions .btn { height: 26px; }
+
+.machine-row { grid-template-columns: 8px minmax(0, 1fr) auto; column-gap: 10px; }
+.machine-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--fg-3); }
+.machine-dot[data-tone="ok"] { background: var(--success); }
+.machine-dot[data-tone="warn"], .machine-state[data-tone="warn"] { color: var(--waiting); }
+.machine-dot[data-tone="warn"] { background: var(--waiting); }
+.machine-dot[data-tone="danger"] { background: var(--danger); }
+.machine-state { font-size: var(--fs-1); color: var(--fg-3); }
+.machine-state[data-tone="danger"] { color: var(--danger); }
+.machine-add { display: flex; gap: var(--sp-2); max-width: 560px; margin-top: var(--sp-3); }
+.machine-add > input { flex: 1; min-width: 0; }
+.machine-add > input.mono { flex: 1.6; }
+
+.editor-field { width: 160px; }
+.hook-state-row { padding: 9px 0; }
+.hook-state { font-size: var(--fs-1); color: var(--fg-3); }
+.hook-state[data-state="installed"] { color: var(--success); }
+.hook-state[data-state="not-installed"] { color: var(--waiting); }
+.dialog-hooks { display: flex; flex-direction: column; }
+
+/* ---- Insights: one bar per agent, in its colour */
+.usage-bars { display: flex; flex-direction: column; max-width: 560px; }
+.usage-bar { display: grid; grid-template-columns: 110px minmax(0, 1fr) 44px; column-gap: 10px; align-items: center; padding: 6px 0; font-size: var(--fs-1); --usage: var(--fg-2); }
+.usage-bar[data-agent="claude"] { --usage: var(--agent-claude, var(--fg-2)); }
+.usage-bar[data-agent="codex"] { --usage: var(--agent-codex, var(--fg-2)); }
+.usage-bar[data-agent="pi"] { --usage: var(--agent-pi-2, var(--fg-2)); }
+.usage-track { height: 6px; overflow: hidden; border-radius: min(3px, var(--radius-sm)); background: var(--line); }
+.usage-track > span { display: block; height: 100%; background: var(--usage); }
+.usage-value { text-align: right; font-size: var(--fs-0); color: var(--fg-3); }
+
+/* ---- Config file: the read-only list, and a request that becomes a prompt */
+.config-split { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; gap: 24px; }
+@media (max-width: 1100px) { .config-split { grid-template-columns: minmax(0, 1fr); } }
+.config-list { overflow-x: auto; padding: 12px 14px; border-radius: var(--radius); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--fs-0); line-height: 1.85; color: var(--fg-1); user-select: text; }
+.config-line { display: flex; gap: 10px; white-space: nowrap; }
+.config-key { min-width: 190px; color: var(--fg-3); }
+.config-line[data-problem] .config-value { color: var(--waiting); }
+.config-ask { display: flex; flex-direction: column; gap: var(--sp-3); }
+.config-ask > .settings-note { margin: 0; }
+.ask-field { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 6px 0 12px; border-radius: var(--radius); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line-strong); transition: box-shadow var(--dur-fast) var(--ease-out); }
+.ask-field:focus-within { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent); }
+.settings-page .settings-body .ask-field > input.ask-input, [data-look="herdr"] .settings-page .settings-body .ask-field > input.ask-input { flex: 1; height: 100%; padding: 0; background: none; box-shadow: none; font-size: var(--fs-2); }
+.config-actions { display: flex; gap: var(--sp-2); }
+.config-actions .issue-count { background: var(--waiting-soft); color: var(--waiting); }
+
+/* ---- dialogs: a title row that can hold a picker, quiet Cancel, the action last */
+.dialog > .dialog-title-row { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-1); padding-right: var(--inset); box-shadow: inset 0 -1px 0 var(--line); }
+.dialog-title-row > .dialog-title { flex: 1; margin: 0; box-shadow: none; }
+.title-picker { width: auto; height: 24px; padding: 0 26px 0 10px; background-color: var(--bg-1); box-shadow: none; font-size: var(--fs-1); font-weight: 500; background-position: right 8px center; }
+.dialog .field-label { margin-top: var(--sp-1); margin-bottom: calc(var(--sp-1) * -1); font-size: var(--fs-1); color: var(--fg-2); }
+.field-with-chip { position: relative; display: flex; }
+.field-with-chip .combobox-input { flex: 1; padding-right: 112px; }
+.field-chip { position: absolute; top: 50%; right: 6px; translate: 0 -50%; padding: 1px 6px; border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--fs-0); line-height: 16px; color: var(--fg-2); pointer-events: none; }
+.field-chip[data-chip="new"] { background: color-mix(in srgb, var(--success) 14%, transparent); box-shadow: none; color: var(--success); }
+.branch-from { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-1); color: var(--fg-3); }
+.dialog .branch-from > .from-ref { width: auto; height: 22px; padding: 0 6px; border-radius: var(--radius-sm); background-color: var(--bg-1); box-shadow: none; font-size: var(--fs-1); color: var(--fg); }
+.fold { display: flex; flex-direction: column; gap: var(--sp-2); }
+.fold-trigger { align-self: flex-start; gap: 6px; height: var(--u); padding: 0; background: none; font-size: var(--fs-1); font-weight: 400; color: var(--fg-2); }
+.fold-trigger:hover { background: none; color: var(--fg); }
+.fold-chevron { width: 12px; height: 12px; transition: rotate var(--dur-select) var(--ease-out); }
+.fold-trigger[data-panel-open] .fold-chevron { rotate: 90deg; }
+.fold-panel { display: flex; flex-direction: column; gap: var(--sp-2); overflow: hidden; height: var(--collapsible-panel-height); transition: height var(--dur-open) var(--ease-out), opacity var(--dur-open) var(--ease-out); }
+.fold-panel[data-ending-style] { transition-duration: var(--dur-select); transition-timing-function: var(--ease-in); }
+.fold-panel[data-starting-style], .fold-panel[data-ending-style] { height: 0; opacity: 0; }
+.field-with-icon { position: relative; display: flex; }
+.field-with-icon > input { flex: 1; padding-right: 36px; }
+.field-with-icon > .btn-icon { position: absolute; top: 0; right: 0; }
+.field-with-icon[data-error] > input, .dialog .field-with-icon[data-error] > input:focus-visible { box-shadow: inset 0 0 0 1px var(--danger); }
+.field-error { margin: 0; font-size: var(--fs-1); line-height: 1.5; color: var(--danger); }
+.dialog code { font-family: var(--mono); font-size: 0.95em; color: var(--fg); }
+
+/* ---- Diagnostics: tabs and Copy all, then one list, newest first */
+.diag-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.diag-count { margin-left: 4px; color: var(--waiting); }
+.diag-count[data-tab="hooks"] { color: var(--danger); }
+.seg-active .diag-count { color: inherit; }
+.diag-list { display: flex; flex-direction: column; max-height: 60vh; margin-bottom: var(--sp-4); overflow: auto; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line); }
+.diag-line { display: grid; grid-template-columns: 44px 8px minmax(0, 1fr); align-items: center; column-gap: 14px; min-height: 32px; padding: 6px 14px; box-shadow: inset 0 -1px 0 var(--line); font-size: var(--fs-1); }
+.diag-line:last-child { box-shadow: none; }
+.diag-time { font-size: var(--fs-0); color: var(--fg-3); }
+.diag-text { min-width: 0; overflow-wrap: anywhere; color: var(--fg); }
+.diag-toggle { justify-content: flex-start; height: auto; padding: 0; background: none; font-weight: 400; text-align: left; white-space: normal; }
+.diag-toggle:hover { background: none; text-decoration: underline; text-underline-offset: 2px; }
+.diag-out-line { grid-column: 3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-0); color: var(--fg-3); }
+.diag-out { grid-column: 3; display: flex; flex-direction: column; gap: var(--sp-2); padding: 6px 0 4px; }
+.diag-out pre { max-height: 180px; margin: 0; overflow: auto; padding: 8px 10px; border-radius: var(--radius); background: var(--bg-1); font-size: var(--fs-0); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg-1); user-select: text; }
+.diag-out .copy-prompt { margin-top: 0; max-width: none; }
+.diag-empty { padding: 12px 14px; font-size: var(--fs-1); color: var(--fg-3); }
+
+/* ---- herdr: a card on the canvas, pill rows, round controls; dialogs drop their rules */
+[data-look="herdr"] .settings-page { margin: var(--pane-pad); height: calc(100% - 2 * var(--pane-pad)); overflow: hidden; border-radius: var(--pane-radius); box-shadow: var(--pane-frame); }
+[data-look="herdr"] .settings-nav > .glide { background: var(--tint); }
+[data-look="herdr"] .settings-tab[aria-current="page"], [data-look="herdr"] .settings-tab[aria-current="page"]:hover { background: none; color: var(--fg); }
+[data-look="herdr"] .settings-page .settings-body :is(input:not([type="checkbox"], [type="radio"], [type="color"]), select) { background-color: var(--bg); box-shadow: inset 0 0 0 1px var(--line-strong); }
+[data-look="herdr"] .settings-page .settings-body :is(input, select):focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
+[data-look="herdr"] .switch { border-radius: 9px; }
+[data-look="herdr"] .key-cap { border-radius: 5px; }
+[data-look="herdr"] .usage-track { border-radius: 3px; }
+[data-look="herdr"] .settings-body .btn-subtle { background: var(--raised); box-shadow: none; }
+[data-look="herdr"] .dialog-title { box-shadow: none; }
+[data-look="herdr"] .dialog > .dialog-title-row { box-shadow: none; padding-right: 20px; }
+[data-look="herdr"] .dialog-title-row > .dialog-title { padding-right: 0; }
+[data-look="herdr"] .title-picker { height: 28px; border-radius: var(--control-radius); background-color: var(--raised); }
+[data-look="herdr"] .dialog-actions { box-shadow: none; padding-top: 4px; padding-bottom: 20px; }
+[data-look="herdr"] .dialog-actions > .btn-ghost { background: none; box-shadow: none; color: var(--fg-1); }
+[data-look="herdr"] .dialog-actions > .btn-ghost:hover { background: var(--tint-hover); color: var(--fg); }
+[data-look="herdr"] .dialog .branch-from > .from-ref { background-color: var(--raised); }
+[data-look="herdr"] .field-chip { border-radius: 5px; }
+[data-look="herdr"] .dialog .segmented.diag-tabs { align-self: auto; padding: 0; background: none; }
+[data-look="herdr"] .diag-head { padding-top: 2px; }

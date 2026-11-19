@@ -1,7 +1,7 @@
-import { closeOtherTabs, equalizeTab, rotateSplit, type Action } from "../actions";
-import { activeTab, getState, setState, splitsAllowed } from "../store";
+import { closeOtherTabs, type Action } from "../actions";
+import { activeTab, getState, setState } from "../store";
 import type { Id } from "../types";
-import { movePane, moveTab as moveTabTo, pinTab } from "./panes";
+import { moveTab as moveTabTo, pinTab } from "./panes";
 
 export function moveTab(tabId: Id, delta: number): void {
   const tabs = Object.values(getState().tabs).find((list) => list.some((t) => t.id === tabId)) ?? [];
@@ -9,10 +9,6 @@ export function moveTab(tabId: Id, delta: number): void {
   const to = from + delta;
   if (from < 0 || to < 0 || to >= tabs.length) return;
   moveTabTo(tabId, to);
-}
-
-export function sendPaneToTab(paneId: Id, tabId: Id): void {
-  movePane(paneId, { tabId }, "right");
 }
 
 const withTab = (run: (tabId: Id) => void) => () => {
@@ -28,8 +24,6 @@ const activePinned = (): boolean => {
 
 export const commands: Action[] = [
   { id: "keyboard_shortcuts", label: "Keyboard shortcuts", group: "General", run: () => setState({ shortcutsOpen: true, paletteOpen: false }) },
-  { id: "equalize_panes", label: "Equalize panes", group: "Panes", whenWorktree: true, offered: () => splitsAllowed(getState()), run: withTab((id) => equalizeTab(id)) },
-  { id: "rotate_split", label: "Rotate split", group: "Panes", whenWorktree: true, offered: () => splitsAllowed(getState()), run: withTab((id) => rotateSplit(id)) },
   { id: "move_tab_left", label: "Move tab left", group: "Tabs", whenWorktree: true, run: withTab((id) => moveTab(id, -1)) },
   { id: "move_tab_right", label: "Move tab right", group: "Tabs", whenWorktree: true, run: withTab((id) => moveTab(id, 1)) },
   { id: "pin_tab", label: "Pin tab", group: "Tabs", whenWorktree: true, when: () => !activePinned(), run: withTab((id) => pinTab(id, true)) },

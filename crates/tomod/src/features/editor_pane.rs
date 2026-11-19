@@ -57,6 +57,15 @@ pub fn locate(root: &Path, path: &str) -> Result<(PathBuf, String), RpcError> {
     }
 }
 
+/// What an editor pane opens. A diff names a path that git reports, and the file or even its folder can be gone, so
+/// it is checked as a plain relative path and not looked up on disk. A file is found as `locate` finds it.
+pub fn open_target(root: &Path, path: &str, diff: bool) -> Result<(PathBuf, String), RpcError> {
+    match diff {
+        true => crate::git::relative_inside(path).map(|rel| (root.join(rel), rel.to_string())).ok_or_else(|| err(ErrorCode::BadRequest, format!("{path} is not a path inside the worktree"))),
+        false => locate(root, path),
+    }
+}
+
 /// Changes when the bytes change, and only then: a `touch` or an identical rewrite is not a conflict.
 pub fn version_of(bytes: &[u8]) -> String {
     let mut h = std::hash::DefaultHasher::new();
@@ -162,14 +171,16 @@ impl Daemon {
         line: Option<u32>,
         col: Option<u32>,
         tab_id: Option<Id>,
+        diff: bool,
     ) -> Result<Value, RpcError> {
         let root = self.worktree_root(&worktree_id)?;
-        let (real, rel) = locate(&root, &path)?;
+        let (real, rel) = open_target(&root, &path, diff)?;
         if real.is_dir() {
             return Err(err(ErrorCode::BadRequest, format!("{rel} is a folder")));
         }
-        let title = rel.rsplit('/').next().unwrap_or(&rel).to_string();
-        let target = EditorTarget { path: rel, line: line.unwrap_or(1).max(1), col: col.unwrap_or(1).max(1) };
+        let name = rel.rsplit('/').next().unwrap_or(&rel);
+        let title = if diff { format!("{name} diff") } else { name.to_string() };
+        let target = EditorTarget { path: rel, line: line.unwrap_or(1).max(1), col: col.unwrap_or(1).max(1), diff };
         let mut inner = self.lock();
         let tab_id = Self::surface_tab(&mut inner, &worktree_id, tab_id, &title)?;
         let row = editor_row(&tab_id, &worktree_id, root, target);
@@ -324,6 +335,16 @@ mod tests {
         assert_eq!(code(locate(&wt, "../outside/secret")), ErrorCode::BadRequest);
         assert_eq!(code(locate(&wt, &t.0.join("outside").to_string_lossy())), ErrorCode::BadRequest);
         assert_eq!(code(locate(&wt, &t.0.join("outside/missing").to_string_lossy())), ErrorCode::NotFound);
+    }
+
+    #[test]
+    fn a_diff_opens_for_a_file_whose_folder_is_gone() {
+        let t = tree("diff");
+        let wt = t.0.join("wt");
+        assert_eq!(open_target(&wt, "gone/dir/old.rs", true).unwrap(), (wt.join("gone/dir/old.rs"), "gone/dir/old.rs".to_string()));
+        assert_eq!(code(open_target(&wt, "gone/dir/old.rs", false)), ErrorCode::NotFound);
+        assert_eq!(code(open_target(&wt, "../outside/secret", true)), ErrorCode::BadRequest);
+        assert_eq!(code(open_target(&wt, &t.0.join("outside/secret").to_string_lossy(), true)), ErrorCode::BadRequest);
     }
 
     #[test]

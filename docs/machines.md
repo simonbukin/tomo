@@ -6,11 +6,22 @@ this Tomo's sidebar under its name. They run on that machine.
 ## Add a machine
 
 1. Make sure that a key login works: `ssh me@studio true` must not ask for a password.
-2. Add it: `tomo machine add studio me@studio`, or Settings > machines.
+2. Add it: `tomo machine add studio me@studio`, or Settings > Machines. Settings also shows a Copy prompt that
+   hands the whole setup to an agent: check SSH, install tomod, add the machine and confirm it connects.
 3. Make sure that the machine has Tomo: `tomo machine update studio` copies this Tomo when the other machine has
    the same OS and CPU.
 
 A machine name has 1 to 32 lowercase letters, digits or dashes.
+
+Settings > Machines lists This Mac and each machine with its state: the round trip of a connected machine,
+`needs login` or `needs update` in yellow, `unreachable` in red.
+
+## A new space on a machine
+
+⌘N, or New space in the + menu, opens a space at once, with one terminal in the home folder of the machine you look
+at: the machine of the open space, else this Mac. The `+` of a machine head on Home or in the sidebar opens it on
+that machine. The app sends `space_create` with no name and no folder through `on_machine`. The space takes the name
+of the folder its first terminal is in (`home` at first) and follows it until you rename it.
 
 ## How it works
 
@@ -134,7 +145,8 @@ Mac reaches this Mac, where nothing listens. A forward brings the port to this M
 ## Import sessions
 
 Agent sessions that you started outside Tomo stay on the machine where they ran. Import resumes one of them in a
-space on that machine. In the app, open ⌘N, choose the machine, and choose Import. On the command line, use
+space on that machine. In the app, run `Import an agent session…` in the palette, or `import a session` in the
+Reopen section of Home. On the command line, use
 `tomo space import --machine <name>`.
 
 - `session_scan {limit, since_ms}` lists the sessions of this machine that no pane runs, newest first. It reads

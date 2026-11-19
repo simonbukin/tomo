@@ -8,7 +8,9 @@ import type { Frame } from "../../types";
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ isFocused: async () => true }) }));
 vi.mock("../../api", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../api")>()), rpc: vi.fn(() => Promise.resolve(null)) }));
 
-const { WorktreeHeader, CheckpointBanner } = await import("../../WorktreeHeader");
+const { WorktreeHeader } = await import("../../WorktreeHeader");
+const { PaneLifeBar } = await import("../../PaneBar");
+const { usePaneLife } = await import("../../usePaneLife");
 const { overflowMenu } = await import("../../menus");
 const { paletteEntries, worktreeChildren } = await import("../../paletteSources");
 const { WorktreeLines } = await import("../../WorktreeLines");
@@ -37,6 +39,7 @@ beforeEach(() => {
   store.setState({
     ...initial,
     loaded: true,
+    connected: true,
     worktrees: [worktree],
     tabs: { w1: [tab] },
     panes: { p1: shell },
@@ -53,13 +56,13 @@ describe("runtime header popover", () => {
   it("appears from the snapshot after the editor button, lists each endpoint, and goes away when the list empties", async () => {
     act(() => store.applySnapshot(snapshot([app, db])));
     render(<WorktreeHeader worktree={worktree} />);
-    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Zed", "Reveal in Finder", "Ports", "More actions"]);
-    await userEvent.setup().click(screen.getByRole("button", { name: "Ports" }));
-    await screen.findByText("ports");
-    const rows = [...document.querySelectorAll(".runtime-row")];
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["New tab", "Zed", "Finder", "Ports in aogashima", "More actions"]);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Ports in aogashima" }));
+    await screen.findByText("Ports in aogashima");
+    const rows = [...document.querySelectorAll(".port-row")];
     expect(rows.map((r) => [...r.children].map((c) => c.textContent))).toEqual([
-      ["node", ":3000", "page 200", "open"],
-      ["postgres", ":5432", "tcp", ""],
+      ["3000", "node", "Open "],
+      ["5432", "postgres", "tcp"],
     ]);
     fireEvent.contextMenu(rows[0]);
     expect(labels(store.getState().menu!.items)).toEqual(["open", "focus logs", "—", "copy"]);
@@ -69,57 +72,62 @@ describe("runtime header popover", () => {
     expect(entry(tcp, "open").disabled).toBe(true);
     expect(labels(entry(tcp, "copy").submenu!)).toEqual(["port"]);
     changed([]);
-    expect(screen.queryByRole("button", { name: "Ports" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ports in aogashima" })).toBeNull();
   });
 });
 
 describe("runtime app lines", () => {
-  it("gives a line for each HTTP port, with the port on the row and the address and uptime in the hover card", () => {
+  it("gives a line for each HTTP port on a Home card, and a chip that opens it in the hover card", () => {
     act(() => store.setState({ worktrees: [worktree] }));
     changed([db, app]);
     const { container } = render(<WorktreeLines w={worktree} />);
     expect([...container.querySelectorAll(".wt-group-apps .wt-line-text")].map((l) => l.textContent)).toEqual(["node:3000"]);
     cleanup();
     render(<WorktreePreview w={worktree} />);
-    const line = document.querySelector(".wt-hover-line .wt-line-text")!.closest(".wt-hover-line")!;
-    expect(line.querySelector(".wt-line-text")!.textContent).toBe("nodehttp://localhost:3000");
-    expect(line.querySelector(".wt-line-meta")!.textContent).toMatch(/^up \d+ d$/);
-    expect(line.querySelector(".wt-hover-kill")).not.toBeNull();
+    const chip = document.querySelector(".hc-chip")!;
+    expect(chip.textContent).toBe(":3000node");
+    expect(chip).toHaveAttribute("title", "http://localhost:3000");
     changed([db]);
-    expect(document.querySelector(".wt-hover-line")).toBeNull();
+    expect(document.querySelector(".hc-chip")).toBeNull();
   });
 });
 
 describe("runtime palette and menus", () => {
-  it("offers open for each HTTP endpoint in the palette context and the worktree sub-list", () => {
+  it("offers open for each HTTP endpoint in the palette context, and keeps a space's action list to its menu", () => {
     changed([app, db]);
     const context = paletteEntries(store.getState()).filter((e) => e.key.startsWith("endpoint:"));
-    expect(context.map((e) => [e.key, e.label, e.hint, e.context])).toEqual([["endpoint:w1:3000", "open node :3000", "aogashima · runtime", true]]);
-    expect(worktreeChildren(store.getState(), worktree).filter((e) => e.key.startsWith("endpoint:")).map((e) => [e.label, e.context])).toEqual([["open node :3000", false]]);
+    expect(context.map((e) => [e.key, e.label, e.hint, e.context])).toEqual([["endpoint:w1:3000", "open node :3000", "aogashima, runtime", true]]);
+    expect(worktreeChildren(store.getState(), worktree).filter((e) => e.key.startsWith("endpoint:"))).toEqual([]);
   });
 
   it("lists endpoints that no pane source owns at the top of the overflow menu", () => {
     changed([app, db]);
     const menu = overflowMenu(worktree, store.getState());
-    expect(labels(menu).slice(0, 4)).toEqual(["runtime", "open :3000 · node", "—", "split right"]);
+    expect(labels(menu).slice(0, 4)).toEqual(["runtime", "open :3000, node", "—", "Pin"]);
     expect(entry(menu, "runtime").disabled).toBe(true);
     changed([]);
-    expect(labels(overflowMenu(worktree, store.getState()))[0]).toBe("split right");
+    expect(labels(overflowMenu(worktree, store.getState()))[0]).toBe("Pin");
   });
 });
 
+function CheckpointFoot() {
+  const { life } = usePaneLife("p1", true);
+  return life && <PaneLifeBar paneId="p1" life={life} />;
+}
+
 describe("runtime app link", () => {
-  it("gives the checkpoint banner the first HTTP endpoint when the item has no url", () => {
+  it("gives the checkpoint bar the first HTTP endpoint when the item has no url", () => {
     act(() => store.setState({ attention: [checkpoint(null)] }));
-    const { rerender } = render(<CheckpointBanner worktree={worktree} />);
-    expect(screen.queryByRole("button", { name: "Open App" })).toBeNull();
+    const { rerender } = render(<CheckpointFoot />);
+    expect(screen.getByText("the agent asks for a review")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open app" })).toBeNull();
     changed([db, app]);
-    rerender(<CheckpointBanner worktree={worktree} />);
-    expect(screen.getByRole("button", { name: "Open App" })).toBeInTheDocument();
+    rerender(<CheckpointFoot />);
+    expect(screen.getByRole("button", { name: "Open app" })).toBeInTheDocument();
     changed([db]);
     act(() => store.setState({ attention: [checkpoint("http://localhost:9000")] }));
-    rerender(<CheckpointBanner worktree={worktree} />);
-    expect(screen.getByRole("button", { name: "Open App" })).toBeInTheDocument();
+    rerender(<CheckpointFoot />);
+    expect(screen.getByRole("button", { name: "Open app" })).toBeInTheDocument();
   });
 
   it("gives the checkpoint and endpoint Activity rows the same link", () => {
@@ -200,14 +208,24 @@ describe("a port of another machine", () => {
     expect(vi.mocked(rpc)).toHaveBeenCalledWith("port_unforward", { worktree_id: "studio/w2", port: 5173 });
   });
 
-  it("shows the state of the forward under the port in the top bar", async () => {
+  it("says a remote port is on its machine and forwarded, and opens the forward with ↗", async () => {
     farChanged([vite]);
     ports([forward("on", 5174)]);
     render(<RuntimePopover worktree={there} />);
-    await userEvent.setup().click(screen.getByRole("button", { name: "Ports" }));
-    await screen.findByText("ports");
-    const line = document.querySelector(".runtime-forward")!;
-    expect([...line.children].map((c) => c.textContent)).toEqual(["on this Mac :5174, :5173 is in use here", "open on this Mac", "stop forward"]);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Ports in far" }));
+    await screen.findByText("Ports in far");
+    const row = document.querySelector(".port-row")!;
+    expect([...row.children].map((c) => c.textContent)).toEqual(["5173", "node on studio, forwarded", "Open "]);
+    cleanup();
+    ports([forward("starting", null)]);
+    render(<PortsSection worktree={there} />);
+    expect(document.querySelector(".port-row .port-state")).toHaveTextContent("connecting");
+    cleanup();
+    ports([]);
+    render(<PortsSection worktree={there} />);
+    vi.mocked(rpc).mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+    expect(vi.mocked(rpc)).toHaveBeenCalledWith("port_forward", { worktree_id: "studio/w2", port: 5173 });
   });
 
   it("lists a forward whose port has no endpoint in the Ports section, with a stop", () => {
@@ -215,14 +233,15 @@ describe("a port of another machine", () => {
     ports([forward("waiting", 5173), { ...forward("on", 8080), remote_port: 8080, worktree_id: "studio/other" }]);
     vi.mocked(rpc).mockClear();
     render(<PortsSection worktree={there} />);
-    const rows = [...document.querySelectorAll(".runtime-entry")];
-    expect(rows.map((r) => r.textContent)).toEqual(["nothing listens:5173studioforward waits for the linestop forward"]);
-    fireEvent.click(screen.getByRole("button", { name: "stop forward" }));
+    const rows = [...document.querySelectorAll(".port-silent")];
+    expect(rows.map((r) => r.textContent)).toEqual(["Nothing listens on :5173 yetStop forward"]);
+    fireEvent.click(screen.getByRole("button", { name: "Stop forward" }));
     expect(vi.mocked(rpc)).toHaveBeenCalledWith("port_unforward", { worktree_id: "studio/w2", port: 5173 });
     cleanup();
     farChanged([vite]);
     render(<PortsSection worktree={there} />);
-    expect(document.querySelectorAll(".runtime-entry")).toHaveLength(1);
+    expect(document.querySelectorAll(".port-row")).toHaveLength(1);
+    expect(document.querySelectorAll(".port-silent")).toHaveLength(0);
   });
 
   it("says each state of a forward in words", () => {

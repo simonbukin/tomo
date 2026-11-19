@@ -18,7 +18,7 @@ const row = (s: State, e: RuntimeEndpoint): AppRow => ({
   label: endpointLabel(e),
   url: endpointLink(s, e),
   port: e.port,
-  detail: [endpointSummary(e), e.process === endpointLabel(e) ? null : e.process].filter(Boolean).join(" · "),
+  detail: [endpointSummary(e), e.process === endpointLabel(e) ? null : e.process].filter(Boolean).join(", "),
   source: e.source ? { kind: e.source.kind, id: e.source.id } : null,
 });
 

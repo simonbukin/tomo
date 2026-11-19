@@ -26,15 +26,17 @@ const CLICK_SLOP_PX = 4;
 
 /**
  * The pane of a sleeping agent: its terminal as it was, in a read-only xterm that you can scroll, select, copy,
- * and search. See docs/sleeping-agents.md.
+ * and search. The pane bar under it says how to wake it. See docs/sleeping-agents.md.
  */
-export function SleepView({ paneId, waking, active }: { paneId: Id; waking: boolean; active: boolean }) {
+export function SleepView({ paneId, waking, active, onKeyWhileWaking }: { paneId: Id; waking: boolean; active: boolean; onKeyWhileWaking?: () => void }) {
   const config = useStore((s) => s.config);
   const theme = useResolvedTheme();
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const wakingRef = useRef(waking);
   wakingRef.current = waking;
+  const blocked = useRef(onKeyWhileWaking);
+  blocked.current = onKeyWhileWaking;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -58,6 +60,7 @@ export function SleepView({ paneId, waking, active }: { paneId: Id; waking: bool
     const unregister = registerTerminal(paneId, { term, el: host, focus: () => term.focus() });
     const wake = () => {
       if (!wakingRef.current) wakePane(paneId);
+      else blocked.current?.();
     };
     term.attachCustomKeyEventHandler((e) => {
       if (e.type !== "keydown") return false;
@@ -120,9 +123,6 @@ export function SleepView({ paneId, waking, active }: { paneId: Id; waking: bool
 
   return (
     <div className="pane-body pane-asleep">
-      <div className={waking ? "pane-sleep-bar pane-sleep-bar-waking" : "pane-sleep-bar"} role="status">
-        {waking ? "waking…" : "asleep · a key or a click wakes the agent"}
-      </div>
       <div className="pane-snapshot" ref={hostRef} />
     </div>
   );

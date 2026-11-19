@@ -21,9 +21,6 @@ button:not(:disabled):not(.link):not(.btn-link):not(.seg):active, .btn:not(:disa
 .btn-icon, button.link, .btn-link { position: relative; }
 .btn-icon::before, button.link::before, .btn-link::before { content: ""; position: absolute; inset: 50% auto auto 50%; width: max(100%, var(--hit-min)); height: max(100%, var(--hit-min)); transform: translate(-50%, -50%); }
 .seg { min-height: 22px; }
-.splitter::before { content: ""; position: absolute; }
-.splitter-horizontal::before { inset: 0 -2px; }
-.splitter-vertical::before { inset: -2px 0; }
 
 /* ---- scroll: lists scroll inside their panel and do not chain to the page */
 .home, .towns-list, .sidebar-scroll, .rightbar, .file-tree, .dialog-list, .menu-popup, .select-list, .hook-out { overscroll-behavior: contain; }
@@ -47,8 +44,6 @@ button:not(:disabled):not(.link):not(.btn-link):not(.seg):active, .btn:not(:disa
 .empty-detail { font-size: var(--fs-1); color: var(--fg-2); max-width: 360px; }
 .empty-state.compact { align-items: flex-start; text-align: left; padding: var(--sp-3) 0; }
 .inline-error { margin: 0; padding: var(--sp-1) var(--sp-2); border-left: 2px solid var(--danger); background: var(--danger-soft); color: var(--danger); font-size: var(--fs-1); user-select: text; word-break: break-word; }
-.row-error { background: none; border: none; padding: 0 4px; font-size: var(--fs-0); color: var(--danger); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.row-error:hover { background: var(--danger-soft); }
 
 
 /* ---- the selection block: one inverted cell that glides to the selected item */
@@ -68,7 +63,7 @@ button:not(:disabled):not(.link):not(.btn-link):not(.seg):active, .btn:not(:disa
 .glyph-stroke { color: var(--fg-3); font-size: 0.8em; }
 /* The palette opens and closes through its glyph mask, not a fade; the hold keeps it mounted while the mask runs. */
 .dialog.palette[data-starting-style], .dialog.palette[data-ending-style] { opacity: 1; translate: -50% 0; }
-.dialog.palette[data-ending-style] { pointer-events: none; animation: glyph-hold 240ms linear; }
+.dialog.palette[data-ending-style] { pointer-events: none; animation: glyph-hold 140ms linear; }
 @keyframes glyph-hold { from { opacity: 1; } to { opacity: 1; } }
 .glyph-mask-band { position: fixed; z-index: 95; pointer-events: none; }
 .glyph-said { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

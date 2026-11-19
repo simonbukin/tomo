@@ -62,6 +62,27 @@ describe("default repository", () => {
   });
 });
 
+describe("add a repository", () => {
+  it("keeps Add off until the text can work, and says what is wrong under the field", async () => {
+    const user = userEvent.setup();
+    vi.mocked(rpc).mockImplementationOnce(() => Promise.reject(new Error("fatal: not a git repository (or any of the parent directories): .git")));
+    render(<Dialogs />);
+    setState({ dialog: { kind: "add-repo" } });
+    const add = await screen.findByRole("button", { name: "Add" });
+    expect(add).toBeDisabled();
+    await user.type(screen.getByLabelText("Repository folder"), "notes");
+    expect(add).toBeDisabled();
+    await user.clear(screen.getByLabelText("Repository folder"));
+    await user.type(screen.getByLabelText("Repository folder"), "~/code/notes-old");
+    await user.click(add);
+    expect(await screen.findByText("Not a git repository. Pick the folder that holds .git.")).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: "Clone a URL" }));
+    await user.type(screen.getByLabelText("Repository URL"), "git@github.com:acme/notes.git");
+    expect(screen.getByText("Clones into /src/notes.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add" })).toBeEnabled();
+  });
+});
+
 describe("new worktree dialog", () => {
   it("filters the branch list while the user types", async () => {
     const user = await openDialog();
@@ -76,20 +97,33 @@ describe("new worktree dialog", () => {
     await waitFor(() => expect(created()).toMatchObject({ branch: "feat/from-a-pull-request", new_branch: true, start_ref: null }));
   });
 
-  it("picking a branch that exists turns create this branch off", async () => {
+  it("says what Create does with the branch: new, local, or tracks a remote", async () => {
     const user = await openDialog();
+    expect(screen.getByText("new")).toBeTruthy();
+    expect(screen.getByText("from")).toBeTruthy();
     await user.type(branchBox(), "feat/loc");
     await user.click(await screen.findByText("feat/local"));
-    expect(screen.getByLabelText("create this branch")).not.toBeChecked();
+    expect(screen.getByText("local")).toBeTruthy();
+    expect(screen.queryByText("from")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(created()).toMatchObject({ branch: "feat/local", new_branch: false, start_ref: null }));
   });
 
-  it("picking a remote branch keeps create on and starts from the remote", async () => {
+  it("picking a remote branch tracks it and starts from the remote", async () => {
     const user = await openDialog();
     await user.type(branchBox(), "feat/remote-only");
     await user.click(await screen.findByText("feat/remote-only"));
-    expect(screen.getByLabelText("create this branch")).toBeChecked();
+    expect(screen.getByText("tracks origin", { selector: ".field-chip" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(created()).toMatchObject({ branch: "feat/remote-only", new_branch: true, start_ref: "origin/feat/remote-only" }));
+  });
+
+  it("a new branch starts from the ref in the from box", async () => {
+    const user = await openDialog();
+    await user.type(branchBox(), "feat/new-thing");
+    await user.type(screen.getByLabelText("Start from"), "release");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(created()).toMatchObject({ branch: "feat/new-thing", new_branch: true, start_ref: "release" }));
   });
 
   it("with a name field, an empty branch box shows the default name and still creates", async () => {
@@ -119,9 +153,11 @@ describe("new worktree dialog", () => {
     await waitFor(() => expect(created()).toMatchObject({ repo_id: "r1", metadata: { tags: ["labor-relations"] } }));
   });
 
-  it("sends clean tags", async () => {
+  it("folds location and tags under one line, and sends clean tags", async () => {
     const user = await openDialog();
-    await user.type(screen.getByLabelText("Tags (comma-separated)"), "#a, b,, a");
+    expect(screen.queryByLabelText("Tags (comma-separated)")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Location and tags" }));
+    await user.type(await screen.findByLabelText("Tags (comma-separated)"), "#a, b,, a");
     await user.type(branchBox(), "feat/loc");
     await user.click(await screen.findByText("feat/local"));
     await user.click(screen.getByRole("button", { name: "Create" }));

@@ -11,4 +11,8 @@ desktop: boolean,
 /**
  * Sounds for rare moments only: a human checkpoint and a rare town unlock.
  */
-sounds: boolean, };
+sounds: boolean, 
+/**
+ * The number of spaces that need you, on the dock icon.
+ */
+dock_badge: boolean, };

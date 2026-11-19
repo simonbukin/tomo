@@ -18,7 +18,7 @@ export const searchSources: SearchGroup[] = [
     entries: (s) =>
       s.worktrees.flatMap((w) => {
         const pr = prOf(s, w.id);
-        return pr ? [{ key: `github-pr:${w.id}`, label: `#${pr.number} ${pr.title}`, hint: `${w.name} · ${pr.draft ? "draft" : pr.state}`, run: openWorktree(w.id) }] : [];
+        return pr ? [{ key: `github-pr:${w.id}`, label: `#${pr.number} ${pr.title}`, hint: `${w.name}, ${pr.draft ? "draft" : pr.state}`, run: openWorktree(w.id) }] : [];
       }),
   },
 ];
@@ -33,9 +33,15 @@ export function githubOwner(remoteUrl: string | null): string | null {
   return owner && name.length === 1 && name[0] ? owner : null;
 }
 
+/** The rail dot of the Pull request section: a pull request that needs you, or one that merged. */
 export function prMarker(s: State, w: Worktree): RailMarker | null {
   const pr = prOf(s, w.id);
-  return pr && pr.checks_failed > 0 ? { glyph: GLYPH.failed, tone: "failed", text: "checks failed" } : pr?.state === "merged" ? { glyph: GLYPH.complete, tone: "complete", text: "merged" } : null;
+  if (!pr) return null;
+  const step = prStep(pr);
+  if (step === "checks_failing" || (pr.state === "open" && pr.checks_failed > 0)) return { glyph: GLYPH.failed, tone: "failed", text: "checks failing" };
+  if (step === "changes_requested") return { glyph: GLYPH.needs, tone: "needs", text: "changes requested" };
+  if (step === "ready") return { glyph: GLYPH.complete, tone: "complete", text: "ready to merge" };
+  return step === "merged" ? { glyph: GLYPH.complete, tone: "complete", text: "merged" } : null;
 }
 
 export function prBranchMark(s: State, w: Worktree): { tone: BranchTone; text: string } | null {
@@ -106,4 +112,77 @@ export function prLinks(s: State, w: Worktree, now = Date.now()): WorktreeLink[]
       why: why(pr, current, now),
     };
   });
+}
+
+/** The next thing in the way of a pull request, checked in order: its state, then approval, then CI. */
+export type PrStep = "draft" | "needs_review" | "changes_requested" | "checks_running" | "checks_failing" | "ready" | "merged" | "closed";
+
+/** The icon of the review state, the words for the next step, and the colour that says it. */
+export interface PrHead {
+  step: PrStep;
+  icon: WorktreeLink["icon"];
+  text: string;
+  tone: "quiet" | "needs" | "failed" | "done" | "merged";
+}
+
+export function prStep(pr: PullRequest): PrStep {
+  if (pr.state === "merged") return "merged";
+  if (pr.state === "closed") return "closed";
+  if (pr.draft) return "draft";
+  if (pr.review_decision === "changes_requested") return "changes_requested";
+  if (pr.review_decision !== "approved") return "needs_review";
+  if (pr.checks_failed > 0) return "checks_failing";
+  return pr.checks_pending > 0 ? "checks_running" : "ready";
+}
+
+const stepAgo = (ms: number, now: number): string => {
+  const min = Math.max(0, Math.floor((now - ms) / 60_000));
+  if (min < 60) return `${Math.max(1, min)}m`;
+  return min < 48 * 60 ? `${Math.floor(min / 60)}h` : `${Math.floor(min / (24 * 60))}d`;
+};
+
+/** One line, never wrapped: what the head of the Pull request section says. */
+export function prHead(pr: PullRequest, now = Date.now()): PrHead {
+  const step = prStep(pr);
+  switch (step) {
+    case "merged":
+      return { step, icon: GitMerge, text: pr.updated_at_ms > 0 ? `merged ${stepAgo(pr.updated_at_ms, now)} ago` : "merged", tone: "merged" };
+    case "closed":
+      return { step, icon: GitPullRequestClosed, text: "closed", tone: "quiet" };
+    case "draft":
+      return { step, icon: GitPullRequestDraft, text: "draft", tone: "quiet" };
+    case "changes_requested":
+      return { step, icon: GitPullRequest, text: "changes requested", tone: "needs" };
+    case "needs_review":
+      return { step, icon: GitPullRequest, text: "needs review", tone: "quiet" };
+    case "checks_failing":
+      return { step, icon: GitPullRequest, text: `${plural(pr.checks_failed, "check")} failing`, tone: "failed" };
+    case "checks_running":
+      return { step, icon: GitPullRequest, text: "checks running", tone: "quiet" };
+    case "ready":
+      return { step, icon: GitPullRequest, text: "ready to merge", tone: "done" };
+  }
+}
+
+/** The lines under the title: the review, then the checks. Each says one fact in plain words. */
+export function prLines(pr: PullRequest): { text: string; tone: "needs" | "failed" | "done" | "quiet" }[] {
+  const checks = pr.checks_passed + pr.checks_failed + pr.checks_pending;
+  const review =
+    pr.review_decision === "approved"
+      ? { text: "approved", tone: "done" as const }
+      : pr.review_decision === "changes_requested"
+        ? { text: "changes requested", tone: "needs" as const }
+        : pr.state === "open" && !pr.draft
+          ? { text: "review asked", tone: "needs" as const }
+          : null;
+  const ci =
+    checks === 0
+      ? null
+      : pr.checks_failed > 0
+        ? { text: `${plural(pr.checks_failed, "check")} failing`, tone: "failed" as const }
+        : pr.checks_pending > 0
+          ? { text: `${plural(pr.checks_pending, "check")} running`, tone: "quiet" as const }
+          : { text: `${plural(pr.checks_passed, "check")} pass`, tone: "done" as const };
+  const merge = pr.state === "open" && pr.mergeable === "conflicting" ? { text: "conflicts with the base branch", tone: "failed" as const } : null;
+  return [review, ci, merge].filter((l) => l !== null);
 }

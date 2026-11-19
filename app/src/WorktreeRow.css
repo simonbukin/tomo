@@ -1,82 +1,104 @@
-/* Worktree row
+/* Space row
  * Core navigation, the densest surface in Tomo. Plain CSS in the .wt- namespace.
- * Four columns: the lead column says who (the space avatar, the program icon of an agent), the one text edge,
- * the links, and the trail column that holds every state mark. The trail column is as wide as the lead column.
- * A 20px name line, a 16px branch line, then 20px lines, 4px apart; a subagent line follows its agent with no gap.
- * Text wraps; nothing is cut off. Every tone, typeface, and duration is a token, so [theme] restyles the row.
- * The hover card (previews.css) and the Home card use the .wt-line classes; the row uses the .wt-l classes.
+ * One grid for every sidebar line, the group heads too: the 22px tile, the text, and a state column of at least 44px,
+ * 12px apart. A wide word widens the state column up to a limit, then ends in an ellipsis; the text column gives way.
+ * Who is on the left, state on the right, nothing nested: a name line with one mark per agent, a repository and branch
+ * line, and in the state column one glyph over one short word. The selection is the sidebar's glide block, so an
+ * active row draws no ground of its own. Every tone, typeface, and duration is a token, so [theme] restyles the row.
+ * The Home card uses the .wt-line classes at the end of this file.
  */
 
 .wt-row {
   position: relative;
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto 18px;
-  column-gap: 9px;
-  margin: calc(var(--row-gap) / 2) var(--row-inset);
-  padding: 8px calc(12px - var(--row-inset)) 8px calc(var(--inset) - var(--row-inset));
+  grid-template-columns: 22px minmax(0, 1fr) minmax(44px, auto);
+  column-gap: 12px;
+  align-items: start;
+  min-height: 44px;
+  padding: 8px 10px;
   border-radius: var(--row-radius);
   font-size: var(--fs-2);
-  box-shadow: var(--row-rule);
   cursor: pointer;
 }
 .wt-row > * { min-width: 0; }
 .wt-row:hover { background: var(--bg-2); }
-.wt-active, .wt-active:hover { background: var(--select-bg); color: var(--select-fg); box-shadow: var(--row-rule-active); }
-.wt-selected, .wt-selected:hover { background: var(--surface-3); }
-.wt-archiving { opacity: 0.75; }
-.wt-archiving, .wt-archived { cursor: default; }
 .wt-dragging { z-index: 2; background: var(--bg-2); box-shadow: var(--shadow-pop); cursor: grabbing; }
+.wt-archiving, .wt-archived { cursor: default; }
+.wt-row:focus-visible { outline-offset: -2px; }
 
-.wt-mcell { grid-column: 1; display: flex; align-items: flex-start; padding-top: 1px; }
-.wt-name { grid-column: 2; display: flex; align-items: center; gap: 5px; min-height: 20px; line-height: 20px; font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
-.wt-name :is(.wt-main-star, .wt-pin) { width: 9px; height: 9px; margin: 0; color: var(--fg-3); }
-.wt-links { grid-column: 3; display: flex; align-items: center; gap: 10px; height: 20px; font-family: var(--mono); font-weight: 400; font-size: var(--fs-0); line-height: 20px; color: var(--fg-2); white-space: nowrap; }
-.wt-links:empty { display: none; }
+.wt-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wt-name { display: flex; align-items: center; gap: 6px; min-width: 0; height: 20px; line-height: 20px; color: var(--fg-1); }
+.wt-name-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+.wt-agents { display: inline-flex; flex: none; align-items: center; gap: 4px; }
+.wt-agent { display: block; }
+.wt-name :is(.wt-main-star, .wt-pin) { flex: none; width: 10px; height: 10px; margin: 0; color: var(--fg-3); }
+.wt-place { display: flex; gap: 8px; min-width: 0; font-size: var(--fs-0); line-height: 16px; color: var(--fg-3); white-space: nowrap; }
+.wt-repo { flex: none; color: var(--fg-2); }
+.wt-branch { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
 .wt-link { display: inline-flex; align-items: center; gap: 4px; }
 .wt-link-icon { width: 12px; height: 12px; flex: none; }
-.wt-branch { grid-column: 2 / 5; font-family: var(--font-meta); font-weight: 400; font-size: var(--fs-1); line-height: 16px; color: var(--fg-2); overflow-wrap: anywhere; }
-.wt-flag { margin-left: 6px; color: var(--fg-3); }
-/* The repository of a worktree, before its branch: quiet, so the branch still reads first. */
-.wt-repo { color: var(--fg-muted); }
-.wt-repo::after { content: " · "; }
-.wt-active .wt-repo { color: var(--select-fg-2); }
-.wt-where { font-family: var(--font-meta); font-weight: 400; font-size: var(--fs-1); color: var(--fg-3); }
-.wt-trail { grid-column: 4; display: flex; align-items: center; justify-content: center; height: 20px; }
-.wt-trail:has(> [data-mark="none"]) { visibility: hidden; }
+.wt-reason { font-size: var(--fs-0); line-height: 16px; color: var(--danger); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
-/* A line of the row sits on the row's own grid, so its icon is under the avatar and its mark under the name line's mark. */
-.wt-l { display: contents; }
-.wt-l > * { margin-top: 4px; }
-.wt-l-sub > * { margin-top: 0; }
-.wt-l-lead, .wt-l-trail { display: flex; align-items: center; justify-content: center; height: 20px; }
-.wt-l-lead { grid-column: 1; }
-.wt-l-trail { grid-column: 4; }
-.wt-l-text { grid-column: 2 / 4; min-width: 0; font-size: var(--fs-1); line-height: 20px; color: var(--fg-1); overflow-wrap: anywhere; }
-.wt-l-text[role="button"] { cursor: pointer; }
-.wt-l-icon { display: block; }
-.wt-l-label { font-weight: 600; color: var(--fg); margin-right: 6px; }
-.wt-l-fold { margin-left: 6px; font-family: var(--font-meta); color: var(--fg-muted); white-space: nowrap; }
-.wt-l-fold::before { content: "· "; }
-.wt-l-label + .wt-l-fold { margin-left: 0; }
-/* A subagent's task is one step in from the text edge, behind a guide that hangs from the agent line above. */
-.wt-l-sub > .wt-l-text { color: var(--fg-2); }
-.wt-l-tree { position: relative; display: block; padding-left: 14px; }
-.wt-l-tree::before, .wt-l-tree::after { content: ""; position: absolute; left: 5px; border-left: 1px solid color-mix(in srgb, var(--fg) 22%, transparent); }
-.wt-l-tree::before { top: -6px; bottom: 0; }
-.wt-l-tree::after { top: -6px; width: 6px; height: 15px; border-bottom: 1px solid color-mix(in srgb, var(--fg) 22%, transparent); border-bottom-left-radius: 4px; }
-.wt-l-tree-last::before { content: none; }
-.wt-flag-bad { color: var(--danger); }
+/* The state column: one glyph over one word, right-aligned, so every row lines up. */
+.wt-state { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; padding-top: 3px; }
+.wt-glyph { display: flex; align-items: center; justify-content: flex-end; height: 16px; }
+.wt-glyph:has(> [data-mark="none"]:only-child) { visibility: hidden; }
+.state-word { max-width: 88px; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-0); line-height: 14px; white-space: nowrap; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.word-busy { color: var(--waiting); }
+.word-bad { color: var(--danger); }
+.word-ok { color: var(--success); }
+.word-back { color: var(--accent); }
+.word-quiet { color: var(--fg-3); }
+.state-offline { display: inline-flex; width: 14px; height: 14px; color: var(--fg-3); }
+.state-offline > svg { width: 14px; height: 14px; }
 
-.wt-row > .wt-more { position: absolute; top: 6px; right: 8px; width: 24px; height: 24px; visibility: hidden; background: var(--bg-2); }
+/* On hover the glyph gives its place to the row menu; the word stays. */
+.wt-row > .wt-state > .wt-more { position: absolute; top: 0; right: -4px; width: 24px; height: 22px; visibility: hidden; background: var(--bg-2); }
 .wt-row:hover .wt-more, .wt-more:focus-visible, .wt-more[data-popup-open] { visibility: visible; }
-.wt-active .wt-more { background: var(--select-bg); color: var(--select-fg); }
-.wt-selected .wt-more { background: var(--surface-3); }
-.wt-row > .wt-dismiss { position: absolute; top: 6px; right: 36px; width: 24px; height: 24px; visibility: hidden; background: var(--bg-2); }
-.wt-row:hover .wt-dismiss, .wt-dismiss:focus-visible { visibility: visible; }
-.wt-active .wt-dismiss { background: var(--select-bg); color: var(--select-fg); }
+.wt-row:hover > .wt-state:has(> .wt-more) > .wt-glyph { visibility: hidden; }
 
-/* A group spans the row and repeats its first two columns, so a line mark sits under the row mark. */
+/* The selection: a tick box in the state column while one exists, and the selected rows ringed. */
+.wt-check { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; padding: 0; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--fg-3); color: var(--bg); }
+.wt-check[aria-checked="true"] { background: var(--accent); }
+.wt-check > svg { width: 11px; height: 11px; stroke-width: 3; }
+.wt-selected, .wt-selected:hover { background: color-mix(in srgb, var(--accent) 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+
+/* A failed operation puts its reason under the name, tints the row with the danger tone, and puts Retry in the state column. */
+.wt-error { grid-template-columns: 22px minmax(0, 1fr) auto; }
+.wt-error, .wt-error:hover { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.wt-row > .wt-state > .wt-retry { gap: 4px; height: 24px; padding: 0 8px; margin-top: 2px; white-space: nowrap; }
+.wt-retry .icon { width: 12px; height: 12px; }
+
+/* The rename in place: the name becomes a field in a violet frame. */
+.wt-rename { flex: 1; min-width: 0; height: 22px; margin: -1px 0 -1px -6px; padding: 0 5px; border: 0; border-radius: var(--radius-sm); background: var(--bg); color: var(--fg); font: inherit; outline: none; box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* A space on a machine that is down: a hollow tile and greyer text. */
+.wt-offline :is(.wt-name, .wt-place, .wt-repo) { color: var(--fg-3); }
+.wt-offline .wt-agent { filter: grayscale(1); opacity: 0.5; }
+.wt-missing .wt-name-text { text-decoration: line-through; color: var(--fg-3); }
+.wt-archived :is(.wt-name, .wt-place) { color: var(--fg-3); }
+.wt-archiving { opacity: 0.75; }
+
+/* The Inbox row: one line, the glyph centred, and on hover the glyph becomes the dismiss. */
+.wt-inbox { min-height: 36px; align-items: center; }
+.wt-inbox > .wt-state { padding-top: 0; justify-content: center; }
+.wt-inbox .wt-dismiss { position: absolute; top: 50%; right: -4px; width: 22px; height: 22px; translate: 0 -50%; visibility: hidden; }
+.wt-inbox:hover .wt-dismiss, .wt-inbox .wt-dismiss:focus-visible { visibility: visible; }
+.wt-inbox:hover .wt-glyph:has(~ .wt-dismiss) { visibility: hidden; }
+
+/* The active row: the glide block draws its ground, the row draws its text in the selection colors. */
+.wt-active .wt-name { color: var(--select-fg); }
+.wt-active :is(.wt-place, .wt-repo, .wt-name :is(.wt-main-star, .wt-pin)) { color: var(--select-fg-2); }
+.wt-active .space-avatar { background: color-mix(in srgb, var(--select-fg) 22%, transparent); color: var(--select-fg); }
+.wt-active .wt-more { background: var(--select-bg); color: var(--select-fg); }
+
+.space-avatar { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--fg-1); font-size: var(--fs-0); font-weight: 600; line-height: 1; }
+.space-avatar-badge { position: absolute; right: -4px; bottom: -4px; display: inline-flex; padding: 1px; border-radius: 50%; background: var(--chrome); }
+.space-avatar-badge:empty, .space-avatar-badge:has(> [data-mark="none"]) { display: none; }
+
+/* ---- the lines of a Home card: a mark and the words of a problem, an agent or an app. */
 .wt-group { grid-column: 1 / 4; display: grid; grid-template-columns: 9px minmax(0, 1fr); column-gap: 9px; margin-top: 4px; }
+.wt-mcell { grid-column: 1; display: flex; align-items: flex-start; padding-top: 1px; }
 .wt-line { display: contents; }
 .wt-line-text { grid-column: 2; font-size: var(--fs-1); line-height: 20px; overflow-wrap: anywhere; color: var(--fg-1); }
 .wt-line-label { font-weight: 600; color: var(--fg); margin-right: 6px; }
@@ -87,24 +109,7 @@
 .wt-tone-mute { color: var(--fg-2); }
 .wt-tone-ok { color: var(--working); }
 .wt-line-text[role="button"] { cursor: pointer; }
-/* A subagent is one level in: its 6px mark on the text edge, its task 16px further in. */
 .wt-line-sub .wt-line-text { display: grid; grid-template-columns: 6px minmax(0, 1fr); column-gap: 10px; }
 .wt-smc { display: flex; align-items: flex-start; padding-top: 7px; }
-
-.wt-active :is(.wt-name, .wt-links, .wt-l-label, .wt-flag, .wt-main-star, .wt-pin) { color: var(--select-fg); }
-.wt-active :is(.wt-branch, .wt-l-text, .wt-where, .wt-l-fold) { color: var(--select-fg-2); }
-.wt-active .wt-l-icon { color: var(--select-fg); }
-.wt-active .wt-l-tree::before, .wt-active .wt-l-tree::after { border-color: color-mix(in srgb, var(--select-fg) 30%, transparent); }
-.wt-missing .wt-name-text { text-decoration: line-through; color: var(--fg-3); }
-.wt-archived :is(.wt-name, .wt-branch) { color: var(--fg-3); }
-
-/* The ticker: what a working agent does now. It changes with every tool call, so it is the one line that keeps
-   to one line and clips: a line that wrapped would move the whole sidebar each time. The full text is its title. */
-.wt-row .wt-line-ticker .wt-l-text { white-space: nowrap; overflow: hidden; overflow-wrap: normal; text-overflow: ellipsis; }
 .wt-ticker { color: var(--fg-2); }
-.wt-active .wt-ticker { color: var(--select-fg-2); }
-
-.space-avatar { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--fg-1); font-size: var(--fs-0); font-weight: 700; line-height: 1; }
-.wt-active .space-avatar { background: color-mix(in srgb, var(--select-fg) 22%, transparent); color: var(--select-fg); }
-.space-avatar-badge { position: absolute; right: -5px; bottom: -5px; display: inline-flex; padding: 2px; border-radius: var(--radius-sm); background: var(--chrome); }
-.space-avatar-badge:empty, .space-avatar-badge:has(> [data-mark="none"]) { display: none; }
+:root:not([data-look="herdr"]) .wt-active :is(.state-word, .state-word > *) { color: var(--select-fg-2); }

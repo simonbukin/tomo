@@ -1,111 +1,142 @@
-import { Star } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
-import { killPaneTree, openExternalUrl } from "./actions";
+import { ArrowUpRight, GitCompareArrows } from "lucide-react";
+import { copyText, openExternalUrl } from "./actions";
+import type { WorktreeLink } from "./addons/types";
+import type { MenuItem } from "./components/ui";
 import { worktreeLinks } from "./addons";
-import { cx } from "./components/ui";
-import { LinkList } from "./LinkList";
-import { linkGroups } from "./linkGroups";
-import { liveLineMenu } from "./menus";
 import { openMenu } from "./contextMenu";
-import { durationLabel } from "./previewModel";
-import { aboutDetails, gitDetails, homePath, hoverAgentLines, hoverAppLines, problemLines, rowGroups, type Detail, type Line } from "./rowModel";
+import { linkGroups } from "./linkGroups";
+import { ProcessIcon } from "./ProcessIcon";
+import { aheadBehind, cardAgentLines, cardGit, cardProblemLines, cleanWords, fileCount, placeLine, rowState, type CardLine } from "./rowModel";
+import { useRowInput } from "./rowInput";
+import { SpaceAvatar } from "./SpaceAvatar";
+import { StateMark } from "./StateMark";
+import { useRowLead, useTurnStart } from "./sidebarActions";
+import { StateWordView } from "./SpaceRowParts";
 import { useStore } from "./store";
 import type { Worktree } from "./types";
-import { LineView, RowMark } from "./WorktreeLines";
-import { useRowInput } from "./rowInput";
 import "./styles/previews.css";
 
-function Details({ rows }: { rows: Detail[] }) {
+function Fact({ line }: { line: CardLine }) {
   return (
-    <div className="wt-hover-kv">
-      {rows.map((r) => (
-        <Fragment key={r.key}>
-          <span className="wt-hover-k">{r.key}</span>
-          <span className="wt-hover-v">
-            {r.facts.map((f, i) => (
-              <Fragment key={i}>
-                {i > 0 && " "}
-                <span className={f.tone && `wt-tone-${f.tone}`}>{f.text}</span>
-              </Fragment>
-            ))}
-          </span>
-        </Fragment>
-      ))}
+    <div className="hc-line">
+      <span className="hc-lead">{line.agent ? <ProcessIcon agent={line.agent} size={12} /> : <StateMark mark={line.mark} waking={line.waking} small />}</span>
+      <span className="hc-text">
+        {line.who && <span className="hc-who">{line.who} </span>}
+        <span className={`word-${line.tone}`}>{line.words}</span>
+      </span>
+      {line.meta && <span className="hc-meta">{line.meta}</span>}
     </div>
   );
 }
 
-function Section({ title, children }: { title?: string; children: ReactNode }) {
-  return (
-    <div className="wt-hover-sec">
-      {title && <div className="wt-hover-title">{title}</div>}
-      {children}
-    </div>
-  );
+const linkMenu = (link: WorktreeLink): MenuItem[] => [
+  ...(link.url ? [{ label: "Open", run: () => openExternalUrl(link.url!) }, { label: "Copy link", run: () => copyText(link.url!, "Link") }] : []),
+  { label: `Copy ${link.text}`, run: () => copyText(link.text, link.text) },
+];
+
+function Group({ children }: { children: React.ReactNode }) {
+  return <div className="hc-group">{children}</div>;
 }
 
-function Lines({ w, lines }: { w: Worktree; lines: Line[] }) {
-  return (
-    <div className="wt-hover-lines">
-      {lines.map((line, i) => {
-        const { paneId, url } = line;
-        return (
-          <span
-            key={line.key}
-            className={cx("wt-hover-line", !line.sub && i > 0 && "wt-hover-gap", paneId && "wt-hover-live", url && "wt-hover-url")}
-            title={url && "click to open"}
-            onClick={url ? () => openExternalUrl(url) : undefined}
-            onContextMenu={paneId || url ? (e) => openMenu(e, liveLineMenu(w.id, { url, paneId }), "live line") : undefined}
-          >
-            <LineView line={line} meta />
-            {paneId && (
-              <button
-                className="link wt-hover-kill"
-                title="Kill the processes in this pane. The pane stays open."
-                onClick={(e) => {
-                  e.stopPropagation();
-                  killPaneTree(paneId);
-                }}
-              >
-                kill
-              </button>
-            )}
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
-/** Everything the client knows about one worktree, for the hover card on a sidebar row or a rail square. */
+/**
+ * The hover card of a space, for a sidebar row and a rail tile: one line per fact, in the order of the right panel.
+ * Who and when, then the agents, then git, the links and the servers. A group with nothing in it does not show.
+ */
 export function WorktreePreview({ w }: { w: Worktree }) {
   const input = useRowInput(w);
-  const links = useStore((s) => worktreeLinks(s, w));
+  const lead = useRowLead(w);
+  const links = useStore((s) => (w.archived_at_ms ? [] : worktreeLinks(s, w)));
+  const repo = useStore((s) => s.repos.find((r) => r.id === w.repo_id)?.name);
+  const turnStart = useTurnStart(lead);
   const now = Date.now();
-  const problems = problemLines(input);
-  const agents = hoverAgentLines(input, now);
-  const apps = hoverAppLines(input.apps, now);
+  const state = rowState(w, lead, false, now, turnStart);
+  const facts = [...cardProblemLines(input, now), ...cardAgentLines(input, now)];
+  const git = cardGit(w);
+  const groups = linkGroups(links);
+  const ports = input.apps.filter((a) => a.url);
+  const place = placeLine(w, repo);
+  const archived = !!w.archived_at_ms;
+  const clean = git && git.add === 0 && git.del === 0 && git.files === 0;
   return (
-    <div className="wt-hover">
-      <div className="wt-hover-head">
-        <span className="wt-mcell"><RowMark w={w} input={input} groups={rowGroups(input)} /></span>
-        <span className="wt-hover-name">
-          {w.name}
-          {w.is_main && <Star className="wt-main-star" aria-label="main worktree" />}
-        </span>
-        <span className="wt-hover-when">{w.last_active_ms != null ? `${durationLabel(w.last_active_ms, now)} ago` : ""}</span>
-        <span className="wt-hover-path">{homePath(w.path)}</span>
+    <div className="wt-card">
+      <div className="hc-group hc-head">
+        <div className="hc-title">
+          <SpaceAvatar w={w} />
+          <span className="hc-name">{w.name}</span>
+          <span className="hc-state">
+            {state.mark && <StateMark mark={state.mark} waking={state.waking} small />}
+            {state.word && <StateWordView word={state.word} />}
+          </span>
+        </div>
+        {(place.where || archived) && <span className="hc-place">{[archived && "archived", place.where].filter(Boolean).join(", ")}</span>}
       </div>
-      {problems.length > 0 && <Section title="problems"><Lines w={w} lines={problems} /></Section>}
-      {agents.length > 0 && <Section title="agents"><Lines w={w} lines={agents} /></Section>}
-      {apps.length > 0 && <Section title="apps"><Lines w={w} lines={apps} /></Section>}
-      <Section title="git"><Details rows={gitDetails(w)} /></Section>
-      {links.length > 0 && (
-        <Section title="links">
-          <LinkList groups={linkGroups(links)} now={now} />
-        </Section>
+      {facts.length > 0 && (
+        <Group>
+          {facts.map((line) => (
+            <Fact key={line.key} line={line} />
+          ))}
+        </Group>
       )}
-      <Section><Details rows={aboutDetails(w, now)} /></Section>
+      {(git || groups.length > 0 || ports.length > 0) && (
+        <Group>
+          {git && (
+            <div className="hc-line">
+              <span className="hc-lead">
+                <GitCompareArrows className="hc-icon" aria-hidden />
+              </span>
+              <span className="hc-text hc-mono">
+                {clean ? (
+                  <span className="word-quiet">{cleanWords(git)}</span>
+                ) : (
+                  <>
+                    <span className="word-ok">+{git.add}</span> <span className="word-bad">−{git.del}</span>
+                    <span className="word-quiet hc-files">{fileCount(git.files)}</span>
+                  </>
+                )}
+              </span>
+              {aheadBehind(git) && <span className="hc-meta hc-mono">{aheadBehind(git)}</span>}
+            </div>
+          )}
+          {groups.map(({ head: l }) => (
+            <a
+              key={l.id}
+              className="hc-line hc-link"
+              href={l.url}
+              title={l.title}
+              onClick={(e) => {
+                e.preventDefault();
+                if (l.url) openExternalUrl(l.url);
+              }}
+              onContextMenu={(e) => openMenu(e, linkMenu(l), "link")}
+            >
+              <span className="hc-lead">
+                <l.icon className="hc-icon" style={{ color: l.color }} />
+              </span>
+              <span className="hc-text">
+                {l.title}
+                {l.facts.map((f, i) => (
+                  <span key={f.text} className={f.bad ? "word-bad" : "word-quiet"}>
+                    {i === 0 ? " " : ", "}
+                    {f.text}
+                  </span>
+                ))}
+              </span>
+              <span className="hc-meta">{l.text}</span>
+            </a>
+          ))}
+          {ports.length > 0 && (
+            <div className="hc-chips">
+              {ports.map((a) => (
+                <button key={a.id} type="button" className="hc-chip" title={a.full ?? a.url} onClick={() => openExternalUrl(a.url!)}>
+                  <span className="hc-mono word-ok">{a.detail}</span>
+                  {a.label}
+                  <ArrowUpRight className="hc-chip-out" aria-hidden />
+                </button>
+              ))}
+            </div>
+          )}
+        </Group>
+      )}
     </div>
   );
 }

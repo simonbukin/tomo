@@ -3,7 +3,7 @@ use itertools::Itertools;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use tomo_proto::{AgentCommand, Config, ConfigIssue, HookDef, HookMode, IssueLevel, NotificationSettings, PredictiveEcho, ThemeConfig, HOOK_EVENTS};
+use tomo_proto::{AgentCommand, Config, ConfigIssue, HookDef, HookMode, IssueLevel, Look, NotificationSettings, PredictiveEcho, ThemeConfig, HOOK_EVENTS};
 
 pub struct Paths {
     pub data_dir: PathBuf,
@@ -131,6 +131,7 @@ struct FileConfig {
 struct NotificationsFile {
     desktop: Option<bool>,
     sounds: Option<bool>,
+    dock_badge: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -193,7 +194,7 @@ command = "rm -rf node_modules target dist .next .turbo .venv build"
 # settings = "mod+,"
 # next_attention = "mod+shift+a"
 # next_needs_you = "mod+j"
-# zoom_pane = "mod+shift+enter"
+# new_tab = "mod+t"
 
 # [agents.claude]
 # command = "claude"
@@ -217,6 +218,7 @@ command = "rm -rf node_modules target dist .next .turbo .venv build"
 # [notifications]
 # desktop = true
 # sounds = false
+# dock_badge = true   # the number of spaces that need you, on the dock icon
 "#;
 
 pub const DEFAULT_FONT_FAMILY: &str = "CommitMono, Menlo, monospace";
@@ -265,27 +267,16 @@ pub fn default_keybindings() -> BTreeMap<String, String> {
         ("next_needs_you", "mod+j"),
         ("prev_worktree", "mod+shift+["),
         ("next_worktree", "mod+shift+]"),
-        ("new_terminal", "mod+d"),
-        ("split_vertical", "mod+shift+d"),
         ("new_tab", "mod+t"),
         ("new_space", "mod+n"),
+        ("create_worktree", "mod+shift+n"),
         ("close_pane", "mod+w"),
-        ("focus_left", "mod+alt+left"),
-        ("focus_right", "mod+alt+right"),
-        ("focus_up", "mod+alt+up"),
-        ("focus_down", "mod+alt+down"),
         ("toggle_left_sidebar", "mod+b"),
         ("toggle_right_sidebar", "mod+shift+b"),
         ("next_tab", "mod+shift+right"),
         ("prev_tab", "mod+shift+left"),
-        ("zoom_pane", "mod+shift+enter"),
         ("move_tab_left", "mod+alt+shift+left"),
         ("move_tab_right", "mod+alt+shift+right"),
-        ("move_pane_left", "mod+ctrl+alt+left"),
-        ("move_pane_right", "mod+ctrl+alt+right"),
-        ("move_pane_up", "mod+ctrl+alt+up"),
-        ("move_pane_down", "mod+ctrl+alt+down"),
-        ("equalize_panes", "mod+alt+e"),
         ("reopen_tab", "mod+shift+t"),
         ("open_file", "mod+p"),
         ("editor_save", "mod+s"),
@@ -431,7 +422,11 @@ fn merge(file: FileConfig, themes: &[String]) -> (Config, Vec<ConfigIssue>) {
         keybindings,
         agents,
         hooks,
-        notifications: NotificationSettings { desktop: file.notifications.desktop.unwrap_or(true), sounds: file.notifications.sounds.unwrap_or(false) },
+        notifications: NotificationSettings {
+            desktop: file.notifications.desktop.unwrap_or(true),
+            sounds: file.notifications.sounds.unwrap_or(false),
+            dock_badge: file.notifications.dock_badge.unwrap_or(true),
+        },
     };
     let states_issue = file.states.map(|_| issue(IssueLevel::Warning, "states", "workflow states are gone; tags replace them. Remove [[states]]."));
     let panes_issue = file
@@ -514,15 +509,29 @@ fn parse_theme(value: Option<&toml::Value>, themes: &[String]) -> (ThemeConfig, 
     let (name, name_issue) = settle(theme_name_at(table, "name", &base.name, true, themes));
     let (light, light_issue) = settle(theme_name_at(table, "light", &base.light, false, themes));
     let (dark, dark_issue) = settle(theme_name_at(table, "dark", &base.dark, false, themes));
+    let (look, look_issue) = settle(theme_look(table.get("look")));
     let (colors, color_issues): (Vec<_>, Vec<_>) = THEME_TOKENS.iter().filter_map(|t| table.get(*t).map(|v| theme_color(t, v))).partition(Result::is_ok);
-    let known: Vec<&str> = ["name", "light", "dark"].into_iter().chain(THEME_TOKENS).collect();
-    let issues = [name_issue, light_issue, dark_issue]
+    let known: Vec<&str> = ["name", "light", "dark", "look"].into_iter().chain(THEME_TOKENS).collect();
+    let issues = [name_issue, light_issue, dark_issue, look_issue]
         .into_iter()
         .flatten()
         .chain(color_issues.into_iter().filter_map(Result::err))
         .chain(unknown_keys("theme", table, &known))
         .collect();
-    (ThemeConfig { name, light, dark, colors: colors.into_iter().filter_map(Result::ok).collect() }, issues)
+    (ThemeConfig { name, light, dark, colors: colors.into_iter().filter_map(Result::ok).collect(), look }, issues)
+}
+
+fn theme_look(value: Option<&toml::Value>) -> Checked<Option<Look>> {
+    let refuse = |message: String| Err((None, issue(IssueLevel::Error, "theme.look", message)));
+    match value {
+        None => Ok(None),
+        Some(toml::Value::String(s)) => match s.trim() {
+            "herdr" => Ok(Some(Look::Herdr)),
+            "slab" => Ok(Some(Look::Slab)),
+            _ => refuse(format!("{s:?} must be herdr or slab")),
+        },
+        Some(v) => refuse(format!("must be herdr or slab, not {v}")),
+    }
 }
 
 struct TerminalSettings {
@@ -865,6 +874,19 @@ mod tests {
     }
 
     #[test]
+    fn the_look_is_chosen_apart_from_the_theme() {
+        let (cfg, issues) = parse("[theme]\nname = \"slab-dark\"\nlook = \"herdr\"\n");
+        assert!(issues.is_empty(), "{issues:?}");
+        assert_eq!((cfg.theme.name.as_str(), cfg.theme.look), ("slab-dark", Some(Look::Herdr)));
+        assert_eq!(parse("[theme]\nlook = \"slab\"\n").0.theme.look, Some(Look::Slab));
+        assert_eq!(parse("[theme]\nname = \"slab-dark\"\n").0.theme.look, None, "unset, the theme's hint applies");
+        let (cfg, issues) = parse("[theme]\nlook = \"round\"\n");
+        assert_eq!(cfg.theme.look, None);
+        assert_eq!(issue_keys(&issues), vec!["theme.look"]);
+        assert!(issues[0].message.contains("must be herdr or slab"), "{}", issues[0].message);
+    }
+
+    #[test]
     fn partial_theme_override_keeps_the_base_for_the_rest() {
         let (cfg, issues) = parse("[theme]\naccent = \"#abc\"\n");
         assert!(issues.is_empty(), "{issues:?}");
@@ -938,11 +960,12 @@ mod tests {
         let out = set_value(&out, "theme.name", &json!("slab-light")).unwrap();
         let out = set_value(&out, "terminal.font_size", &json!(15)).unwrap();
         let out = set_value(&out, "notifications.sounds", &json!(true)).unwrap();
+        let out = set_value(&out, "notifications.dock_badge", &json!(false)).unwrap();
         assert!(out.starts_with(&COMMENTED.replace("\"mod+j\"", "\"mod+shift+h\"")), "{out}");
         assert!(out.contains("[theme]\nname = \"slab-light\"\n"), "{out}");
         let (cfg, issues) = parse(&out);
         assert!(issues.is_empty(), "{issues:?}");
-        assert_eq!((cfg.theme.name.as_str(), cfg.font_size, cfg.notifications.sounds), ("slab-light", 15, true));
+        assert_eq!((cfg.theme.name.as_str(), cfg.font_size, cfg.notifications.sounds, cfg.notifications.dock_badge), ("slab-light", 15, true, false));
         assert_eq!(cfg.keybindings["home"], "mod+shift+h");
         let removed = set_value(&out, "keybindings.home", &serde_json::Value::Null).unwrap();
         assert!(!removed.contains("mod+shift+h") && removed.contains("# keys I like"), "{removed}");

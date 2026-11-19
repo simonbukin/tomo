@@ -1,21 +1,23 @@
 # Search
 
-Cmd+K opens the palette. An empty query shows the palette list of
-[keyboard.md](keyboard.md). A typed query searches everything and shows
-the hits in groups. The store answers the names at once. The daemon
+Cmd+K opens the palette. An empty query shows what needs you and what
+you used last (see [keyboard.md](keyboard.md)). A typed query searches
+everything and shows the hits in groups. The store answers the names at once. The daemon
 answers the content, and its hits stream in while you type.
 
 ## Sources
 
 | Group | Source | Where it comes from | Enter does |
 |-------|--------|---------------------|------------|
-| Commands | tabs, panes, live agents, addon context items, every registry command | the store | runs it |
-| Worktrees | worktrees by name, repo, branch, or tag; repos | the store | opens the list of worktree actions (Cmd+Enter opens the worktree) |
+| Spaces | spaces by name, repo, branch, or tag; repos | the store | opens the space; Right opens its actions |
+| Commands | tabs, live agents, addon context items, every registry command | the store | runs it |
 | Linear, Pull requests | addon items through the `searchSources` slot | the store | opens the worktree |
 | Files | `git ls-files --cached --others --exclude-standard` of every live worktree | daemon | opens the file in an editor pane, at the line of `path:12` |
 | Sessions | Claude and Codex sessions rooted at a live worktree: the title, then the message text | daemon | focuses the pane of a live session, else resumes the session in a new tab |
-| Terminal | the scrollback of every terminal pane (1 MB each) | daemon | focuses the pane, and selects the newest match with the xterm search addon |
-| Activity | the newest 2000 activity rows: title and detail | daemon | focuses the pane, else opens the worktree, else opens Activity |
+| Terminal | the scrollback of every terminal pane (1 MB each) | daemon | opens the tab, and selects the newest match with the xterm search addon for a moment |
+
+The daemon also has an `activity` source. The palette does not ask for
+it: there is no Activity view.
 
 A live worktree exists on disk and is not archived. A session belongs to a
 worktree when the agent started in the worktree root. A session that
@@ -31,27 +33,29 @@ read.
 
 ## Prefixes
 
-The first character narrows the search. The palette footer shows this
+The first character narrows the search. It becomes a chip in the input,
+and Backspace on an empty query removes it. The palette footer shows this
 list while the query is empty.
 
 | Prefix | Scope | Limit |
 |--------|-------|-------|
-| none | everything | 5 local and 8 daemon hits in each group |
+| none | everything | 3 hits in each group |
 | `>` | commands | 50 |
 | `/` | files | 50 |
 | `#` | tags; Enter lists the worktrees with the tag | all |
 | `@` | sessions | 50 |
 | `$` | terminal scrollback | 50 |
 
-A group with more hits than it shows ends with a `+N more in files` row.
-Enter on that row types the prefix of the group before the query.
+A group with more hits than it shows has `+N more` in its head. A click
+on it opens the scope of the group with the same query.
 
 ## Keys
 
 Up and Down move over every row of every group. Tab moves to the first row
 of the next group. Shift+Tab moves to the first row of the group, or of the
 group before it. The selection stays on the same hit when later hits
-arrive. See [keyboard.md](keyboard.md).
+arrive. While a source searches, a blue Firefly sits in the input. See
+[keyboard.md](keyboard.md).
 
 ## Ranking
 
@@ -72,7 +76,7 @@ test both check.
 - Activity: grade of the title; a detail match counts as fuzzy.
 
 Daemon groups come after the local groups, in a fixed order: Files,
-Sessions, Terminal, Activity. A late answer never moves the rows above it.
+Sessions, Terminal. A late answer never moves the rows above it.
 
 Content matches (terminal and session text) are plain substrings, case
 insensitive for ASCII letters only.
@@ -167,6 +171,7 @@ keeps.
   pull request (`pr_status`). Linear issues show for every linked branch.
 - The terminal find selects the match in a pane that is on screen. A pane
   in a tab that is not mounted mounts first; the find tries for about 1.5 s.
+  The selection goes after 1.6 s.
 - A terminal hit scrolls to the newest match of the query, which can be a
   newer line than the hit when the same text repeats.
 - The CLI has no `tomo search` yet. `scripts/torture/tomo_rpc.py search`

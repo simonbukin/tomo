@@ -34,8 +34,10 @@ describe("Linear issue of a branch", () => {
   it("puts the identifier, title, state, and assignee in the worktree hover card", () => {
     changed(status([link("w1")]));
     const { container } = render(<WorktreePreview w={wt} />);
-    expect(container.querySelector(".link-line")).toHaveTextContent("ENG-2611Fix login · In Review · Simonthis branch");
-    expect(container.querySelector(".link-line")).toHaveAttribute("href", "https://linear.app/x/issue/ENG-2611");
+    const line = container.querySelector(".hc-link")!;
+    expect(line).toHaveTextContent("Fix login");
+    expect(line).toHaveTextContent("In Review");
+    expect(line.querySelector(".hc-meta")).toHaveTextContent("ENG-2611");
   });
 
   it("has no link for a worktree without an issue, and drops it when the daemon clears the link", () => {
@@ -63,7 +65,7 @@ describe("Linear issue of a branch", () => {
     expect(linear.paletteEntries?.(getState(), { ...wt, id: "w2" }, true)).toEqual([]);
   });
 
-  it("stacks every issue of the worktree, the newest first, and puts a pull request under the issue that its branch names", () => {
+  it("stacks every issue of the worktree, the newest first, one line for each issue and the pull request it names", () => {
     const older = { ...issue, identifier: "ENG-7", title: "Older", url: "https://linear.app/x/issue/ENG-7" };
     changed(status([link("w1", { touched_ms: 300 }), link("w1", { issue: older, touched_ms: 100, current: false, why: "named in a commit on simon/eng-2611-fix-login" })]));
     const pr = { number: 9, title: "Older work", url: "https://github.com/acme/acme/pull/9", state: "merged", draft: false, review_decision: null, mergeable: null, checks_passed: 0, checks_failed: 0, checks_pending: 0, fetched_at_ms: 1, head: "simon/eng-7-older", tickets: ["ENG-7"], updated_at_ms: 0, touched_ms: 50 };
@@ -71,10 +73,6 @@ describe("Linear issue of a branch", () => {
     const row = render(<WorktreeLinks w={wt} />).container;
     expect(row.textContent).toBe("ENG-2611+1");
     const card = render(<WorktreePreview w={wt} />).container;
-    expect([...card.querySelectorAll(".link-line")].map((l) => [l.className, l.querySelector(".link-id")!.textContent])).toEqual([
-      ["link-line", "ENG-2611"],
-      ["link-line", "ENG-7"],
-      ["link-line link-sub", "#9"],
-    ]);
+    expect([...card.querySelectorAll(".hc-link .hc-meta")].map((e) => e.textContent)).toEqual(["ENG-2611", "ENG-7"]);
   });
 });

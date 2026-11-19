@@ -126,3 +126,12 @@ export function sinceLabel(ms: number, nowMs: number): string {
   const day = dayLabel(ms, nowMs);
   return day === "today" ? timeLabel(ms) : `${day} ${timeLabel(ms)}`;
 }
+
+/** How long the person was away, as the head of the summary says it: `14m`, `2h 14m`, `3d`. Under a minute is `now`. */
+export function awayFor(sinceMs: number, nowMs: number): string {
+  const min = Math.floor(Math.max(0, nowMs - sinceMs) / 60_000);
+  if (min < 1) return "now";
+  if (min < 60) return `${min}m`;
+  if (min < 24 * 60) return min % 60 === 0 ? `${min / 60}h` : `${Math.floor(min / 60)}h ${min % 60}m`;
+  return `${Math.floor(min / (24 * 60))}d`;
+}

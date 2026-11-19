@@ -7,11 +7,13 @@ import { DURATION_MS, frameOf, type TextEffect } from "./glyphFrames";
  * letter is a box as wide as its final glyph from the first frame, so nothing around the text moves, and the boxes
  * fold back into one plain text node at the end. The first render shows the text as it is, unless `enter` is set.
  */
-export function GlyphText({ text, effect = "scramble", enter = false, className, dragRegion = false }: { text: string; effect?: TextEffect; enter?: boolean; className?: string; dragRegion?: boolean }) {
+export function GlyphText({ text, effect = "scramble", enter = false, quiet = false, className, dragRegion = false }: { text: string; effect?: TextEffect; enter?: boolean; quiet?: boolean; className?: string; dragRegion?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
   const shown = useRef<string | null>(null);
   const entering = useRef(enter);
   entering.current = enter;
+  const still = useRef(quiet);
+  still.current = quiet;
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -19,7 +21,7 @@ export function GlyphText({ text, effect = "scramble", enter = false, className,
     const from = shown.current;
     shown.current = text;
     if (from === text) return;
-    if ((from === null && !entering.current) || motionReduced() || !text) {
+    if ((from === null && !entering.current) || still.current || motionReduced() || !text) {
       el.textContent = text;
       return;
     }

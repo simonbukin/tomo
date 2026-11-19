@@ -1,154 +1,96 @@
 import { describe, expect, it } from "vitest";
-import { ALL, machineSpaces, sameScope, scopeTitle, scopeWorktrees, statusLine, tally, type Tally } from "./homeScope";
-import type { AppRow } from "./appsModel";
-import type { QueryContext } from "./homeQuery";
-import type { AgentPresence, AgentState, HomeScope, Repo, Worktree } from "./types";
+import { BUILTIN_VIEWS, deleteView, homeKey, homeViews, listColumns, newViewId, openView, renameView, saveView, selectedView, suggestedName, toggleProperty, viewCount, viewEdited, viewTitle } from "./homeScope";
+import { defaultHome } from "./uiState";
+import type { HomeContext } from "./homeQuery";
+import type { HomeOptions, HomeView, Worktree } from "./types";
 
-const wt = (over: Omit<Partial<Worktree>, "metadata"> & { id: string; metadata?: Partial<Worktree["metadata"]> }): Worktree => ({
-  repo_id: "r1",
-  kind: "worktree",
-  path: `/w/${over.id}`,
-  name: over.id,
-  branch: null,
-  head: "abc1234",
-  detached: false,
-  is_main: false,
-  exists: true,
-  git: null,
-  last_active_ms: null,
-  first_seen_ms: null,
-  archived_at_ms: null,
-  archiving: false,
-  tab_count: 0,
-  pane_count: 0,
-  ...over,
-  metadata: { display_name: null, tags: [], ...over.metadata },
+const wt = (id: string, extra: Partial<Worktree> = {}): Worktree => ({
+  id, repo_id: "r1", kind: "worktree", path: `/w/${id}`, name: id, branch: null, head: "abc", detached: false, is_main: false, exists: true, git: null,
+  metadata: { display_name: null, tags: [] }, last_active_ms: null, first_seen_ms: null, archived_at_ms: null, archiving: false, tab_count: 0, pane_count: 0, ...extra,
 });
+const ctx: HomeContext = { repos: [{ id: "r1", name: "acme", path: "/r1", exists: true, remote_url: null }], agents: [], attention: [], pulls: {}, machines: ["jimbo"], nowMs: 0 };
+const list = [wt("a", { metadata: { display_name: null, tags: ["ui"] } }), wt("b"), wt("jimbo/c")];
+const view = (patch: Partial<HomeView>): HomeView => ({ id: "v-x", name: "", chips: [], group: "state", order: "recent", properties: ["repo"], ...patch });
+const home = (patch: Partial<HomeOptions> = {}): HomeOptions => ({ ...defaultHome, ...patch });
 
-const repo = (id: string, over: Partial<Repo> = {}): Repo => ({ id, path: `/r/${id}`, name: id, exists: true, remote_url: null, ...over });
-
-const agent = (worktree_id: string, state: AgentState) =>
-  ({ pane_id: `p-${worktree_id}-${state}`, worktree_id, kind: "claude", state, session_ref: null, updated_at_ms: 0, pid: null }) as unknown as AgentPresence;
-
-const ctx = (over: Partial<QueryContext> = {}): QueryContext => ({ repos: [], agents: [], attention: [], ...over });
-
-const app = (worktreeId: string): AppRow => ({ id: `${worktreeId}-app`, worktreeId, paneId: null, label: "web", url: null, port: null, detail: null, source: null });
-
-describe("scopeWorktrees", () => {
-  const list = [
-    wt({ id: "a", repo_id: "r1", metadata: { tags: ["design"] } }),
-    wt({ id: "b", repo_id: "r2", metadata: { tags: [] } }),
-    wt({ id: "c", repo_id: "r1" }),
-  ];
-
-  it("returns everything for the all scope", () => {
-    expect(scopeWorktrees(list, ALL)).toHaveLength(3);
+describe("home views", () => {
+  it("starts with All and Needs you, then the saved views", () => {
+    const o = home({ views: [view({ id: "v-ui", name: "UI" })] });
+    expect(homeViews(o).map((v) => v.id)).toEqual(["all", "needs", "v-ui"]);
+    expect(selectedView(home({ view: "gone" })).id).toBe("all");
   });
 
-  it("filters by repository", () => {
-    expect(scopeWorktrees(list, { kind: "repo", repoId: "r1" }).map((w) => w.id)).toEqual(["a", "c"]);
+  it("names a view with no name after its one value", () => {
+    expect(viewTitle(view({ chips: [{ field: "repo", negate: false, values: ["r1"] }] }), list, ctx)).toBe("acme");
+    expect(viewTitle(view({ chips: [{ field: "tag", negate: false, values: ["ui"] }] }), list, ctx)).toBe("#ui");
+    expect(viewTitle(view({ chips: [{ field: "machine", negate: false, values: ["jimbo"] }] }), list, ctx)).toBe("On jimbo");
+    expect(viewTitle(view({ chips: [] }), list, ctx)).toBe("Untitled");
+    expect(viewTitle(BUILTIN_VIEWS[1], list, ctx)).toBe("Needs you");
   });
 
-  it("filters by tag", () => {
-    expect(scopeWorktrees(list, { kind: "tag", tag: "design" }).map((w) => w.id)).toEqual(["a"]);
-  });
-});
-
-describe("sameScope", () => {
-  const cases: HomeScope[] = [ALL, { kind: "repo", repoId: "r1" }, { kind: "tag", tag: "design" }];
-
-  it("matches a scope with itself", () => {
-    for (const s of cases) expect(sameScope(s, { ...s })).toBe(true);
+  it("loads the chips, grouping, order and properties of a view, and keeps the search and layout", () => {
+    const saved = view({ id: "v-ui", chips: [{ field: "tag", negate: false, values: ["ui"] }], group: "tag", order: "name" });
+    const o = openView(home({ query: "x", layout: "board", views: [saved] }), "v-ui");
+    expect(o).toMatchObject({ view: "v-ui", chips: saved.chips, group: "tag", order: "name", properties: ["repo"], query: "x", layout: "board" });
+    expect(viewEdited(o)).toBe(false);
+    expect(viewEdited({ ...o, group: "repo" })).toBe(true);
+    expect(openView(o, "missing")).toBe(o);
   });
 
-  it("separates different scopes", () => {
-    for (const a of cases) for (const b of cases) if (a !== b) expect(sameScope(a, b)).toBe(false);
+  it("saves the chips and display as a new view and selects it, with an id no view has", () => {
+    const o = home({ chips: [{ field: "state", negate: false, values: ["waiting"] }], group: "repo", views: [view({ id: "v-mine" })] });
+    const next = saveView(o, " Mine ");
+    expect(next.view).toBe("v-mine-2");
+    expect(next.views[1]).toEqual({ id: "v-mine-2", name: "Mine", chips: o.chips, group: "repo", order: "recent", properties: o.properties });
+    expect(o.views).toHaveLength(1);
+    expect(newViewId("!!!", [])).toBe("v-view");
   });
 
-  it("separates two scopes of the same kind with different values", () => {
-    expect(sameScope({ kind: "repo", repoId: "r1" }, { kind: "repo", repoId: "r2" })).toBe(false);
+  it("renames and deletes a saved view, and goes back to All when the selected one goes", () => {
+    const o = home({ view: "v-x", views: [view({})] });
+    expect(renameView(o, "v-x", " New ").views[0].name).toBe("New");
+    expect(deleteView(o, "v-x")).toMatchObject({ view: "all", views: [], chips: [] });
+    expect(deleteView(home({ views: [view({})] }), "v-x").view).toBe("all");
+  });
+
+  it("counts the spaces a view's chips leave", () => {
+    expect(viewCount(list, view({ chips: [{ field: "machine", negate: false, values: ["jimbo"] }] }), false, ctx)).toBe(1);
+    expect(viewCount([...list, wt("old", { archived_at_ms: 1 })], BUILTIN_VIEWS[0], false, ctx)).toBe(3);
+  });
+
+  it("suggests a name from the values of the chips", () => {
+    expect(suggestedName([{ field: "tag", negate: false, values: ["ui"] }, { field: "machine", negate: true, values: ["jimbo"] }], list, ctx)).toBe("#ui, not jimbo");
+    expect(suggestedName([], list, ctx)).toBe("New view");
   });
 });
 
-describe("tally", () => {
-  it("counts live worktrees, agents, and attention, and takes the newest activity", () => {
-    const list = [wt({ id: "a", last_active_ms: 100 }), wt({ id: "b", last_active_ms: 900 }), wt({ id: "old", archived_at_ms: 1, last_active_ms: 5000 })];
-    const t = tally(list, ctx({ agents: [agent("a", "working"), agent("b", "waiting")] }));
-    expect(t).toEqual({ worktrees: 2, agents: 2, apps: 0, attention: 1, lastActiveMs: 900 });
-  });
-
-  it("counts the apps of the worktrees it covers, and no others", () => {
-    const list = [wt({ id: "a" }), wt({ id: "gone", archived_at_ms: 1 })];
-    const apps = [app("a"), app("a"), app("elsewhere"), app("gone")];
-    expect(tally(list, ctx(), apps).apps).toBe(2);
-  });
-
-  it("counts no apps when the caller passes none", () => {
-    expect(tally([wt({ id: "a" })], ctx()).apps).toBe(0);
-  });
-
-  it("ignores an exited agent", () => {
-    expect(tally([wt({ id: "a" })], ctx({ agents: [agent("a", "exited")] })).agents).toBe(0);
-  });
-
-  it("reports no activity when nothing has run", () => {
-    expect(tally([wt({ id: "a" })], ctx()).lastActiveMs).toBeNull();
-  });
-
-  it("counts nothing for an empty list", () => {
-    expect(tally([], ctx())).toEqual({ worktrees: 0, agents: 0, apps: 0, attention: 0, lastActiveMs: null });
+describe("home keys", () => {
+  it("maps the keys of Home", () => {
+    expect(["/", "f", "F", "j", "k", "x", "3", "0", "q"].map((k) => homeKey(k, k === "F"))).toEqual([
+      { kind: "search" },
+      { kind: "filter" },
+      { kind: "clear" },
+      { kind: "next" },
+      { kind: "prev" },
+      { kind: "select" },
+      { kind: "view", index: 2 },
+      null,
+      null,
+    ]);
+    expect(homeKey("J", true)).toBeNull();
   });
 });
 
-describe("statusLine", () => {
-  const t = (over: Partial<Tally> = {}): Tally => ({ worktrees: 0, agents: 0, apps: 0, attention: 0, lastActiveMs: null, ...over });
-
-  it("says nothing is active when nothing is", () => {
-    expect(statusLine(t())).toBe("Nothing active.");
-  });
-
-  it("counts the active worktrees", () => {
-    expect(statusLine(t({ worktrees: 4 }))).toBe("4 worktrees active.");
-  });
-
-  it("adds the attention count", () => {
-    expect(statusLine(t({ worktrees: 4, attention: 2 }))).toBe("4 worktrees active. 2 need your attention.");
-  });
-
-  it("keeps the singular right", () => {
-    expect(statusLine(t({ worktrees: 1, attention: 1 }))).toBe("1 worktree active. 1 needs your attention.");
+describe("home columns", () => {
+  it("gives each shown property a fixed column, in a fixed order, and the repo none", () => {
+    expect(listColumns(["active", "branch", "repo"])).toBe("16px 20px minmax(150px, 1.1fr) minmax(0, 1.3fr) 36px");
+    expect(listColumns([])).toBe("16px 20px minmax(150px, 1.1fr)");
   });
 });
 
-describe("scopeTitle", () => {
-  it("names each scope", () => {
-    const repos = [repo("r1", { name: "tomo" })];
-    expect(scopeTitle(ALL, repos)).toBe("all work");
-    expect(scopeTitle({ kind: "repo", repoId: "r1" }, repos)).toBe("tomo");
-    expect(scopeTitle({ kind: "tag", tag: "design" }, repos)).toBe("#design");
-  });
-});
-
-describe("machineSpaces", () => {
-  const studio = { name: "studio", target: "you@studio", state: "connected", problem: null, host_name: null, version: null } as never;
-
-  it("puts this Mac first, then each machine, with only the open spaces of each", () => {
-    const list = [wt({ id: "a", tab_count: 1 }), wt({ id: "shut" }), wt({ id: "studio/b", tab_count: 2 }), wt({ id: "gone", tab_count: 1, archived_at_ms: 5 })];
-    const groups = machineSpaces(list, [studio], ctx());
-    expect(groups.map((g) => [g.machine?.name ?? null, g.open.map((w) => w.id)])).toEqual([[null, ["a"]], ["studio", ["studio/b"]]]);
-  });
-
-  it("keeps a machine with no open space, so its state still shows", () => {
-    expect(machineSpaces([], [studio], ctx()).map((g) => g.open.length)).toEqual([0, 0]);
-  });
-
-  it("puts a space that needs you first, then a failed one, a working one, a finished one, then the most recent", () => {
-    const list = ["quiet", "done", "busy", "dead", "asks"].map((id, i) => wt({ id, tab_count: 1, last_active_ms: i }));
-    const agents = [agent("done", "done"), agent("busy", "working"), agent("dead", "dead"), agent("asks", "waiting")];
-    expect(machineSpaces(list, [], ctx({ agents }))[0].open.map((w) => w.id)).toEqual(["asks", "dead", "busy", "done", "quiet"]);
-  });
-
-  it("counts the space on screen as open while its first tab starts", () => {
-    expect(machineSpaces([wt({ id: "new" })], [], ctx(), "new")[0].open.map((w) => w.id)).toEqual(["new"]);
+describe("home properties", () => {
+  it("turns a property on or off and keeps the fixed order", () => {
+    expect(toggleProperty(["tags", "repo"], "branch")).toEqual(["repo", "branch", "tags"]);
+    expect(toggleProperty(["repo", "branch"], "repo")).toEqual(["branch"]);
   });
 });

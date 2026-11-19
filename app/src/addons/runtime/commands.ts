@@ -70,14 +70,14 @@ export function sourceItems(worktreeId: Id, source: SourceKey, s: State): Source
 /** The HTTP endpoints that no pane source owns, at the top of the overflow menu. */
 export function looseItems(w: Worktree, s: State): MenuItem[] {
   const loose = httpEndpoints(endpointsOf(s, w.id)).filter((e) => !e.source);
-  return loose.length ? [{ label: "runtime", disabled: true }, ...loose.map((e) => ({ label: `${openLabel(e)} :${e.port} · ${e.process}`, run: openEndpoint(e) }))] : [];
+  return loose.length ? [{ label: "runtime", disabled: true }, ...loose.map((e) => ({ label: `${openLabel(e)} :${e.port}, ${e.process}`, run: openEndpoint(e) }))] : [];
 }
 
 export function paletteEntries(s: State, w: Worktree, context: boolean): PaletteEntry[] {
   return httpEndpoints(endpointsOf(s, w.id)).map((e) => ({
     key: `endpoint:${w.id}:${e.port}`,
     label: `${openLabel(e)} ${endpointLabel(e)} :${e.port}`,
-    hint: `${w.name} · runtime`,
+    hint: `${w.name}, runtime`,
     context,
     run: openEndpoint(e),
   }));

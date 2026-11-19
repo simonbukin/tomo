@@ -142,3 +142,34 @@ export function loadReviews(refresh: boolean): Promise<void> {
 export function applyReviewFrame(frame: Frame): void {
   if (frame.event === "reviews_changed") setReviews((frame.data as { reviews: ReviewList }).reviews);
 }
+
+/** The pull requests that Home lists first: the ones that wait for your review, then yours that are open. */
+export const forYou = (prs: readonly ReviewPr[]): ReviewPr[] => reviewGroups(prs).filter((g) => g.id === "review" || g.id === "mine").flatMap((g) => g.prs);
+
+/** The rest, behind "Show N more": yours that merged, then the other open ones. */
+export const notForYou = (prs: readonly ReviewPr[]): ReviewPr[] => reviewGroups(prs).filter((g) => g.id === "merged" || g.id === "others").flatMap((g) => g.prs);
+
+/** Why the list is empty when GitHub cannot answer: gh is not logged in, gh is not installed, or another reason. */
+export type ReviewBlock = { kind: "login" } | { kind: "missing" } | { kind: "other"; reason: string };
+
+export function reviewBlock(list: ReviewList): ReviewBlock | null {
+  if (list.available) return null;
+  const reason = list.reason ?? "";
+  if (/auth login|not logged in|authenticat/i.test(reason)) return { kind: "login" };
+  if (/not installed|not found/i.test(reason)) return { kind: "missing" };
+  return { kind: "other", reason };
+}
+
+/** Two letters for the author's avatar: the first letters of the first two words of the login, else its first two. */
+export function initials(login: string): string {
+  const words = plainField(login).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const letters = words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "?").slice(0, 2);
+  return letters.toUpperCase();
+}
+
+/** The one action a row offers, by what it does: go to the space, fix your own, review another's. A merged one has none. */
+export function reviewAction(pr: ReviewPr, checkedOut: boolean): string | null {
+  if (pr.why === "merged") return null;
+  if (checkedOut) return "Go to space";
+  return pr.why === "mine" ? "Fix in a space" : "Review in a space";
+}

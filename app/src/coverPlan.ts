@@ -3,8 +3,8 @@ import type { MaskStyle } from "./glyphMask";
 
 /**
  * Which glyph cover a change on screen gets. A scene is what the centre shows; comparing the last scene with the next
- * one says what happened: another view, another worktree, a new, closed or other tab, a new split, a pane that fell
- * asleep or woke.
+ * one says what happened: another view, another worktree, a new, closed or other tab, a pane that took the place of
+ * the old one in its tab, a pane that fell asleep or woke.
  */
 export interface Scene {
   readonly view: string;
@@ -53,7 +53,7 @@ export function coversFor(prev: Scene | null, next: Scene): Plan[] {
   if (prev.worktreeId !== next.worktreeId) return [{ kind: "swap", fromTabId: prev.tabId, style: "iris", fallback: "aperture" }];
   if (prev.tabId !== next.tabId) {
     if (!next.tabIds.includes(prev.tabId)) return [{ kind: "cover", target: { kind: "layout" }, style: "silk" }];
-    if (!prev.tabIds.includes(next.tabId)) return [{ kind: "swap", fromTabId: prev.tabId, style: "iris", fromPointer: true, fallback: "aperture" }];
+    if (!prev.tabIds.includes(next.tabId)) return [{ kind: "cover", target: { kind: "layout" }, style: "aperture", fromPointer: true }];
     return [{ kind: "swap", fromTabId: prev.tabId, style: "sweep", reverse: next.tabIds.indexOf(next.tabId) < next.tabIds.indexOf(prev.tabId), fallback: "halftone" }];
   }
   const born = added(prev.leaves, next.leaves).map((paneId): Plan => ({ kind: "cover", target: { kind: "pane", paneId }, style: "halftone" }));

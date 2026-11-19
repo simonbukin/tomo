@@ -1,0 +1,147 @@
+/* ---- the right panel: one column of sections, no tabs. Each section has a full-width head with a rule above it;
+   heads and content share one left edge, 14px in. The head keeps one value and the chevron at its right end, so a
+   closed section still says what matters. Content is a step dimmer than the heads. */
+.panel {
+  --panel-edge: 14px;
+  --panel-head-h: 36px;
+  --panel-row-h: 26px;
+  --panel-ins: var(--success);
+  --panel-del: var(--danger);
+}
+.panel-section { position: relative; }
+.panel-fold + .panel-fold { box-shadow: inset 0 1px 0 var(--line); }
+
+.panel-head { display: flex; align-items: center; gap: var(--sp-2); width: 100%; height: var(--panel-head-h); padding: 0 calc(var(--panel-edge) - 4px) 0 var(--panel-edge); border: 0; background: none; color: var(--fg); font: inherit; font-size: var(--fs-2); font-weight: 500; text-align: left; cursor: pointer; }
+.panel-head:hover { background: var(--tint-hover, var(--bg-1)); }
+.panel-head:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--accent); }
+.panel-head-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-head-value { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; color: var(--fg-2); font-size: var(--fs-1); font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.panel-chevron { flex: none; width: 12px; height: 12px; color: var(--fg-3); transition: transform var(--dur-select) var(--ease-out); }
+.panel-section[data-open="true"] .panel-chevron { transform: rotate(90deg); }
+
+.panel-body { overflow: hidden; padding: 0 var(--panel-edge) 10px; height: var(--collapsible-panel-height); transition: height var(--dur-open) var(--ease-out), padding-bottom var(--dur-open) var(--ease-out), opacity var(--dur-open) var(--ease-out); font-size: var(--fs-1); color: var(--fg-1); }
+.panel-body[data-starting-style], .panel-body[data-ending-style] { height: 0; padding-bottom: 0; opacity: 0; transition-timing-function: var(--ease-in); }
+.panel-body .skeleton-rows { margin: 2px 0; }
+
+.panel-dim { color: var(--fg-3); }
+.panel-empty { margin: 0; line-height: var(--panel-row-h); color: var(--fg-3); }
+.panel-counts { display: inline-flex; gap: 6px; font-family: var(--mono); font-size: var(--fs-0); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.panel .ins, .file-bar .ins, .review-counts .ins { color: var(--panel-ins, var(--success)); }
+.panel .del, .file-bar .del, .review-counts .del { color: var(--panel-del, var(--danger)); }
+
+/* A row spans the panel edge to edge, so its hover reaches the rule, and keeps the shared left edge inside. */
+.panel-row { display: flex; align-items: center; gap: var(--sp-2); width: calc(100% + 2 * var(--panel-edge)); height: var(--panel-row-h); margin: 0 calc(var(--panel-edge) * -1); padding: 0 var(--panel-edge); border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+button.panel-row { cursor: pointer; }
+button.panel-row:hover { background: var(--tint-hover, var(--bg-1)); }
+button.panel-row:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* Git: a label and value grid. */
+.panel-grid { display: grid; grid-template-columns: 64px minmax(0, 1fr); grid-auto-rows: var(--panel-row-h); align-items: center; column-gap: var(--sp-2); }
+.panel-grid > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-label { color: var(--fg-3); }
+.panel-grid .mono { font-size: var(--fs-1); color: var(--fg); }
+.git-ahead { color: var(--success); }
+.git-behind { color: var(--waiting); }
+.git-conflicts { color: var(--danger); }
+
+/* Changed files: the status letter, the name, the folder dimmer, the line counts. */
+.change-letter { flex: none; width: 12px; font-family: var(--mono); font-size: var(--fs-0); font-weight: 600; color: var(--fg-3); }
+.change-letter[data-tone="changed"] { color: var(--waiting); }
+.change-letter[data-tone="added"] { color: var(--success); }
+.change-letter[data-tone="removed"] { color: var(--danger); }
+.change-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.change-name { color: var(--fg); }
+.change-folder { color: var(--fg-3); }
+
+/* Pull request: the head says the next step with the review-state icon, the body the title and its facts. */
+.pr-head { display: inline-flex; align-items: center; gap: 6px; color: var(--fg-2); }
+.pr-head .icon { width: 12px; height: 12px; }
+.pr-head[data-tone="needs"] { color: var(--waiting); }
+.pr-head[data-tone="failed"] { color: var(--danger); }
+.pr-head[data-tone="done"] { color: var(--success); }
+.pr-head[data-tone="merged"] { color: var(--accent); }
+.pr-title { display: block; padding: 4px 0 2px; color: var(--fg); line-height: 18px; text-decoration: none; cursor: pointer; }
+.pr-title:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--fg-3); }
+.pr-number { color: var(--fg-3); }
+.pr-out { width: 11px; height: 11px; margin-left: 2px; vertical-align: -1px; color: var(--fg-3); }
+.pr-line { display: flex; align-items: center; gap: var(--sp-2); height: 22px; color: var(--fg-2); }
+.pr-line .icon { flex: none; width: 11px; height: 11px; }
+.pr-line[data-tone="needs"] .icon { color: var(--waiting); }
+.pr-line[data-tone="failed"] .icon { color: var(--danger); }
+.pr-line[data-tone="done"] .icon { color: var(--success); }
+.pr-line[data-tone="failed"] { color: var(--danger); }
+
+/* Ports: the number in green, what serves it, one action. The panel and the top bar draw the same row. */
+.port-row { display: flex; align-items: center; gap: var(--sp-3); height: var(--panel-row-h, 26px); font-size: var(--fs-1); color: var(--fg-1); }
+.port-number { flex: none; min-width: 34px; font-family: var(--mono); color: var(--success); font-variant-numeric: tabular-nums; }
+.port-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.port-label { color: var(--fg); }
+.port-where { color: var(--fg-3); }
+.port-open, .port-stop { display: inline-flex; align-items: center; gap: 2px; flex: none; height: 22px; padding: 0 4px; margin-right: -4px; border: 0; border-radius: var(--control-radius); background: none; color: var(--accent); font: inherit; font-size: var(--fs-1); cursor: pointer; }
+.port-open .icon { width: 11px; height: 11px; }
+.port-open:hover, .port-stop:hover { background: var(--tint-hover, var(--bg-1)); }
+.port-stop { color: var(--fg-2); }
+.port-state { flex: none; color: var(--fg-3); }
+.port-state[data-tone="needs"] { color: var(--waiting); }
+.port-state[data-tone="failed"] { color: var(--danger); }
+.ports-rule { height: 1px; margin: 4px 0; background: var(--line); }
+.port-silent-text { flex: 1; min-width: 0; color: var(--fg-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ports-popover { min-width: 320px; padding: 6px 12px 8px; }
+.ports-popover .ports-title { margin: 0 0 2px; padding: 4px 0; font-size: var(--fs-1); font-weight: 400; color: var(--fg-3); }
+.ports-popover .port-row { height: 30px; }
+.ports-popover .port-number::before { content: ":"; }
+.ports-popover .ports-rule { background: var(--line-strong); }
+
+/* Processes: flat, a child says where it came from instead of stepping in; cpu and pid line up on the right. */
+.proc-flat-row { display: grid; grid-template-columns: minmax(0, 1fr) 40px 52px; column-gap: var(--sp-2); }
+.proc-flat-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proc-flat-name .mono { color: var(--fg); font-size: var(--fs-1); }
+.proc-from { color: var(--fg-3); }
+.proc-num { font-family: var(--mono); font-size: var(--fs-0); color: var(--fg-2); text-align: right; font-variant-numeric: tabular-nums; }
+.proc-pid { color: var(--fg-3); }
+
+.session-flat-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+
+/* Review: the agent's ask, its files with the ones you opened ticked, a note back, and three actions. */
+.review-section .panel-body { padding-bottom: 12px; }
+.review-who { display: flex; align-items: center; gap: var(--sp-2); height: var(--panel-row-h); }
+.review-who .proc-icon { flex: none; }
+.review-ask { flex: 1; min-width: 0; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-when { color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.review-message { margin: 2px 0 6px; color: var(--fg-1); line-height: 18px; overflow-wrap: anywhere; }
+.review-counts { display: flex; align-items: center; gap: var(--sp-2); height: var(--panel-row-h); font-family: var(--mono); font-size: var(--fs-0); }
+.review-seen { margin-left: 4px; font-family: var(--font-ui); font-size: var(--fs-1); color: var(--fg-3); }
+.review-files { display: grid; gap: 2px; margin: 2px -6px 10px; }
+.review-file { display: flex; align-items: center; gap: var(--sp-2); height: var(--panel-row-h); padding: 0 6px; border: 0; border-radius: var(--row-radius, 0); background: none; color: var(--fg); font: inherit; font-size: var(--fs-1); text-align: left; cursor: pointer; }
+.review-file:hover { background: var(--tint-hover, var(--bg-1)); }
+.review-file[data-seen] { background: var(--tint, var(--bg-1)); }
+.review-file:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--accent); }
+.review-tick { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 12px; }
+.review-tick .icon { width: 12px; height: 12px; color: var(--success); }
+.review-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--fg-2); }
+.review-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-note { display: block; width: 100%; min-height: 64px; padding: 8px 10px; resize: vertical; border: 0; border-radius: var(--radius, 0); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); color: var(--fg); font: inherit; font-size: var(--fs-1); line-height: 18px; }
+.review-note::placeholder { color: var(--fg-3); }
+.review-note:focus { outline: none; box-shadow: inset 0 0 0 1px var(--accent); }
+.review-actions { display: flex; align-items: center; gap: var(--sp-2); margin-top: 10px; }
+.review-actions .review-discard { margin-right: auto; background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+.review-actions .review-discard:hover { background: color-mix(in srgb, var(--danger) 22%, transparent); color: var(--danger); }
+
+/* The right rail: one icon per section, a small dot when the section has news. */
+.rail-section { position: relative; }
+.rail-news { position: absolute; top: 5px; right: calc(50% - 10px); width: 6px; height: 6px; border-radius: 50%; background: var(--waiting); box-shadow: 0 0 0 2px var(--chrome); pointer-events: none; }
+.rail-news[data-tone="failed"] { background: var(--danger); }
+.rail-news[data-tone="complete"], .rail-news[data-tone="done"] { background: var(--success); }
+.rail-news[data-tone="working"] { background: var(--working); }
+
+/* ---- herdr: the panel sits on the chrome; rows are pills inside the shared edge. */
+[data-look="herdr"] .panel-head:hover { background: none; }
+[data-look="herdr"] .panel-head:hover .panel-chevron { color: var(--fg); }
+[data-look="herdr"] .panel-row { width: calc(100% + 12px); margin: 0 -6px; padding: 0 6px; border-radius: var(--row-radius); }
+
+/* ---- terminal small things. Holding ⌘ over a link: xterm draws the solid underline, and a tip says where a click
+   goes. Dragging files in: the drop zone says what a drop does. */
+.term-link-hint[data-solid="true"] { border-bottom-color: transparent; }
+.term-link-tip { position: absolute; z-index: 11; padding: 3px 8px; border-radius: var(--control-radius, 0); background: var(--popover, var(--bg-1)); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--fg); font-family: var(--font-ui); font-size: var(--fs-0); line-height: 16px; white-space: nowrap; pointer-events: none; }
+.pane-body:has(> .term-drop-zone) { position: relative; }
+.term-drop-zone { position: absolute; inset: 12px; z-index: 12; display: flex; align-items: center; justify-content: center; border: 1px dashed color-mix(in srgb, var(--accent) 70%, transparent); border-radius: var(--radius, 0); background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--accent); font-size: var(--fs-2); pointer-events: none; }

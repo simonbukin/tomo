@@ -24,6 +24,8 @@ import type { Diagnostic, DiagnosticLevel,
 } from "./types";
 import type { MenuAnchor, MenuItem } from "./components/ui";
 import type { QueryContext } from "./homeQuery";
+import { turnStarts } from "./turnStarts";
+import type { SettingsSection } from "./settingsModel";
 
 export interface State {
   connected: boolean;
@@ -35,6 +37,8 @@ export interface State {
   tabs: Record<Id, Tab[]>;
   panes: Record<Id, Pane>;
   agents: Record<Id, AgentPresence>;
+  /** When the current turn of each working agent started, by pane id. `setState` keeps it in step with `agents`. */
+  turnStarts: Record<Id, number>;
   attention: AttentionItem[];
   resources: Record<Id, WorktreeResources>;
   machines: Machine[];
@@ -60,17 +64,26 @@ export interface State {
   menu: { anchor: MenuAnchor; items: MenuItem[]; nonce: number } | null;
   selection: Set<Id>;
   selectionAnchor: Id | null;
-  zoomed: Record<Id, Id>;
+  /** Panes whose restored or resumed note was read, so the bar and the tab dot are gone. */
+  originSeen: Record<Id, true>;
+  /** When this window first saw each pane that came back after a restart. */
+  originFirstSeen: Record<Id, number>;
+  /** Panes whose process starts again in their place, so a second press of Resume or Restart waits for the first. */
+  replacing: Record<Id, true>;
   healthChecked: boolean;
   rowErrors: Record<Id, RowError>;
+  /** The Settings section to open next, set by a command that opens Settings at one section. */
+  settingsAt?: SettingsSection;
 }
 
-export type RowError = { op: string; message: string };
+/** A failed action of one space, shown on its row. `retry` runs the action again. */
+export type RowError = { op: string; message: string; retry?: () => void };
 
 export type Dialog =
   | { kind: "add-repo" }
   | ({ kind: "create-worktree" } & WorktreePrefill)
-  | { kind: "new-space"; mode?: "loose" | "worktree" | "reopen" | "import"; machine?: string | null }
+  | { kind: "reopen-space"; machine?: string | null }
+  | { kind: "import-session"; machine?: string | null }
   | { kind: "confirm"; title: string; body: string; confirmLabel: string; destructive?: boolean; check?: string; onConfirm: (checked: boolean) => void }
   | { kind: "prompt"; title: string; initial: string; placeholder?: string; onSubmit: (value: string) => void }
   | { kind: "integrations" }
@@ -90,6 +103,7 @@ let state: State = {
   tabs: {},
   panes: {},
   agents: {},
+  turnStarts: {},
   attention: [],
   resources: {},
   machines: [],
@@ -110,7 +124,9 @@ let state: State = {
   menu: null,
   selection: new Set(),
   selectionAnchor: null,
-  zoomed: {},
+  originSeen: {},
+  originFirstSeen: {},
+  replacing: {},
   healthChecked: false,
   rowErrors: {},
 };
@@ -123,7 +139,8 @@ export function getState(): State {
 
 export function setState(patch: Partial<State> | ((s: State) => Partial<State>)): void {
   const next = typeof patch === "function" ? patch(state) : patch;
-  state = { ...state, ...next };
+  const merged = { ...state, ...next };
+  state = merged.agents === state.agents ? merged : { ...merged, turnStarts: turnStarts(state.turnStarts, merged.agents) };
   listeners.forEach((l) => l());
 }
 
@@ -169,15 +186,6 @@ export function setUi(patch: Partial<UiState>): void {
   }, 300);
 }
 
-export function setZoom(tabId: Id, paneId: Id | null): void {
-  setState((s) => {
-    const zoomed = { ...s.zoomed };
-    if (paneId && zoomed[tabId] !== paneId) zoomed[tabId] = paneId;
-    else delete zoomed[tabId];
-    return { zoomed };
-  });
-}
-
 export function paneIds(node: import("./types").LayoutNode): Id[] {
   return node.type === "leaf" ? [node.pane_id] : [...paneIds(node.first), ...paneIds(node.second)];
 }
@@ -194,12 +202,10 @@ export function needsMe(s: State): AttentionItem[] {
 
 export const unviewedAttention = needsMe;
 
-export function queryContext(s: State): QueryContext {
+export function queryContext(s: Pick<State, "repos" | "agents" | "attention">): QueryContext {
   return { repos: s.repos, agents: Object.values(s.agents), attention: s.attention };
 }
 
-/** False when `max_panes_per_tab` is 1: every terminal gets its own tab, and the window offers no split. */
-export const splitsAllowed = (s: State): boolean => (s.config?.max_panes_per_tab ?? 4) > 1;
 
 export function agentsOf(s: State, worktreeId: Id): AgentPresence[] {
   return Object.values(s.agents).filter((a) => a.worktree_id === worktreeId && a.state !== "exited");
@@ -237,7 +243,8 @@ export interface Toast {
   createdAt: number;
 }
 
-export const MAX_TOASTS = 3;
+/** The toasts the store keeps. The dock shows the newest three and counts the rest. */
+export const MAX_TOASTS = 12;
 
 export type DaemonHealth = "healthy" | "reconnecting" | "disconnected";
 
