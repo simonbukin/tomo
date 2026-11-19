@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getState, recordDiagnostic, setState, useStore } from "../store";
-import { daemonLine, GRACE_MS, initialHealth, initialLine, nextLineChange, stepHealth, stepLine, type DaemonLine, type HealthEvent } from "./daemonHealth";
+import { daemonLine, followHealth, GRACE_MS, initialHealth, nextLineChange, startLine, stepHealth, type DaemonLine, type HealthEvent } from "./daemonHealth";
 
 /** Drives `daemonHealth` from the connection: a short loss is a diagnostic; a long loss also shows in the bottom bar. */
 export function useDaemonHealth(): void {
@@ -23,18 +23,14 @@ export function useDaemonHealth(): void {
 /** The daemon line of the bottom bar, kept current as the health changes and as time passes. */
 export function useDaemonLine(): DaemonLine {
   const health = useStore((s) => s.daemonHealth);
-  const [model, setModel] = useState(initialLine);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const at = Date.now();
-    setModel((m) => stepLine(m, health, at));
-    setNow(at);
-  }, [health]);
-  const wait = nextLineChange(model, health, now);
+  const [line, setLine] = useState(() => startLine(health, Date.now()));
+  const current = followHealth(line, health, Date.now());
+  if (current !== line) setLine(current);
+  const wait = nextLineChange(current.model, health, current.now);
   useEffect(() => {
     if (wait === null) return;
-    const timer = window.setTimeout(() => setNow(Date.now()), wait);
+    const timer = window.setTimeout(() => setLine((l) => ({ ...l, now: Date.now() })), wait);
     return () => window.clearTimeout(timer);
-  }, [wait, now]);
-  return daemonLine(model, health, now);
+  }, [wait, current.now]);
+  return daemonLine(current.model, health, current.now);
 }
