@@ -425,10 +425,10 @@ function ButtonBoard() {
   );
 }
 
-/** The Home layouts. The list shows only for a search or a filter, so the list view filters out archived work. */
+/** The Home layouts: a board of one repository, and a list of every space that is not archived. */
 const HOME_VIEWS: { label: string; home: Partial<HomeOptions> }[] = [
-  { label: "cards", home: { scope: { kind: "repo", repoId: REPO.id }, filters: [] } },
-  { label: "list", home: { scope: { kind: "all" }, filters: [{ kind: "archived", value: "no" }], view: "list", group: "none" } },
+  { label: "board", home: { chips: [{ field: "repo", negate: false, values: [REPO.id] }], layout: "board" } },
+  { label: "list", home: { chips: [{ field: "archived", negate: false, values: ["no"] }], layout: "list", group: "none" } },
 ];
 
 export function Gallery() {

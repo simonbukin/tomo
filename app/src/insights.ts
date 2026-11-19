@@ -25,7 +25,7 @@ export type Via = "key" | "palette" | "menu" | "button" | "other";
 
 /** Settings that say how the person works. Ids, widths, orders, and free text are left out. */
 const UI_KEYS: readonly (keyof UiState)[] = ["leftMode", "rightMode", "rightSection", "sidebarSort", "showMain", "showArchivedInSidebar", "showHiddenRepos"];
-const HOME_KEYS = ["view", "sort", "group", "showArchived"] as const;
+const HOME_KEYS = ["layout", "order", "group", "showArchived"] as const;
 
 /** A short word, never a path: anything else is left out of an event. */
 const word = (v: unknown): string | boolean | null => {

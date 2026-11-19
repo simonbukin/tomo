@@ -1,7 +1,15 @@
 import { defaultAppearance, sanitizeAppearance } from "./appearance";
-import type { CoreSection, Filter, FilterKind, HomeOptions, HomeScope, Id, SidebarMode, SidebarSort, UiState } from "./types";
+import type { CoreSection, HomeChip, HomeField, HomeGroup, HomeOptions, HomeOrder, HomeProperty, HomeView, Id, SidebarMode, SidebarSort, UiState } from "./types";
 
-export const defaultHome: HomeOptions = { query: "", scope: { kind: "all" }, filters: [], view: "list", sort: "recent", group: "tag", showArchived: false };
+export const HOME_PROPERTIES: readonly HomeProperty[] = ["repo", "branch", "agents", "pr", "tags", "machine", "active", "town", "ticket", "diff"];
+
+export const DEFAULT_PROPERTIES: readonly HomeProperty[] = ["repo", "branch", "agents", "pr", "tags", "machine", "active"];
+
+/** The view that shows every space. It and "Needs you" are built in; the person saves the rest. */
+export const ALL_VIEW = "all";
+export const NEEDS_VIEW = "needs";
+
+export const defaultHome: HomeOptions = { query: "", view: ALL_VIEW, chips: [], group: "state", order: "recent", properties: [...DEFAULT_PROPERTIES], layout: "list", showArchived: false, showEmpty: false, views: [], collapsed: [] };
 
 export const defaultUi: UiState = { view: "home", activeWorktreeId: null, leftMode: "open", rightMode: "open", leftWidth: 240, rightWidth: 280, rightSection: null, sidebarSort: "name", showMain: false, showArchivedInSidebar: false, collapsedSections: [], hiddenRepos: [], showHiddenRepos: false, home: defaultHome, manualOrder: {}, pinned: [], appearance: defaultAppearance, paletteRecent: [], homeSeenMs: null };
 
@@ -12,7 +20,9 @@ const MODES: readonly SidebarMode[] = ["open", "minimal", "closed"];
 const CORE_SECTIONS: readonly CoreSection[] = ["worktree", "git", "processes", "sessions", "files"];
 const CORE_VIEWS: readonly string[] = ["home", "worktree", "settings"];
 const SORTS: readonly SidebarSort[] = ["name", "recent", "created", "attention", "manual"];
-const FILTER_KINDS: readonly FilterKind[] = ["repo", "tag", "agent", "archived", "attention"];
+const HOME_FIELDS: readonly HomeField[] = ["state", "agent", "repo", "tag", "machine", "pr", "branch", "active", "archived"];
+const HOME_GROUPS: readonly HomeGroup[] = ["state", "repo", "tag", "machine", "none"];
+const HOME_ORDERS: readonly HomeOrder[] = ["recent", "created", "name"];
 const TAG_KINDS_BEFORE_TAGS = ["project", "state"];
 
 const record = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -26,32 +36,93 @@ const sidebarMode = (mode: unknown, legacyOpen: unknown): SidebarMode => (MODES.
 const stringLists = (v: unknown): Record<string, Id[]> =>
   Object.fromEntries(Object.entries(record(v)).filter(([, x]) => Array.isArray(x)).map(([k, x]) => [k, strings(x)]));
 
-const filters = (v: unknown): Filter[] =>
+const chips = (v: unknown): HomeChip[] =>
   (Array.isArray(v) ? v : [])
     .map(record)
-    .map((f) => (TAG_KINDS_BEFORE_TAGS.includes(f.kind as string) ? { ...f, kind: "tag" } : f))
-    .filter((f) => FILTER_KINDS.includes(f.kind as FilterKind) && typeof f.value === "string" && f.value !== "")
-    .map((f) => ({ kind: f.kind as FilterKind, value: f.value as string }));
+    .filter((c) => HOME_FIELDS.includes(c.field as HomeField))
+    .map((c) => ({ field: c.field as HomeField, negate: c.negate === true, values: [...new Set(strings(c.values).filter((x) => x !== ""))] }))
+    .filter((c, i, all) => c.values.length > 0 && all.findIndex((x) => x.field === c.field) === i);
 
-const scope = (v: unknown): HomeScope => {
-  const s = record(v);
-  if (s.kind === "repo" && typeof s.repoId === "string") return { kind: "repo", repoId: s.repoId };
-  if (s.kind === "project" && typeof s.project === "string" && s.project) return { kind: "tag", tag: s.project };
-  if (s.kind === "tag" && typeof s.tag === "string") return { kind: "tag", tag: s.tag };
-  return { kind: "all" };
+/** A filter of the old Home, as the field and value of a chip. The old agent `none` and the attention filter became states. */
+function legacyFilter(f: Record<string, unknown>): { field: HomeField; value: string } | null {
+  const kind = TAG_KINDS_BEFORE_TAGS.includes(f.kind as string) ? "tag" : f.kind;
+  const value = typeof f.value === "string" ? f.value : "";
+  if (!value) return null;
+  switch (kind) {
+    case "repo":
+    case "tag":
+      return { field: kind, value };
+    case "agent":
+      return { field: "state", value };
+    case "archived":
+      return { field: "archived", value };
+    case "attention":
+      return { field: "state", value: "waiting" };
+    default:
+      return null;
+  }
+}
+
+const legacyChips = (v: unknown): HomeChip[] =>
+  (Array.isArray(v) ? v : [])
+    .map(record)
+    .map(legacyFilter)
+    .filter((f): f is { field: HomeField; value: string } => f !== null)
+    .reduce<HomeChip[]>((all, f) => {
+      const at = all.findIndex((c) => c.field === f.field);
+      if (at < 0) return [...all, { field: f.field, negate: false, values: [f.value] }];
+      return all.map((c, i) => (i === at && !c.values.includes(f.value) ? { ...c, values: [...c.values, f.value] } : c));
+    }, []);
+
+const properties = (v: unknown): HomeProperty[] => (Array.isArray(v) ? HOME_PROPERTIES.filter((p) => v.includes(p)) : [...DEFAULT_PROPERTIES]);
+
+const homeView = (v: unknown): HomeView | null => {
+  const h = record(v);
+  if (typeof h.id !== "string" || !h.id || h.id === ALL_VIEW || h.id === NEEDS_VIEW) return null;
+  return {
+    id: h.id,
+    name: typeof h.name === "string" ? h.name : "",
+    chips: chips(h.chips),
+    group: oneOf(HOME_GROUPS, h.group, defaultHome.group),
+    order: oneOf(HOME_ORDERS, h.order, defaultHome.order),
+    properties: properties(h.properties),
+  };
 };
+
+/** The repo or tag page of the old Home, as a saved view. Its name is empty: Home names it after its one value. */
+const legacyScopeView = (v: unknown): HomeView | null => {
+  const s = record(v);
+  const chip = (field: HomeField, value: unknown): HomeView | null =>
+    typeof value === "string" && value ? { id: `${field}-${value}`, name: "", chips: [{ field, negate: false, values: [value] }], group: "state", order: "recent", properties: [...DEFAULT_PROPERTIES] } : null;
+  if (s.kind === "repo") return chip("repo", s.repoId);
+  if (s.kind === "tag") return chip("tag", s.tag);
+  if (s.kind === "project") return chip("tag", s.project);
+  return null;
+};
+
+const LAYOUTS = ["list", "board"] as const;
 
 function sanitizeHome(v: unknown): HomeOptions {
   const h = record(v);
+  const legacyLayout = LAYOUTS.includes(h.view as (typeof LAYOUTS)[number]);
+  const scoped = legacyScopeView(h.scope);
+  const saved = (Array.isArray(h.views) ? h.views : []).map(homeView).filter((x): x is HomeView => x !== null);
+  const views = [...saved, ...(scoped && !saved.some((x) => x.id === scoped.id) ? [scoped] : [])].filter((x, i, all) => all.findIndex((y) => y.id === x.id) === i);
+  const viewId = scoped ? scoped.id : typeof h.view === "string" && !legacyLayout && (h.view === ALL_VIEW || h.view === NEEDS_VIEW || views.some((x) => x.id === h.view)) ? h.view : ALL_VIEW;
+  const own = scoped ? scoped.chips : "chips" in h ? chips(h.chips) : legacyChips(h.filters);
   return {
     ...defaultHome,
     query: typeof h.query === "string" ? h.query : "",
-    scope: scope(h.scope),
-    filters: filters(h.filters),
-    view: oneOf(["list", "board"], h.view, defaultHome.view),
-    sort: oneOf(["recent", "created", "name"], h.sort, defaultHome.sort),
-    group: oneOf(["tag", "repo", "none"], h.group, defaultHome.group),
+    view: viewId,
+    chips: scoped ? [...own, ...legacyChips(h.filters).filter((c) => !own.some((x) => x.field === c.field))] : own,
+    group: oneOf(HOME_GROUPS, h.group, defaultHome.group),
+    order: oneOf(HOME_ORDERS, h.order ?? h.sort, defaultHome.order),
+    properties: properties(h.properties),
+    layout: oneOf(LAYOUTS, legacyLayout ? h.view : h.layout, defaultHome.layout),
     showArchived: bool(h.showArchived, defaultHome.showArchived),
+    showEmpty: bool(h.showEmpty, defaultHome.showEmpty),
+    views,
+    collapsed: strings(h.collapsed),
   };
 }
 
