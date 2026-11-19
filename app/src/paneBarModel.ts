@@ -21,8 +21,8 @@ export interface PaneFacts {
   /** The machine the pane runs on and its line, or `null` on this Mac. */
   readonly machine: { readonly name: string; readonly state: MachineState | "removed" } | null;
   readonly checkpoint: { readonly id: string; readonly message: string; readonly created_at_ms: number; readonly url: string | null } | null;
-  /** The restored or resumed note was read: a key, its ×, or ten seconds. */
-  readonly originSeen: boolean;
+  /** The restored or resumed note still shows: see `originNoteOn`. */
+  readonly originNote: boolean;
   /** When this window first saw the pane's process gone. The daemon keeps no exit time for a plain pane. */
   readonly goneSince: number | null;
   /** The line to the daemon is lost: the window's bottom bar says it, and no pane offers an action. */
@@ -47,7 +47,7 @@ export function paneLife(f: PaneFacts): PaneLife | null {
   if (agent?.state === "dead" || signal !== null) return { kind: "crashed", at: agent?.state === "dead" ? agent.updated_at_ms : f.goneSince, signal, agent: name, session };
   if (agent?.state === "exited") return { kind: "exited", at: agent.updated_at_ms, code: null, agent: name, session };
   if (!pane.live) return { kind: "exited", at: f.goneSince, code: pane.exit_code, agent: name, session };
-  if (pane.origin !== "live" && !f.originSeen) return { kind: pane.origin, agent: name };
+  if (pane.origin !== "live" && f.originNote) return { kind: pane.origin, agent: name };
   return null;
 }
 
@@ -107,6 +107,23 @@ export function barWords(life: PaneLife, now: number): { word: string; detail: s
 /** The restored or resumed bar leaves by itself after this long. */
 export const ORIGIN_NOTE_MS = 10_000;
 
+/**
+ * When a pane came back, as far as this window can tell. The daemon restores its own panes as it starts, so a pane of
+ * this Mac came back at the daemon's start time, and that time survives a reload of the window. A pane of another
+ * machine came back when this window first saw it.
+ */
+export const originSince = (remote: boolean, daemonStartedAt: number | null, firstSeen: number | null): number | null =>
+  remote ? firstSeen : (daemonStartedAt ?? firstSeen);
+
+/** The restored or resumed note shows until it was read (a key or its ×) or `ORIGIN_NOTE_MS` after the pane came back. */
+export const originNoteOn = (origin: Pane["origin"], seen: boolean, since: number | null, now: number): boolean =>
+  origin !== "live" && !seen && since !== null && now < since + ORIGIN_NOTE_MS;
+
+/** Adds the time this window first saw each pane that came back, and drops the panes that are gone. */
+export function notedOrigins(prev: Readonly<Record<string, number>>, panes: readonly Pick<Pane, "id" | "origin">[], now: number): Record<string, number> {
+  return Object.fromEntries(panes.filter((p) => p.origin !== "live").map((p) => [p.id, prev[p.id] ?? now]));
+}
+
 export type TabExtra = { readonly kind: "gone"; readonly title: string } | { readonly kind: "back"; readonly title: string } | { readonly kind: "awake" } | null;
 
 /**
@@ -116,13 +133,13 @@ export type TabExtra = { readonly kind: "gone"; readonly title: string } | { rea
 export function tabExtra(
   pane: Pick<Pane, "live" | "exit_code" | "origin" | "keep_awake"> | undefined,
   agent: Pick<AgentPresence, "state" | "sleep" | "updated_at_ms" | "seen"> | undefined,
-  originSeen: boolean,
+  originNote: boolean,
   now: number,
 ): TabExtra {
   if (!pane) return null;
   if (agent?.state === "exited" || agent?.state === "dead") return { kind: "gone", title: `${agent.state === "dead" ? "crashed" : "exited"} ${agoLabel(agent.updated_at_ms, now)}` };
   if (!pane.live) return { kind: "gone", title: pane.exit_code === null ? "exited" : `exited, code ${pane.exit_code}` };
-  if (pane.origin !== "live" && !originSeen) return { kind: "back", title: pane.origin === "resumed" ? "resumed after a restart" : "restored after a restart" };
+  if (pane.origin !== "live" && originNote) return { kind: "back", title: pane.origin === "resumed" ? "resumed after a restart" : "restored after a restart" };
   const resting = agent && !agent.sleep && (agent.state === "idle" || (agent.state === "done" && agent.seen));
   return pane.keep_awake && resting ? { kind: "awake" } : null;
 }

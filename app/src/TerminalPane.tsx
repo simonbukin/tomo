@@ -17,7 +17,6 @@ import { terminalMenu } from "./menus";
 import { dismissOrigin } from "./commands/panes";
 import { PaneLifeBar } from "./PaneBar";
 import { usePaneLife } from "./usePaneLife";
-import { ORIGIN_NOTE_MS } from "./paneBarModel";
 import { SleepView } from "./SleepView";
 import { attachEchoLayer } from "./echoLayer";
 import { echoEnabled } from "./predictiveEcho";
@@ -171,12 +170,6 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
     const term = termRef.current;
     if (term) term.options.theme = xtermTheme(theme);
   }, [theme]);
-
-  useEffect(() => {
-    if (life?.kind !== "restored" && life?.kind !== "resumed") return;
-    const timer = window.setTimeout(() => dismissOrigin(paneId), ORIGIN_NOTE_MS);
-    return () => window.clearTimeout(timer);
-  }, [life?.kind]);
 
   useEffect(() => {
     if (life?.kind !== "waking") setTypedWhileWaking(false);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agoLabel, barTone, barWords, checkpointFor, orderedActions, paneLife, paneLook, signalOf, tabExtra, type PaneFacts } from "./paneBarModel";
+import { agoLabel, barTone, barWords, checkpointFor, notedOrigins, orderedActions, originNoteOn, originSince, paneLife, paneLook, signalOf, tabExtra, type PaneFacts } from "./paneBarModel";
 import { rowErrorText } from "./rowErrorModel";
 import { toastActions, toastStack } from "./shell/toastStack";
 import type { AttentionItem, Pane } from "./types";
@@ -13,7 +13,7 @@ const facts = (patch: Partial<PaneFacts> = {}): PaneFacts => ({
   agent: { kind: "claude", state: "idle", sleep: undefined, updated_at_ms: NOW - 12 * MIN, session_ref: "s1" },
   machine: null,
   checkpoint: null,
-  originSeen: false,
+  originNote: false,
   goneSince: null,
   daemonLost: false,
   ...patch,
@@ -43,10 +43,32 @@ describe("paneLife: one bar, the most urgent fact wins", () => {
     expect(signalOf(null)).toBeNull();
   });
 
-  it("notes a restored or resumed pane until it was read", () => {
-    expect(paneLife(facts({ pane: { live: true, exit_code: null, origin: "resumed" } }))).toEqual({ kind: "resumed", agent: "claude" });
-    expect(paneLife(facts({ agent: null, pane: { live: true, exit_code: null, origin: "restored" } }))).toEqual({ kind: "restored", agent: null });
-    expect(paneLife(facts({ pane: { live: true, exit_code: null, origin: "resumed" }, originSeen: true }))).toBeNull();
+  it("notes a restored or resumed pane while its note shows", () => {
+    expect(paneLife(facts({ pane: { live: true, exit_code: null, origin: "resumed" }, originNote: true }))).toEqual({ kind: "resumed", agent: "claude" });
+    expect(paneLife(facts({ agent: null, pane: { live: true, exit_code: null, origin: "restored" }, originNote: true }))).toEqual({ kind: "restored", agent: null });
+    expect(paneLife(facts({ pane: { live: true, exit_code: null, origin: "resumed" } }))).toBeNull();
+  });
+
+  it("ends the note when it was read, or ten seconds after the pane came back, for every pane", () => {
+    expect(originNoteOn("restored", false, NOW - 9_000, NOW)).toBe(true);
+    expect(originNoteOn("restored", false, NOW - 10_000, NOW)).toBe(false);
+    expect(originNoteOn("resumed", true, NOW, NOW)).toBe(false);
+    expect(originNoteOn("restored", false, null, NOW)).toBe(false);
+    expect(originNoteOn("live", false, NOW, NOW)).toBe(false);
+  });
+
+  it("dates a pane of this Mac from the daemon's start, so a reload does not bring the note back", () => {
+    expect(originSince(false, NOW - 60_000, NOW)).toBe(NOW - 60_000);
+    expect(originSince(false, null, NOW)).toBe(NOW);
+    expect(originSince(true, NOW - 60_000, NOW)).toBe(NOW);
+  });
+
+  it("records the first sight of each pane that came back once, and forgets a closed pane", () => {
+    const back = { id: "p1", origin: "restored" as const };
+    const first = notedOrigins({}, [back, { id: "p2", origin: "live" }], NOW);
+    expect(first).toEqual({ p1: NOW });
+    expect(notedOrigins(first, [back], NOW + 5_000)).toEqual({ p1: NOW });
+    expect(notedOrigins(first, [], NOW + 5_000)).toEqual({});
   });
 
   it("puts a lost line first, then a review request, over every other state", () => {
@@ -135,8 +157,8 @@ describe("tabExtra", () => {
   });
 
   it("shows the blue dot until the restore note was read", () => {
-    expect(tabExtra(pane({ origin: "restored" }), undefined, false, NOW)?.kind).toBe("back");
-    expect(tabExtra(pane({ origin: "restored" }), undefined, true, NOW)).toBeNull();
+    expect(tabExtra(pane({ origin: "restored" }), undefined, true, NOW)?.kind).toBe("back");
+    expect(tabExtra(pane({ origin: "restored" }), undefined, false, NOW)).toBeNull();
   });
 
   it("shows the sun for a kept-awake agent at rest, and the agent's mark while it works", () => {

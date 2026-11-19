@@ -441,7 +441,7 @@ file, and Diagnostics on a failed hook.
 - After a daemon restart, a blue one-line bar says `Resumed after a
   restart` or `Restored`, and a rule in the output marks where the old run
   ends. The bar and the tab's blue dot go on the first key, on `×`, or
-  after 10 s.
+  10 s after the pane came back.
 - When the daemon link is lost, every pane dims and takes no keys, so
   nothing typed is lost. When the machine of a remote space drops, its
   panes do the same, and the bar names the machine: `jimbo is unreachable`
