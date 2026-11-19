@@ -74,48 +74,6 @@
 /* ---- hover is a light tint on every ground, darker than the selection */
 [data-look="herdr"] :is(.wt-row, .side-row, .rail-wt, .rail-btn, .file-row, .tab, .bottom-item, .seg, .settings-tab, .btn-ghost, .btn-icon):not(.wt-active, .tab-active, .seg-active, .file-selected, [aria-current]):hover { background: var(--tint-hover); }
 
-/* ---- sidebar: pill rows inside an inset, quiet section heads, no rules between rows.
-   One grid for every row: a row is a pill 8px in from each edge with 8px inside it. So the lead column (icon,
-   avatar, agent icon) is 18px wide at x=16, every name and line of text starts at x=44, and the trail column
-   (state mark, the last button) is 18px wide and ends 16px from the right edge. A section label starts on the
-   lead column. Nothing folds. */
-:root:where([data-look="herdr"]) { --lead: 18px; --lead-gap: 10px; --lead-pad: 8px; }
-[data-look="herdr"] .side-nav { padding: 6px 0; }
-[data-look="herdr"] .side-row { grid-template-columns: var(--lead) minmax(0, 1fr) auto; column-gap: var(--lead-gap); height: 30px; margin: 1px var(--row-inset); padding: 0 var(--lead-pad); font-weight: 400; }
-[data-look="herdr"] .side-row > .icon { justify-self: center; }
-[data-look="herdr"] .spaces-head { height: 32px; padding: 0 calc(var(--row-inset) + var(--lead-pad) + var(--lead) / 2 - 13px) 0 calc(var(--row-inset) + var(--lead-pad)); background: none; box-shadow: none; color: var(--fg-3); font-size: var(--fs-1); font-weight: 500; }
-[data-look="herdr"] .spaces-head .btn-icon { width: 26px; height: 26px; align-self: center; border-radius: var(--control-radius); }
-[data-look="herdr"] .spaces-head-actions { align-items: center; gap: 2px; }
-[data-look="herdr"] .machine-head { height: 30px; gap: var(--lead-gap); margin: 1px var(--row-inset); padding: 0 var(--lead-pad); border-radius: var(--row-radius); background: none; box-shadow: none; }
-[data-look="herdr"] .machine-head::before { content: ""; order: -1; flex: none; width: var(--lead); height: 14px; background: var(--fg-3); mask: var(--head-icon) center / 13px 13px no-repeat; }
-[data-look="herdr"] .machine-head { --head-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='20' height='14' x='2' y='3' rx='2'/%3E%3Cpath d='M8 21h8M12 17v4'/%3E%3C/svg%3E"); }
-[data-look="herdr"] .machine-head:not([data-state="here"]) { --head-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='20' height='8' x='2' y='2' rx='2'/%3E%3Crect width='20' height='8' x='2' y='14' rx='2'/%3E%3Cpath d='M6 6h.01M6 18h.01'/%3E%3C/svg%3E"); }
-[data-look="herdr"] .machine-head > .state { order: 1; border-radius: 50%; }
-[data-look="herdr"] .machine-head > .repo-add { order: 2; margin-left: auto; }
-[data-look="herdr"] .needs-head { height: 30px; gap: var(--lead-gap); margin: 1px var(--row-inset); padding: 0 var(--lead-pad); border-radius: var(--row-radius); background: none; box-shadow: none; }
-[data-look="herdr"] .needs-head .needs-icon { width: var(--lead); height: 13px; }
-[data-look="herdr"] .needs-name { font-family: var(--font-ui); font-weight: 500; }
-[data-look="herdr"] .needs-count { width: var(--lead); font-family: var(--font-ui); text-align: center; }
-[data-look="herdr"] .needs-group { padding-bottom: 6px; margin-bottom: 4px; box-shadow: inset 0 -1px 0 var(--line); }
-[data-look="herdr"] .machine-name { font-weight: 500; font-size: var(--fs-1); color: var(--fg-2); }
-[data-look="herdr"] .machine-empty { width: auto; height: 30px; margin: 1px var(--row-inset); padding: 0 var(--lead-pad) 0 calc(var(--lead-pad) + var(--lead) + var(--lead-gap)); border-radius: var(--row-radius); font-family: var(--font-ui); box-shadow: none; }
-[data-look="herdr"] .wt-row { grid-template-columns: var(--lead) minmax(0, 1fr) auto var(--lead); column-gap: var(--lead-gap); margin: 1px var(--row-inset); padding: 7px var(--lead-pad); }
-[data-look="herdr"] .wt-l-label { font-weight: 400; color: var(--fg); }
-[data-look="herdr"] .wt-l-sub > .wt-l-text { color: var(--fg-2); }
-[data-look="herdr"] .wt-l-tree::before, [data-look="herdr"] .wt-l-tree::after { border-color: color-mix(in srgb, var(--fg) 18%, transparent); }
-[data-look="herdr"] .wt-group { grid-template-columns: var(--lead) minmax(0, 1fr) auto; column-gap: var(--lead-gap); }
-[data-look="herdr"] .wt-group > .wt-line > .wt-mcell { justify-content: center; align-items: center; height: 20px; padding-top: 0; }
-[data-look="herdr"] .wt-row > .wt-more { top: 5px; right: calc(var(--lead-pad) + var(--lead) / 2 - 12px); background: var(--raised); border-radius: var(--control-radius); }
-[data-look="herdr"] .wt-active .wt-more { background: var(--raised); color: var(--fg); }
-[data-look="herdr"] .wt-row > .wt-dismiss { top: 5px; right: calc(var(--lead-pad) + var(--lead) / 2 + 16px); background: var(--raised); border-radius: var(--control-radius); }
-[data-look="herdr"] .wt-active .wt-dismiss { background: var(--raised); color: var(--fg); }
-[data-look="herdr"] .needs-dismiss-all { font-family: var(--font-ui); }
-[data-look="herdr"] .wt-active .wt-link-stack { --link-ring: var(--chrome); }
-[data-look="herdr"] .rail-btn, [data-look="herdr"] .rail-wt { border-radius: var(--control-radius); }
-[data-look="herdr"] :is(.rail-btn.btn-icon, .rail-wt) { width: 34px; height: 30px; margin: 1px auto; }
-[data-look="herdr"] .rail-scroll { padding-top: 4px; box-shadow: none; }
-[data-look="herdr"] .rail-sep { width: 20px; margin: 4px auto; }
-
 /* ---- focus and scrolling: a soft accent ring around the thing, and thin round scrollbars that sit inside the edge */
 [data-look="herdr"] :focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent); outline-offset: 1px; }
 [data-look="herdr"] :is(.wt-row, .wt-list-row, .menu-item, .side-row, .settings-tab, .palette-item, .tab):focus-visible { outline-offset: -2px; }
@@ -124,18 +82,65 @@
 [data-look="herdr"] *::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--fg) 28%, transparent); }
 [data-look="herdr"] *::-webkit-scrollbar-corner { background: transparent; }
 
-/* ---- space avatars: a white letter on one of eight hues */
-[data-look="herdr"] .space-avatar { border-radius: 5px; color: #ffffff; font-weight: 600; }
-[data-look="herdr"] .space-avatar[data-hue="1"] { background: #22a99a; }
-[data-look="herdr"] .space-avatar[data-hue="2"] { background: #e3814f; }
-[data-look="herdr"] .space-avatar[data-hue="3"] { background: #5b8def; }
-[data-look="herdr"] .space-avatar[data-hue="4"] { background: #8b7cf6; }
-[data-look="herdr"] .space-avatar[data-hue="5"] { background: #c9932f; }
-[data-look="herdr"] .space-avatar[data-hue="6"] { background: #d9649a; }
-[data-look="herdr"] .space-avatar[data-hue="7"] { background: #3f9bb3; }
-[data-look="herdr"] .space-avatar[data-hue="8"] { background: #3fae6a; }
-[data-look="herdr"] .wt-active .space-avatar { color: #ffffff; }
-[data-look="herdr"] .space-avatar-badge, [data-look="herdr"] .wt-active .space-avatar-badge { background: var(--chrome); border-radius: 50%; }
+/* ---- sidebar: the herdr look of the space list (the grid itself is in sidebar.css and WorktreeRow.css). Names in
+   the second text tone until selected; group heads quiet; the selection a soft tint that slides; a selected row in
+   the accent tint with a ring; the rail's tiles in rounded pills. */
+:root:where([data-look="herdr"]) { --lead: 18px; --lead-gap: 10px; --lead-pad: 8px; }
+[data-look="herdr"] .sidebar-list > .glide { background: var(--tint); }
+[data-look="herdr"] :is(.side-home, .group-head, .wt-row):hover { background: var(--tint-hover); }
+[data-look="herdr"] :is(.side-home[aria-current], .wt-active):hover { background: transparent; }
+[data-look="herdr"] .group-clear:hover { background: var(--tint); }
+[data-look="herdr"] .wt-name { color: var(--fg-2); }
+[data-look="herdr"] .wt-active .wt-name { color: var(--fg); font-weight: 500; }
+[data-look="herdr"] .wt-active :is(.wt-place, .wt-repo) { color: inherit; }
+[data-look="herdr"] .wt-active .wt-repo { color: var(--fg-2); }
+[data-look="herdr"] .wt-active .wt-place { color: var(--fg-3); }
+[data-look="herdr"] .wt-row > .wt-state > .wt-more { background: var(--raised); border-radius: var(--control-radius); }
+[data-look="herdr"] .wt-active .wt-more { background: var(--raised); color: var(--fg); }
+[data-look="herdr"] .wt-inbox .wt-dismiss { border-radius: var(--radius-sm); }
+[data-look="herdr"] .wt-inbox .wt-dismiss:hover { background: var(--tint); }
+[data-look="herdr"] .wt-selected, [data-look="herdr"] .wt-selected:hover { background: color-mix(in srgb, var(--accent) 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+[data-look="herdr"] .wt-rename { background: var(--canvas); }
+[data-look="herdr"] .wt-retry { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--control-radius); }
+[data-look="herdr"] .selection-bar .btn-sm { border-radius: 7px; background: var(--tint); box-shadow: none; }
+[data-look="herdr"] .selection-bar .btn-sm:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); }
+[data-look="herdr"] .rail-wt:hover, [data-look="herdr"] .rail-left .rail-btn:hover { background: var(--tint-hover); }
+[data-look="herdr"] .rail-left .rail-btn[aria-current] { background: var(--tint); color: var(--fg); }
+[data-look="herdr"] .rail-wt[aria-current] { background: var(--tint); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg) 55%, transparent); }
+
+/* ---- space tiles: the one "who" mark. A light letter on a dark tint of one of eight hues, as on the canvas; in light
+   themes the same pair the other way round. */
+:root:where([data-look="herdr"]) {
+  --tile-1: #2f5560; --tile-1-fg: #bfeaf0;
+  --tile-2: #6a3f2a; --tile-2-fg: #ffd2b8;
+  --tile-3: #3a4a7a; --tile-3-fg: #c9d6ff;
+  --tile-4: #4a3a7a; --tile-4-fg: #dcd0ff;
+  --tile-5: #5a4a26; --tile-5-fg: #f6e1a8;
+  --tile-6: #5a2f4e; --tile-6-fg: #f7c4e6;
+  --tile-7: #6a2f36; --tile-7-fg: #ffc9cf;
+  --tile-8: #2f5a46; --tile-8-fg: #b9ecc9;
+}
+:root:where([data-look="herdr"][data-theme="light"]) {
+  --tile-1: #cdeef3; --tile-1-fg: #24505b;
+  --tile-2: #ffe0cd; --tile-2-fg: #6a3f2a;
+  --tile-3: #dae3ff; --tile-3-fg: #33447a;
+  --tile-4: #e6ddff; --tile-4-fg: #4a3a7a;
+  --tile-5: #f8ebc4; --tile-5-fg: #5a4a26;
+  --tile-6: #fadaf0; --tile-6-fg: #5a2f4e;
+  --tile-7: #ffdadf; --tile-7-fg: #6a2f36;
+  --tile-8: #cff2dc; --tile-8-fg: #2f5a46;
+}
+[data-look="herdr"] .space-avatar { border-radius: 6px; font-size: var(--fs-0); font-weight: 600; }
+[data-look="herdr"] .space-avatar[data-hue="1"] { background: var(--tile-1); color: var(--tile-1-fg); }
+[data-look="herdr"] .space-avatar[data-hue="2"] { background: var(--tile-2); color: var(--tile-2-fg); }
+[data-look="herdr"] .space-avatar[data-hue="3"] { background: var(--tile-3); color: var(--tile-3-fg); }
+[data-look="herdr"] .space-avatar[data-hue="4"] { background: var(--tile-4); color: var(--tile-4-fg); }
+[data-look="herdr"] .space-avatar[data-hue="5"] { background: var(--tile-5); color: var(--tile-5-fg); }
+[data-look="herdr"] .space-avatar[data-hue="6"] { background: var(--tile-6); color: var(--tile-6-fg); }
+[data-look="herdr"] .space-avatar[data-hue="7"] { background: var(--tile-7); color: var(--tile-7-fg); }
+[data-look="herdr"] .space-avatar[data-hue="8"] { background: var(--tile-8); color: var(--tile-8-fg); }
+[data-look="herdr"] .wt-offline .space-avatar { background: transparent; color: var(--fg-3); box-shadow: inset 0 0 0 1px var(--line-strong); }
+[data-look="herdr"] .space-avatar-badge { right: -3px; bottom: -3px; padding: 0; border-radius: 50%; background: var(--chrome); box-shadow: 0 0 0 2px var(--chrome); }
 
 /* ---- heads and the tab bar: one dark band, pill tabs, no rule between the head and the tabs */
 [data-look="herdr"] .center-head { box-shadow: none; }
