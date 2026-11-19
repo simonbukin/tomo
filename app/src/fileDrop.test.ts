@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { containsPoint, cssPoint, dropText, shellEscape } from "./fileDrop";
+import { containsPoint, cssPoint, dropText, dropZoneText, shellEscape } from "./fileDrop";
 
 describe("shellEscape", () => {
   it("leaves plain paths alone", () => {
@@ -33,5 +33,12 @@ describe("drop hit test", () => {
     expect(containsPoint(rect, { x: 100, y: 50 })).toBe(true);
     expect(containsPoint(rect, { x: 300, y: 100 })).toBe(false);
     expect(containsPoint({ left: 0, top: 0, right: 0, bottom: 0 }, { x: 0, y: 0 })).toBe(false);
+  });
+});
+
+describe("dropZoneText", () => {
+  it("says how many paths a drop types", () => {
+    expect(dropZoneText(1)).toBe("Drop to type 1 path");
+    expect(dropZoneText(2)).toBe("Drop to type 2 paths");
   });
 });
