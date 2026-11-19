@@ -59,7 +59,12 @@ right panel hold that detail. Row states:
 - offline machine: a hollow tile, greyer text, and the offline glyph.
 - rename in place: a double click on the name, F2, or `renameInPlace(id)`
   in `sidebarActions.ts` turns the name into a field in a violet frame.
-  Return keeps the name, a click away keeps it, and Esc drops it.
+  Return keeps the name, a click away keeps it, and Esc drops it. The field
+  writes only a name that differs from the one it opened with.
+  `renameInPlace` returns false when no shown row holds the space (the
+  Inbox, a folded group, the rail, a hidden sidebar). Then Rename… asks
+  with the Display name dialog.
+- archived: greyer text, and the branch alone on the place line.
 - failed operation: the reason takes the place line in red ("Archive
   failed: uncommitted changes"), the row gets a red tint, and the state
   column holds Retry. Retry runs an archive or a restore again. Another

@@ -9,6 +9,7 @@ vi.mock("./api", async (importOriginal) => ({ ...(await importOriginal<typeof im
 
 const { Sidebar, WorktreeRow } = await import("./Sidebar");
 const { renameInPlace } = await import("./sidebarActions");
+const { worktreeMenu } = await import("./menus");
 const { setPinned } = await import("./actions");
 const { getState, setState } = await import("./store");
 const { WorktreePreview } = await import("./WorktreePreview");
@@ -182,6 +183,16 @@ describe("the space row", () => {
     expect(row.querySelector(".wt-glyph .state")).toHaveAttribute("data-mark", "none");
     expect(row.querySelector(".wt-branch")).toHaveTextContent("archived · feat/kobe");
   });
+
+  it("keeps the name it opened with, so an auto-rename while the field is open is not pinned", () => {
+    vi.mocked(rpc).mockClear();
+    setState({ worktrees: [worktree()] });
+    const { container } = render(<Sidebar />);
+    fireEvent.doubleClick(container.querySelector(".wt-name")!);
+    act(() => setState({ worktrees: [worktree({ name: "kobe-2" })] }));
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    expect(vi.mocked(rpc)).not.toHaveBeenCalledWith("metadata_set", expect.anything());
+  });
 });
 
 describe("the sidebar groups", () => {
@@ -202,6 +213,42 @@ describe("the sidebar groups", () => {
     expect(container.querySelectorAll(".wt-pin")).toHaveLength(1);
     act(() => setPinned("w2", false));
     expect(groupLabels(container)).toEqual(["This Mac", "studio"]);
+  });
+
+  it("lets a drag start from the keyboard on a row", () => {
+    setState({ repos, worktrees: [worktree({ id: "w1", name: "akita" }), worktree({ id: "w2", name: "zama" })] });
+    const { container } = render(<Sidebar />);
+    const row = container.querySelector<HTMLElement>('.wt-row[data-flip="w1"]')!;
+    fireEvent.keyDown(row, { key: " ", code: "Space" });
+    expect(row).toHaveClass("wt-dragging");
+    fireEvent.keyDown(row, { key: "Escape", code: "Escape" });
+  });
+
+  it("renames a shown row in place, and asks with a dialog when no row shows the space", () => {
+    setState({ repos, worktrees: [worktree({ id: "w1", name: "akita" })] });
+    const rename = () => {
+      const item = worktreeMenu(getState().worktrees[0]).find((i) => "label" in i && i.label === "Rename…");
+      if (item && "run" in item) item.run?.();
+    };
+    const { container } = render(<Sidebar />);
+    act(rename);
+    expect(screen.getByRole("textbox", { name: "Rename akita" })).toBeInTheDocument();
+    expect(getState().dialog).toBeNull();
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
+    container.querySelector(".sidebar")!.parentElement!.hidden = true;
+    expect(renameInPlace("w1")).toBe(false);
+    act(rename);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(getState().dialog).toMatchObject({ kind: "prompt", title: "Display name" });
+  });
+
+  it("asks with a dialog to rename a space in the Inbox or in a folded group", () => {
+    setState({ repos, worktrees: [worktree({ id: "w1", name: "akita" }), worktree({ id: "w2", name: "zama" })], agents: { p1: { ...agent("p1", "waiting"), worktree_id: "w2" } } });
+    render(<Sidebar />);
+    expect(renameInPlace("w2")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "This Mac" }));
+    expect(renameInPlace("w1")).toBe(false);
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 
   it("folds a group from its head and keeps the fold", () => {
@@ -283,6 +330,16 @@ describe("the Inbox", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(vi.mocked(rpc).mock.calls.map(([call]) => call).sort()).toEqual(["agent_seen", "checkpoint_resolve"]);
     expect(getState().ui.activeWorktreeId).toBeNull();
+  });
+
+  it("opens a row with Return or Space, and a key on Dismiss does not open the space", () => {
+    setState({ repos: [repo], worktrees: [worktree({ id: "w1", name: "akita" }), worktree({ id: "w2", name: "zama" })], agents: { p2: { ...agent("p2", "dead"), worktree_id: "w2" } } });
+    const { container } = render(<Sidebar />);
+    const row = container.querySelector<HTMLElement>('.wt-inbox[data-flip="inbox:w2"]')!;
+    fireEvent.keyDown(row.querySelector(".wt-dismiss")!, { key: "Enter" });
+    expect(getState().ui.activeWorktreeId).toBeNull();
+    fireEvent.keyDown(row, { key: " " });
+    expect(getState().ui.activeWorktreeId).toBe("w2");
   });
 
   it("does not show a closed space with an old review or an unseen dead agent", () => {

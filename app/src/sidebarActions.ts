@@ -11,8 +11,11 @@ import type { AgentPresence, Id, Machine, MachineState, Worktree } from "./types
 /** The event that starts the rename in place of a space's sidebar row. */
 export const RENAME_EVENT = "tomo:rename-space";
 
-/** Starts the rename in place of a space's sidebar row. A menu or a command calls it. */
-export const renameInPlace = (id: Id): void => void window.dispatchEvent(new CustomEvent(RENAME_EVENT, { detail: id }));
+/**
+ * Asks the shown sidebar row of a space to start its rename in place. The first row that shows the space claims it.
+ * False when no row shows the space now: a folded group, the rail, or the Inbox.
+ */
+export const renameInPlace = (id: Id): boolean => !window.dispatchEvent(new CustomEvent(RENAME_EVENT, { detail: id, cancelable: true }));
 
 export const newSpaceOn = (name: string | null): void => void newSpace(name);
 

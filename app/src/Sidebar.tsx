@@ -3,7 +3,7 @@ import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, us
 import { restrictToFirstScrollableAncestor, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { homeSince, repoAvatar } from "./addons";
 import { activityView } from "./activityKinds";
 import { archiveWorktree, bulkArchive, bulkPromptTags, dismissNeeds, openWorktree, restoreWorktree, runAction, setMetadata, sidebarOf } from "./actions";
@@ -231,7 +231,11 @@ function InboxRow({ w, active, canDismiss }: { w: Worktree; active: boolean; can
         aria-current={active ? "page" : undefined}
         data-flip={`inbox:${w.id}`}
         onClick={() => openWorktree(w.id)}
-        onKeyDown={(e) => e.key === "Enter" && openWorktree(w.id)}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+          e.preventDefault();
+          openWorktree(w.id);
+        }}
         onContextMenu={(e) => openMenu(e, menu(), "worktree")}
       >
         <SpaceAvatar w={w} />
@@ -305,10 +309,11 @@ function toggleSelected(id: Id): void {
 
 /** The name of a space as a field: Return keeps the new name, Esc drops it, a click away keeps it. */
 function RenameField({ w, done }: { w: Worktree; done: () => void }) {
-  const [value, setValue] = useState(w.metadata.display_name ?? w.name);
+  const [initial] = useState(w.metadata.display_name ?? w.name);
+  const [value, setValue] = useState(initial);
   const keep = () => {
     const name = value.trim();
-    if (name !== w.name) void setMetadata(w.id, { display_name: name || null });
+    if (name !== initial) void setMetadata(w.id, { display_name: name || null });
     done();
   };
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
@@ -333,13 +338,20 @@ function RenameField({ w, done }: { w: Worktree; done: () => void }) {
   );
 }
 
-function useRenaming(id: Id): [boolean, (on: boolean) => void] {
+/** True when no hidden sidebar, folded group or closing panel holds the row. */
+const shown = (row: HTMLElement | null): boolean => !!row && !row.closest("[hidden], [inert], .collapsible-panel[data-closed]");
+
+function useRenaming(id: Id, row: RefObject<HTMLElement | null>): [boolean, (on: boolean) => void] {
   const [renaming, setRenaming] = useState(false);
   useEffect(() => {
-    const start = (e: Event) => (e as CustomEvent<Id>).detail === id && setRenaming(true);
+    const start = (e: Event) => {
+      if ((e as CustomEvent<Id>).detail !== id || e.defaultPrevented || !shown(row.current)) return;
+      e.preventDefault();
+      setRenaming(true);
+    };
     window.addEventListener(RENAME_EVENT, start);
     return () => window.removeEventListener(RENAME_EVENT, start);
-  }, [id]);
+  }, [id, row]);
   return [renaming, setRenaming];
 }
 
@@ -365,7 +377,8 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, listKe
   const error = useStore((s) => s.rowErrors[w.id] ?? null);
   const lead = useRowLead(w);
   const offline = useOffline(w);
-  const [renaming, setRenaming] = useRenaming(w.id);
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const [renaming, setRenaming] = useRenaming(w.id, rowRef);
   const archived = !!w.archived_at_ms;
   const state = rowState(w, lead, offline, Date.now());
   const place = placeLine(w, repo);
@@ -373,7 +386,10 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, listKe
   return (
     <HoverCard side="right" content={renaming ? null : <WorktreePreview w={w} />}>
       <div
-        ref={drag.setNodeRef}
+        ref={(el) => {
+          rowRef.current = el;
+          drag.setNodeRef(el);
+        }}
         {...drag.attributes}
         {...drag.listeners}
         style={{ transform: CSS.Translate.toString(drag.transform), transition: drag.transition }}
@@ -384,6 +400,7 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, listKe
           if (!selectRow(e, w, siblings) && !archived && !w.archiving) openWorktree(w.id);
         }}
         onKeyDown={(e) => {
+          drag.listeners?.onKeyDown?.(e);
           if (e.key === "Escape" && error) setRowError(w.id, null);
           if (e.key === "F2") setRenaming(true);
         }}
