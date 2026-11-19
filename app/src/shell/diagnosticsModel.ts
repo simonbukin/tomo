@@ -1,4 +1,5 @@
 import { timeLabel } from "../activityModel";
+import { tildePaths } from "../settingsModel";
 import type { ConfigIssue, Diagnostic, HookRun } from "../types";
 
 export const DIAG_TABS = ["all", "config", "hooks", "system"] as const;
@@ -62,12 +63,12 @@ export function hookPrompt(r: HookRun): string {
   return `Fix this Tomo hook. On ${r.event} it ran ${r.command} and ${code}. Its output:\n${output}\ndocs/hooks.md in the Tomo repository describes hooks, and tomo hooks log shows the recent runs.`;
 }
 
-/** The entries as plain text, one per line, for a bug report. */
+/** The entries as plain text, one per line, for a bug report. Home folders read as `~`. */
 export function copyAllText(entries: readonly DiagEntry[]): string {
   return entries
     .map((e) => {
       const head = `${e.at_ms == null ? "now  " : timeLabel(e.at_ms)} ${e.level.padEnd(7)} ${e.message}`;
-      return e.hook && !e.hook.ok ? `${head}\n      ${hookSummary(e.hook)}` : head;
+      return tildePaths(e.hook && !e.hook.ok ? `${head}\n      ${hookSummary(e.hook)}` : head);
     })
     .join("\n");
 }

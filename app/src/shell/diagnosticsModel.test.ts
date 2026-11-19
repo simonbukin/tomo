@@ -33,4 +33,9 @@ describe("diagnostics", () => {
     const text = copyAllText(entriesOf(entries, "all"));
     expect(text.split("\n")).toEqual(["now   error   sleep_after_minutes: must be a number", "18:42 error   opencode hook failed in Higashiura", "      exit 127: tomo-hook: command not found", "18:31 info    daemon restarted"]);
   });
+
+  it("copies home folders as ~, so a bug report carries no user name", () => {
+    const moved = diagEntries([{ at_ms: at(18, 31), level: "warning", source: "daemon", message: "worktree /Users/you/src/acme moved" }], [], [], () => null);
+    expect(copyAllText(moved)).toBe("18:31 warning worktree ~/src/acme moved");
+  });
 });

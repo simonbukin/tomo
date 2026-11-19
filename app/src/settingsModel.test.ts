@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { eventMatches, parseBinding } from "./keys";
-import { agentTime, bindingFromEvent, clashOf, configPrompt, configRows, hookState, hooksPrompt, hoursLabel, machinePrompt, machineState, shortcutRows, splitList, swapWrites, tildePath, unusedAgents } from "./settingsModel";
+import { agentTime, bindingFromEvent, clashOf, configPrompt, configRows, hookState, hooksPrompt, hoursLabel, machinePrompt, machineState, shortcutRows, splitList, swapWrites, tildePath, tildePaths, unusedAgents } from "./settingsModel";
 import type { ActivityEvent, AgentKind, Config, IntegrationStatus, Machine } from "./types";
 
 const press = (key: string, code: string, mods: Partial<KeyboardEvent> = {}) => ({ key, code, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...mods }) as KeyboardEvent;
@@ -90,6 +90,11 @@ describe("the config file section", () => {
     expect(tildePath("/etc/tomo/config.toml")).toBe("/etc/tomo/config.toml");
     expect(tildePath("/srv/me/.config/tomo/config.toml", "/srv/me")).toBe("~/.config/tomo/config.toml");
     expect(tildePath("/srv/meow/config.toml", "/srv/me")).toBe("/srv/meow/config.toml");
+  });
+
+  it("writes every home folder inside a text from ~, and leaves other paths", () => {
+    expect(tildePaths("hook /Users/you/.config/tomo/hooks/a failed in '/home/you' at /Users/you")).toBe("hook ~/.config/tomo/hooks/a failed in '~' at ~");
+    expect(tildePaths("/etc/Users/you and /srv/home/you stay")).toBe("/etc/Users/you and /srv/home/you stay");
   });
 });
 

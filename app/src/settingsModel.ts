@@ -176,3 +176,6 @@ export function tildePath(path: string, home?: string): string {
   if (home) return path === home || path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
   return path.replace(/^\/(Users|home)\/[^/]+(?=\/|$)/, "~");
 }
+
+/** Every macOS or Linux home folder path inside a text, written from `~`: for text that leaves this Mac, such as a bug report. */
+export const tildePaths = (text: string): string => text.replace(/(?<![\w.~/-])\/(?:Users|home)\/[^/\s'":]+/g, "~");
