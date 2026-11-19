@@ -184,8 +184,9 @@
 
 /* ---- controls: in a form, rounded fields and a segmented control as a sunken track with a raised pill.
    A toolbar keeps its flat cells, so its row height stays the same. */
-[data-look="herdr"] :is(.dialog, .settings-body, .popover) :is(input, select, textarea, .select-trigger) { border-radius: var(--control-radius); background: var(--chrome); }
-[data-look="herdr"] :is(.dialog, .settings-body, .popover) :is(input, textarea):focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--accent); }
+[data-look="herdr"] :is(.dialog, .settings-body, .popover) :is(input:not([type="checkbox"], [type="radio"], [type="color"]), select, textarea, .select-trigger) { border-radius: var(--control-radius); background-color: var(--chrome); }
+[data-look="herdr"] :is(.dialog, .settings-body, .popover) :is(input, select, textarea):focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--accent); }
+[data-look="herdr"] .check input { border-radius: 3px; }
 [data-look="herdr"] .dialog .segmented { gap: 2px; padding: 3px; border-radius: 8px; background: var(--chrome); box-shadow: none; }
 [data-look="herdr"] .dialog .seg { height: 26px; min-height: 26px; border-radius: 6px; }
 [data-look="herdr"] .seg + .seg { box-shadow: none; }
@@ -276,7 +277,8 @@
 [data-look="herdr"] .scope-home { padding: 16px 18px 12px; box-shadow: none; }
 [data-look="herdr"] :is(.scope-kind, .scope-path) { font-family: var(--font-ui); }
 [data-look="herdr"] .scope-actions { gap: 6px; height: auto; margin: 12px 0 0; box-shadow: none; }
-[data-look="herdr"] .scope-actions > :is(*, button.link) { height: 28px; padding: 0 10px; border-radius: var(--control-radius); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+[data-look="herdr"] .scope-actions > :is(*, button.link) { height: 28px; padding: 0 10px; border-radius: var(--control-radius); }
+[data-look="herdr"] .scope-actions > :not(.btn-default, .primary) { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
 [data-look="herdr"] .home .section-label { height: 34px; padding: 0 10px; box-shadow: none; font-size: 11.5px; font-weight: 500; color: var(--fg-3); }
 /* Pull requests on Home: group heads like the section heads, rows as pills, the facts as soft round tags. */
 [data-look="herdr"] .review-group-head { height: 30px; padding: 0 10px; border-radius: var(--row-radius); box-shadow: none; font-size: 11.5px; font-weight: 500; color: var(--fg-3); }
@@ -325,6 +327,10 @@
 [data-look="herdr"] :is(.card-sub, .card-branch) { font-family: var(--font-ui); }
 [data-look="herdr"] .card-new { border-radius: var(--pane-radius); box-shadow: inset 0 0 0 1px var(--line); }
 [data-look="herdr"] .card-new:hover { background: var(--tint-hover); color: var(--fg); }
+[data-look="herdr"] .wt-list-row { margin: 0 8px; padding: 0 10px; border-radius: var(--row-radius); background: none; box-shadow: none; }
+[data-look="herdr"] .wt-list-row:hover { background: var(--tint-hover); }
+[data-look="herdr"] :is(.wt-list-row .branch, .home-bar > .chip) { font-family: var(--font-ui); }
+[data-look="herdr"] .home-bar > .chip { height: 24px; padding-left: 8px; border-radius: var(--control-radius); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
 /* ---- Settings: a card on the canvas like the other views. The sections are pill rows like the sidebar. A setting
    is a row of at least 52px: its name on the left in the text color, its control on the right, a hairline above. */
 [data-look="herdr"] .settings-page { margin: var(--pane-pad); border-radius: var(--pane-radius); background: var(--bg); box-shadow: var(--pane-frame); overflow: hidden; }
@@ -393,6 +399,7 @@
 [data-look="herdr"] .palette-hit { height: 52px; }
 [data-look="herdr"] .palette-group { height: 28px; padding: 0 10px; box-shadow: none; font-family: var(--font-ui); font-size: 11.5px; font-weight: 500; }
 [data-look="herdr"] :is(.palette-hint, .palette-snippet) { font-family: var(--font-ui); font-size: 12px; color: var(--fg-3); }
+[data-look="herdr"] .palette-active :is(.palette-hint, .palette-snippet) { color: var(--fg-2); opacity: 1; }
 [data-look="herdr"] .palette-crumb { border-radius: 5px; font-family: var(--font-ui); }
 [data-look="herdr"] .palette-foot { margin: 0 -4px; padding: 0 14px; font-family: var(--font-ui); font-size: 11.5px; }
 [data-look="herdr"] .kbd { border-radius: 4px; font-family: var(--font-ui); }
