@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentLines, aheadBehind, branchText, cardAgentLines, cardGit, cardProblemLines, homePath, placeLine, problemLines, question, retryOp, rowGroups, rowState, shortAge, type RowInput } from "./rowModel";
+import { agentLines, aheadBehind, branchText, cardAgentLines, cardGit, cardProblemLines, cleanWords, homePath, placeLine, problemLines, question, retryOp, rowGroups, rowState, shortAge, shortCount, type RowInput } from "./rowModel";
 import type { AgentPresence, AttentionItem, GitSummary, Subagent, Worktree } from "./types";
 
 const worktree = (over: Partial<Worktree> = {}): Worktree => ({
@@ -143,9 +143,9 @@ describe("the groups of a row", () => {
 });
 
 describe("the branch line", () => {
-  it("names a detached head and an archived worktree", () => {
+  it("names a detached head, and gives an archived worktree its branch alone", () => {
     expect(branchText(worktree({ detached: true, branch: null }))).toBe("detached abc1234");
-    expect(branchText(worktree({ archived_at_ms: 1, branch: "feat/old-sync" }))).toBe("archived · feat/old-sync");
+    expect(branchText(worktree({ archived_at_ms: 1, branch: "feat/old-sync" }))).toBe("feat/old-sync");
   });
 });
 
@@ -159,25 +159,37 @@ describe("the state column", () => {
 
   it("gives the glyph of the lead agent and one word: the run time, waiting, or exited", () => {
     const w = worktree({ last_active_ms: NOW - 2 * 60 * MIN });
-    expect(rowState(w, agent("p1", "working", { updated_at_ms: NOW - 4 * MIN }), false, NOW)).toEqual({ mark: "working", waking: false, offline: false, word: { kind: "text", text: "4m", tone: "busy" } });
-    expect(rowState(w, agent("p1", "waiting"), false, NOW).word).toEqual({ kind: "text", text: "waiting", tone: "busy" });
-    expect(rowState(w, agent("p1", "dead"), false, NOW)).toMatchObject({ mark: "failed", word: { text: "exited", tone: "bad" } });
+    expect(rowState(w, agent("p1", "working", { updated_at_ms: NOW - 4 * MIN }), false, NOW, null)).toEqual({ mark: "working", waking: false, offline: false, word: { kind: "text", text: "4m", tone: "busy" } });
+    expect(rowState(w, agent("p1", "waiting"), false, NOW, null).word).toEqual({ kind: "text", text: "waiting", tone: "busy" });
+    expect(rowState(w, agent("p1", "dead"), false, NOW, null)).toMatchObject({ mark: "failed", word: { text: "exited", tone: "bad" } });
+  });
+
+  it("measures a run time from the start of the turn, not from the last report", () => {
+    const lead = agent("p1", "working", { updated_at_ms: NOW - 10_000 });
+    expect(rowState(worktree(), lead, false, NOW, NOW - 20 * MIN).word).toEqual({ kind: "text", text: "20m", tone: "busy" });
+    expect(rowState(worktree(), lead, false, NOW, null).word).toEqual({ kind: "text", text: "now", tone: "busy" });
+  });
+
+  it("shortens a large count to four characters at most", () => {
+    expect([0, 999, 1000, 1234, 9999, 12_034, 999_999, 3_456_789].map(shortCount)).toEqual(["0", "999", "1k", "1.2k", "9.9k", "12k", "999k", "3.4M"]);
   });
 
   it("says the diff of a quiet space with changes, done for a turn nobody saw, else the age", () => {
     const changed = worktree({ git: { insertions: 354, deletions: 51 } as GitSummary, last_active_ms: NOW - 60 * MIN });
-    expect(rowState(changed, agent("p1", "done"), false, NOW).word).toEqual({ kind: "diff", add: 354, del: 51 });
-    expect(rowState(worktree(), agent("p1", "done"), false, NOW).word).toEqual({ kind: "text", text: "done", tone: "ok" });
-    expect(rowState(worktree({ last_active_ms: NOW - 60 * MIN }), agent("p1", "idle"), false, NOW)).toMatchObject({ mark: "idle", word: { text: "1h", tone: "quiet" } });
-    expect(rowState(worktree({ last_active_ms: NOW - 60 * MIN }), null, false, NOW)).toMatchObject({ mark: null, word: { text: "1h" } });
-    expect(rowState(worktree(), null, false, NOW).word).toBeNull();
+    expect(rowState(changed, agent("p1", "done"), false, NOW, null).word).toEqual({ kind: "diff", add: "354", del: "51" });
+    const huge = worktree({ git: { insertions: 12_034, deletions: 8812 } as GitSummary });
+    expect(rowState(huge, null, false, NOW, null).word).toEqual({ kind: "diff", add: "12k", del: "8.8k" });
+    expect(rowState(worktree(), agent("p1", "done"), false, NOW, null).word).toEqual({ kind: "text", text: "done", tone: "ok" });
+    expect(rowState(worktree({ last_active_ms: NOW - 60 * MIN }), agent("p1", "idle"), false, NOW, null)).toMatchObject({ mark: "idle", word: { text: "1h", tone: "quiet" } });
+    expect(rowState(worktree({ last_active_ms: NOW - 60 * MIN }), null, false, NOW, null)).toMatchObject({ mark: null, word: { text: "1h" } });
+    expect(rowState(worktree(), null, false, NOW, null).word).toBeNull();
   });
 
   it("shows the offline glyph for a machine that is down, the archive in progress, and the blue ring of a waking agent", () => {
     const w = worktree({ last_active_ms: NOW - 5 * MIN });
-    expect(rowState(w, agent("p1", "working"), true, NOW)).toEqual({ mark: null, waking: false, offline: true, word: { kind: "text", text: "5m", tone: "quiet" } });
-    expect(rowState(worktree({ archiving: true }), agent("p1", "working"), false, NOW)).toMatchObject({ mark: "archiving", word: { text: "archiving" } });
-    expect(rowState(w, agent("p1", "idle", { sleep: "waking" }), false, NOW)).toMatchObject({ waking: true, word: { text: "waking" } });
+    expect(rowState(w, agent("p1", "working"), true, NOW, null)).toEqual({ mark: null, waking: false, offline: true, word: { kind: "text", text: "5m", tone: "quiet" } });
+    expect(rowState(worktree({ archiving: true }), agent("p1", "working"), false, NOW, null)).toMatchObject({ mark: "archiving", word: { text: "archiving" } });
+    expect(rowState(w, agent("p1", "idle", { sleep: "waking" }), false, NOW, null)).toMatchObject({ waking: true, word: { text: "waking" } });
   });
 
   it("retries an archive and a restore, and nothing else", () => {
@@ -213,11 +225,18 @@ describe("the hover card", () => {
   });
 
   it("puts the diff, the files and ahead or behind on one git line", () => {
-    const git = cardGit(worktree({ git: { insertions: 148, deletions: 62, files_changed: 5, untracked: 1, ahead: 2, behind: 0 } as GitSummary }))!;
-    expect(git).toEqual({ add: 148, del: 62, files: 6, ahead: 2, behind: 0 });
+    const git = cardGit(worktree({ git: { insertions: 148, deletions: 62, files_changed: 5, untracked: 1, ahead: 2, behind: 0, upstream: "origin/kobe" } as GitSummary }))!;
+    expect(git).toEqual({ add: 148, del: 62, files: 6, ahead: 2, behind: 0, upstream: true });
     expect(aheadBehind(git)).toBe("↑2");
     expect(aheadBehind({ ...git, ahead: 0 })).toBe("");
     expect(cardGit(worktree())).toBeNull();
+  });
+
+  it("says a clean branch is up to date only when it has an upstream", () => {
+    const clean = { add: 0, del: 0, files: 0, ahead: 0, behind: 0, upstream: true };
+    expect(cleanWords(clean)).toBe("clean, up to date");
+    expect(cleanWords({ ...clean, ahead: 1 })).toBe("clean");
+    expect(cleanWords({ ...clean, upstream: false })).toBe("clean, no upstream");
   });
 
   it("shortens a home path", () => {

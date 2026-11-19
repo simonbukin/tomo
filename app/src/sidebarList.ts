@@ -62,6 +62,9 @@ export function sidebarList(open: readonly Worktree[], needs: readonly Worktree[
 /** Every space in sidebar order. The rail and the next and previous space keys use this order. */
 export const flatSpaces = (list: SidebarList): Worktree[] => [...list.needs, ...list.pinned, ...list.machines.flatMap((m) => m.spaces)];
 
+/** True when the list shows a space of the machine anywhere: in the Inbox, in Pinned, or under the machine. */
+export const hasSpacesOn = (list: SidebarList, machine: string | null): boolean => flatSpaces(list).some((w) => machineOf(w.id) === machine);
+
 /** The machine heads show only when there is another machine. Then this Mac has a head too. */
 export const showMachineHeads = (list: SidebarList): boolean => list.machines.length > 1;
 

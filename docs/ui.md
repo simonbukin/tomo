@@ -44,10 +44,14 @@ heads use the same grid. A row is at least 44 px tall:
 3. The place line (11 px): the repository in a quiet colour, then the branch
    in mono, cut with an ellipsis. A plain space shows its folder (`~/scratch`).
 4. The state column: the glyph of the most urgent agent, and one word under
-   it. A working agent says its run time (`4m`, yellow). A waiting agent says
-   `waiting` (yellow), and a dead one says `exited` (red). A quiet space says
-   its diff when it has changes (`+354 −51`), `done` for a turn that nobody
-   saw, else its age (`1d`).
+   it. A working agent says how long its turn has run (`4m`, yellow). The
+   store keeps the start of each turn in `turnStarts`, because the daemon
+   moves `updated_at_ms` on every report. A waiting agent says `waiting`
+   (yellow), and a dead one says `exited` (red). A quiet space says its diff
+   when it has changes (`+354 −51`, a large count as `+12k`), `done` for a
+   turn that nobody saw, else its age (`1d`). The rows and the rail tiles
+   draw again when the minute turns (`useEveryMinute`). The column is at
+   least 44 px wide; a wider word widens it, then ends in an ellipsis.
 
 There are no agent, subagent or app lines on the row. The hover card and the
 right panel hold that detail. Row states:
@@ -59,7 +63,12 @@ right panel hold that detail. Row states:
 - offline machine: a hollow tile, greyer text, and the offline glyph.
 - rename in place: a double click on the name, F2, or `renameInPlace(id)`
   in `sidebarActions.ts` turns the name into a field in a violet frame.
-  Return keeps the name, a click away keeps it, and Esc drops it.
+  Return keeps the name, a click away keeps it, and Esc drops it. The field
+  writes only a name that differs from the one it opened with.
+  `renameInPlace` returns false when no shown row holds the space (the
+  Inbox, a folded group, the rail, a hidden sidebar). Then Rename… asks
+  with the Display name dialog.
+- archived: greyer text, and the branch alone on the place line.
 - failed operation: the reason takes the place line in red ("Archive
   failed: uncommitted changes"), the row gets a red tint, and the state
   column holds Retry. Retry runs an archive or a restore again. Another
@@ -77,7 +86,8 @@ and a group with nothing in it does not show:
    folder. Then one line per agent: its mark, its kind, its state in words
    in the state colour, and for how long.
 3. The git line (`+148 −62 6 files`, ahead or behind at the right, or
-   `clean, up to date`). One line per link group from the addons: the title
+   `clean, up to date`, or `clean, no upstream` for a branch that tracks
+   nothing). One line per link group from the addons: the title
    and its facts, and the short text at the right (`#412`). A click opens the
    link, and a right click gives Open, Copy link, and Copy. The servers of the
    space show as port chips with `↗`.

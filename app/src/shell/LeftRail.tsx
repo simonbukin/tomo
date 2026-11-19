@@ -1,9 +1,10 @@
 import { House } from "lucide-react";
-import { Fragment } from "react";
-import { openWorktree, sidebarOf } from "../actions";
+import { Fragment, useMemo } from "react";
+import { openWorktree, sidebarOf, type SidebarInput } from "../actions";
 import { cx, HoverCard, IconButton } from "../components/ui";
 import { STATUS_LABEL } from "../glyphs";
-import { MACHINE_TONE, machineHint, useOffline, useRowLead } from "../sidebarActions";
+import { MACHINE_TONE, machineHint, useOffline, useRowLead, useTurnStart } from "../sidebarActions";
+import { useEveryMinute } from "../useEveryMinute";
 import { rowState } from "../rowModel";
 import { useShortcuts } from "../shortcuts";
 import { SpaceAvatar } from "../SpaceAvatar";
@@ -20,7 +21,7 @@ interface RailRun {
 }
 
 /** The runs of the rail, in sidebar order. A machine run carries its machine, so the rail can show its dot. */
-const railRuns = (s: State): RailRun[] => {
+const railRuns = (s: SidebarInput): RailRun[] => {
   const list = sidebarOf(s);
   const remote = list.machines.some((m) => m.machine !== null);
   return [
@@ -30,11 +31,15 @@ const railRuns = (s: State): RailRun[] => {
   ].filter((run) => run.spaces.length > 0);
 };
 
+/** The store slices that the runs come from. The store keeps a slice's object until it changes, so this compares equal. */
+const railInputs = (s: State) => [s.worktrees, s.ui, s.machines, s.repos, s.agents, s.attention] as const;
+
 /** The collapsed left sidebar, 48px wide: Home, then a 22px tile per space in sidebar order, with a rule between runs. */
 export function LeftRail() {
   const view = useStore((s) => s.ui.view);
   const activeId = useStore((s) => (s.ui.view === "worktree" ? s.ui.activeWorktreeId : null));
-  const runs = useStore(railRuns);
+  const [worktrees, ui, machines, repos, agents, attention] = useStore(railInputs);
+  const runs = useMemo(() => railRuns({ worktrees, ui, machines, repos, agents, attention }), [worktrees, ui, machines, repos, agents, attention]);
   const shortcut = useShortcuts();
   return (
     <nav className="rail rail-left" aria-label="Sidebar">
@@ -61,7 +66,9 @@ export function LeftRail() {
 function RailTile({ w, active }: { w: Worktree; active: boolean }) {
   const lead = useRowLead(w);
   const offline = useOffline(w);
-  const state = rowState(w, lead, offline, Date.now());
+  const turnStart = useTurnStart(lead);
+  useEveryMinute();
+  const state = rowState(w, lead, offline, Date.now(), turnStart);
   const quiet = !state.offline && (state.mark === null || state.mark === "idle" || state.mark === "complete");
   const label = [w.name, state.offline ? "machine offline" : state.mark && STATUS_LABEL[state.mark === "archiving" ? "working" : state.mark]].filter(Boolean).join(", ");
   return (

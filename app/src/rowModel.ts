@@ -112,11 +112,8 @@ export const appLinesOf = (input: RowInput): Line[] =>
 
 export const rowGroups = (input: RowInput): RowGroups => ({ problems: problemLines(input), agents: agentLines(input), apps: appLinesOf(input) });
 
-/** The branch line: the branch, or the detached head, after `archived` on an archived row. */
-export function branchText(w: Worktree): string {
-  const branch = w.detached ? `detached ${w.head.slice(0, 7)}` : (w.branch ?? "");
-  return w.archived_at_ms ? ["archived", branch].filter(Boolean).join(" · ") : branch;
-}
+/** The branch line: the branch, or the detached head. A caller shows an archived space its own way. */
+export const branchText = (w: Worktree): string => (w.detached ? `detached ${w.head.slice(0, 7)}` : (w.branch ?? ""));
 
 /** A path under the home folder as `~/...`. */
 export const homePath = (path: string): string => path.replace(/^\/Users\/[^/]+(?=\/|$)/, "~");
@@ -133,8 +130,16 @@ export function shortAge(sinceMs: number, now: number): string {
 /** The colour of the word under the glyph: yellow busy or asking, red stopped, green done, grey quiet. */
 export type WordTone = "busy" | "bad" | "ok" | "quiet";
 
-/** The one short word under the glyph of a row: a word, or the diff of an idle space with changes. */
-export type StateWord = { kind: "text"; text: string; tone: WordTone } | { kind: "diff"; add: number; del: number };
+/** The one short word under the glyph of a row: a word, or the diff of an idle space with changes, its counts short. */
+export type StateWord = { kind: "text"; text: string; tone: WordTone } | { kind: "diff"; add: string; del: string };
+
+/** A count in at most four characters: `999`, `1.2k`, `12k`, `3.4M`. */
+export function shortCount(n: number): string {
+  const short = (value: number, unit: string) => (value < 10 ? `${Math.floor(value * 10) / 10}${unit}` : `${Math.floor(value)}${unit}`);
+  if (n < 1000) return `${n}`;
+  if (n < 1_000_000) return short(n / 1000, "k");
+  return short(n / 1_000_000, "M");
+}
 
 /** What the state column of a row shows. `offline` draws the machine-down glyph instead of a state mark. */
 export interface RowState {
@@ -148,17 +153,18 @@ const word = (text: string, tone: WordTone): StateWord => ({ kind: "text", text,
 
 const diffOf = (w: Worktree): StateWord | null => {
   const g = w.git;
-  return g && (g.insertions > 0 || g.deletions > 0) ? { kind: "diff", add: g.insertions, del: g.deletions } : null;
+  return g && (g.insertions > 0 || g.deletions > 0) ? { kind: "diff", add: shortCount(g.insertions), del: shortCount(g.deletions) } : null;
 };
 
 const ageOf = (w: Worktree, now: number): StateWord | null => (w.last_active_ms != null ? word(shortAge(w.last_active_ms, now), "quiet") : null);
 
 /**
- * The state column of a row: the glyph of the most urgent agent and one word under it. A working agent says its run
- * time, a waiting one "waiting", a dead one "exited". A quiet space says its diff when it has changes, else "done"
- * for a turn nobody saw, else its age. A space on a machine that is down shows the offline glyph and its age.
+ * The state column of a row: the glyph of the most urgent agent and one word under it. A working agent says how long
+ * its turn has run, from `turnStartMs` when the turn's start is known. A waiting agent says "waiting", a dead one
+ * "exited". A quiet space says its diff when it has changes, else "done" for a turn nobody saw, else its age. A space
+ * on a machine that is down shows the offline glyph and its age.
  */
-export function rowState(w: Worktree, lead: AgentPresence | null, offline: boolean, now: number): RowState {
+export function rowState(w: Worktree, lead: AgentPresence | null, offline: boolean, now: number, turnStartMs: number | null): RowState {
   const quiet = (done: boolean): StateWord | null => diffOf(w) ?? (done ? word("done", "ok") : ageOf(w, now));
   if (offline) return { mark: null, waking: false, offline: true, word: ageOf(w, now) };
   if (w.archiving) return { mark: "archiving", waking: false, offline: false, word: word("archiving", "quiet") };
@@ -167,7 +173,7 @@ export function rowState(w: Worktree, lead: AgentPresence | null, offline: boole
   const base = { mark, waking: lead.sleep === "waking", offline: false };
   if (lead.sleep) return { ...base, word: lead.sleep === "waking" ? word("waking", "quiet") : quiet(false) };
   const state = effectiveState(lead);
-  if (state === "working") return { ...base, word: word(shortAge(lead.updated_at_ms, now), "busy") };
+  if (state === "working") return { ...base, word: word(shortAge(turnStartMs ?? lead.updated_at_ms, now), "busy") };
   if (state === "waiting") return { ...base, word: word("waiting", "busy") };
   if (state === "dead") return { ...base, word: word("exited", "bad") };
   return { ...base, word: quiet(state === "done") };
@@ -246,15 +252,23 @@ export interface CardGit {
   files: number;
   ahead: number;
   behind: number;
+  /** The branch tracks an upstream branch, so ahead and behind mean something. */
+  upstream: boolean;
 }
 
 export function cardGit(w: Worktree): CardGit | null {
   const g = w.git;
   if (!g || w.archived_at_ms) return null;
-  return { add: g.insertions, del: g.deletions, files: g.files_changed + g.untracked, ahead: g.ahead ?? 0, behind: g.behind ?? 0 };
+  return { add: g.insertions, del: g.deletions, files: g.files_changed + g.untracked, ahead: g.ahead ?? 0, behind: g.behind ?? 0, upstream: !!g.upstream };
 }
 
 /** `↑2 ↓1`, with a side only when it is not zero. Empty when the branch is level with its upstream. */
 export const aheadBehind = (g: CardGit): string => [g.ahead > 0 && `↑${g.ahead}`, g.behind > 0 && `↓${g.behind}`].filter(Boolean).join(" ");
+
+/** The words of a clean worktree: whether its branch is level with its upstream, or has none. */
+export function cleanWords(g: CardGit): string {
+  if (!g.upstream) return "clean, no upstream";
+  return aheadBehind(g) ? "clean" : "clean, up to date";
+}
 
 export const fileCount = (n: number): string => `${n} ${n === 1 ? "file" : "files"}`;

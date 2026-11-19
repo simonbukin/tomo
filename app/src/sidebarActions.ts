@@ -11,8 +11,11 @@ import type { AgentPresence, Id, Machine, MachineState, Worktree } from "./types
 /** The event that starts the rename in place of a space's sidebar row. */
 export const RENAME_EVENT = "tomo:rename-space";
 
-/** Starts the rename in place of a space's sidebar row. A menu or a command calls it. */
-export const renameInPlace = (id: Id): void => void window.dispatchEvent(new CustomEvent(RENAME_EVENT, { detail: id }));
+/**
+ * Asks the shown sidebar row of a space to start its rename in place. The first row that shows the space claims it.
+ * False when no row shows the space now: a folded group, the rail, or the Inbox.
+ */
+export const renameInPlace = (id: Id): boolean => !window.dispatchEvent(new CustomEvent(RENAME_EVENT, { detail: id, cancelable: true }));
 
 export const newSpaceOn = (name: string | null): void => void newSpace(name);
 
@@ -39,6 +42,9 @@ export const openMachineMenu = (e: React.MouseEvent, m: Machine, extra: MenuItem
 
 /** The most urgent agent of a space: the one whose glyph the row, the rail tile and the hover card show. */
 export const useRowLead = (w: Worktree): AgentPresence | null => useStore((s) => worktreeLead(w, queryContext(s)));
+
+/** When the current turn of an agent started, or null when it does not work now. */
+export const useTurnStart = (agent: AgentPresence | null): number | null => useStore((s) => (agent ? (s.turnStarts[agent.pane_id] ?? null) : null));
 
 /** True when the space lives on another machine that is not connected now. */
 export const isOffline = (s: Pick<State, "machines">, w: Pick<Worktree, "id">): boolean => {

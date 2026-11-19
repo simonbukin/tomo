@@ -6,11 +6,11 @@ import { worktreeLinks } from "./addons";
 import { openMenu } from "./contextMenu";
 import { linkGroups } from "./linkGroups";
 import { ProcessIcon } from "./ProcessIcon";
-import { aheadBehind, cardAgentLines, cardGit, cardProblemLines, fileCount, placeLine, rowState, type CardLine } from "./rowModel";
+import { aheadBehind, cardAgentLines, cardGit, cardProblemLines, cleanWords, fileCount, placeLine, rowState, type CardLine } from "./rowModel";
 import { useRowInput } from "./rowInput";
 import { SpaceAvatar } from "./SpaceAvatar";
 import { StateMark } from "./StateMark";
-import { useRowLead } from "./sidebarActions";
+import { useRowLead, useTurnStart } from "./sidebarActions";
 import { StateWordView } from "./SpaceRowParts";
 import { useStore } from "./store";
 import type { Worktree } from "./types";
@@ -47,13 +47,15 @@ export function WorktreePreview({ w }: { w: Worktree }) {
   const lead = useRowLead(w);
   const links = useStore((s) => (w.archived_at_ms ? [] : worktreeLinks(s, w)));
   const repo = useStore((s) => s.repos.find((r) => r.id === w.repo_id)?.name);
+  const turnStart = useTurnStart(lead);
   const now = Date.now();
-  const state = rowState(w, lead, false, now);
+  const state = rowState(w, lead, false, now, turnStart);
   const facts = [...cardProblemLines(input, now), ...cardAgentLines(input, now)];
   const git = cardGit(w);
   const groups = linkGroups(links);
   const ports = input.apps.filter((a) => a.url);
   const place = placeLine(w, repo);
+  const archived = !!w.archived_at_ms;
   const clean = git && git.add === 0 && git.del === 0 && git.files === 0;
   return (
     <div className="wt-card">
@@ -66,7 +68,7 @@ export function WorktreePreview({ w }: { w: Worktree }) {
             {state.word && <StateWordView word={state.word} />}
           </span>
         </div>
-        {place.where && <span className="hc-place">{place.where}</span>}
+        {(place.where || archived) && <span className="hc-place">{[archived && "archived", place.where].filter(Boolean).join(", ")}</span>}
       </div>
       {facts.length > 0 && (
         <Group>
@@ -84,7 +86,7 @@ export function WorktreePreview({ w }: { w: Worktree }) {
               </span>
               <span className="hc-text hc-mono">
                 {clean ? (
-                  <span className="word-quiet">{aheadBehind(git) ? "clean" : "clean, up to date"}</span>
+                  <span className="word-quiet">{cleanWords(git)}</span>
                 ) : (
                   <>
                     <span className="word-ok">+{git.add}</span> <span className="word-bad">−{git.del}</span>

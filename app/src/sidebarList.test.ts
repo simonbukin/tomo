@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flatSpaces, heldList, orderKey, showMachineHeads, sidebarList, type SidebarOptions } from "./sidebarList";
+import { flatSpaces, hasSpacesOn, heldList, orderKey, showMachineHeads, sidebarList, type SidebarOptions } from "./sidebarList";
 import { aWorktree } from "./test-fixtures";
 import type { QueryContext } from "./homeQuery";
 import type { Worktree } from "./types";
@@ -25,6 +25,11 @@ describe("the flat sidebar", () => {
     expect(ids(list.pinned)).toEqual(["studio/z", "c"]);
     expect(ids(flatSpaces(list))).toEqual(["studio/z", "c", "b", "a", "studio/y"]);
     expect(ids(sidebarList(open, [], ctx, opts({ pinned: ["studio/z", "c"] })).pinned)).toEqual(["c", "studio/z"]);
+  });
+
+  it("knows a machine has spaces when they all sit in the Inbox or in Pinned", () => {
+    const list = sidebarList([space("a"), space("studio/z")], [space("studio/z")], ctx, opts({ machines: ["studio", "lab"], pinned: ["a"] }));
+    expect([null, "studio", "lab"].map((m) => hasSpacesOn(list, m))).toEqual([true, true, false]);
   });
 
   it("shows a space that needs you only in the needs-you list", () => {
