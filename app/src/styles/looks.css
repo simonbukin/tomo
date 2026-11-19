@@ -55,8 +55,6 @@
   --font-meta: var(--font-ui);
   --fw-body: 400;
   --dur-hover: 0ms;
-  --dur-fast: 80ms;
-  --ease-out: cubic-bezier(0.33, 1, 0.68, 1);
 }
 
 /* In light, the chrome and the canvas go toward a warm grey instead of black, and a raised thing is a step darker
@@ -232,27 +230,42 @@
 [data-look="herdr"] .seg-icon { display: inline-block; flex: none; margin-right: 7px; }
 [data-look="herdr"] .seg:not(.seg-active) .seg-icon:not(.agent-mark-pi) { color: var(--fg-3); }
 
-/* ---- state marks: round, in place of the cells of slab. A ring turns while an agent works, a filled dot is a turn
-   that nobody looked at, a hollow ring is idle, and an agent that needs you gets a dot with a halo and, where a
-   line has room, a "needs you" pill. Done is blue, apart from the yellow of work. */
-:root:where([data-look="herdr"]) { --done: var(--ansi-4, var(--accent)); }
-@keyframes herdr-spin { to { rotate: 360deg; } }
-[data-look="herdr"] .state.mark { --dot: radial-gradient(circle closest-side, var(--mk) 68%, transparent 76%); --ring: radial-gradient(circle closest-side, transparent 46%, var(--mk) 52%, var(--mk) 70%, transparent 78%); width: 10px; height: 10px; border-radius: 50%; }
-[data-look="herdr"] .state.mark.state-small { width: 7px; height: 7px; }
-[data-look="herdr"] .state.mark > svg { display: none; }
-[data-look="herdr"] .mark:is([data-mark="done"], [data-mark="sleeping-done"]) { --mk: var(--done); }
-[data-look="herdr"] .mark[data-mark="complete"] { --mk: var(--success); }
-[data-look="herdr"] .mark:is([data-mark="working"], [data-mark="archiving"]) { border: 1.5px solid color-mix(in srgb, var(--mk) 24%, transparent); border-top-color: var(--mk); animation: herdr-spin 900ms linear infinite; }
-[data-look="herdr"] .mark:is([data-mark="done"], [data-mark="failed"]) { background: var(--dot); }
-[data-look="herdr"] .mark:is([data-mark="idle"], [data-mark="complete"]) { background: var(--ring); }
-[data-look="herdr"] .mark[data-mark="unknown"] { border: 1.5px dotted var(--mk); }
-[data-look="herdr"] .mark:is([data-mark="sleeping"], [data-mark="sleeping-done"]) { background: var(--ring); opacity: 0.55; }
-[data-look="herdr"] .mark[data-mark="needs"] { background: var(--dot); box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--waiting) 28%, transparent); }
+/* ---- state marks: the glyph set of the System board, drawn by StateMark as one 16-unit SVG. Yellow is busy or your
+   move (the Firefly works, the Beacon waits), red stopped, green done, grey quiet, blue coming back. The badge on a
+   space avatar is the same glyph at 8px. */
+:root:where([data-look="herdr"]) { --done: var(--success); --back: var(--ansi-4, var(--accent)); }
+[data-look="herdr"] .state.mark { --mk: var(--fg-3); width: 14px; height: 14px; border-radius: 0; overflow: visible; }
+[data-look="herdr"] .state.mark.state-small { width: 12px; height: 12px; }
+[data-look="herdr"] .mark.glyph > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+[data-look="herdr"] .mark:is([data-mark="working"], [data-mark="archiving"]) { --mk: var(--working); }
+[data-look="herdr"] .mark[data-mark="needs"] { --mk: var(--waiting); }
+[data-look="herdr"] .mark:is([data-mark="done"], [data-mark="complete"]) { --mk: var(--done); }
+[data-look="herdr"] .mark[data-mark="failed"] { --mk: var(--danger); }
+[data-look="herdr"] .mark[data-mark="waking"] { --mk: var(--back); }
+[data-look="herdr"] .mark:is([data-mark="idle"], [data-mark="unknown"], [data-mark="sleeping"], [data-mark="sleeping-done"]) { --mk: var(--fg-2); }
+[data-look="herdr"] .mark .core { fill: var(--mk); }
+[data-look="herdr"] .mark .hollow { fill: none; stroke: var(--mk); stroke-width: 1.3; }
+[data-look="herdr"] .mark .dotted { stroke-dasharray: 1.4 1.6; }
+[data-look="herdr"] .mark .zzz { fill: none; stroke: var(--mk); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+[data-look="herdr"] .mark .ping { fill: none; stroke: var(--mk); stroke-width: 1.3; transform-box: fill-box; transform-origin: center; animation: beacon 2.4s ease-out infinite; }
+[data-look="herdr"] .mark .ff circle { fill: var(--mk); opacity: 0.22; transform-box: fill-box; transform-origin: center; animation: firefly 1.6s ease-in-out infinite; }
+[data-look="herdr"] .mark .ff circle:nth-child(1) { animation-duration: 1.7s; animation-delay: -0.2s; }
+[data-look="herdr"] .mark .ff circle:nth-child(2) { animation-duration: 2.3s; animation-delay: -1.1s; }
+[data-look="herdr"] .mark .ff circle:nth-child(3) { animation-duration: 1.4s; animation-delay: -0.7s; }
+[data-look="herdr"] .mark .ff circle:nth-child(4) { animation-duration: 2s; animation-delay: -1.6s; }
+[data-look="herdr"] .mark .ff circle:nth-child(5) { animation-duration: 1.8s; animation-delay: -0.4s; }
+[data-look="herdr"] .mark .ff circle:nth-child(6) { animation-duration: 2.5s; animation-delay: -1.9s; }
+[data-look="herdr"] .mark .ff circle:nth-child(7) { animation-duration: 1.5s; animation-delay: -1.2s; }
+[data-look="herdr"] .mark .ff circle:nth-child(8) { animation-duration: 2.1s; animation-delay: -0.9s; }
+@keyframes firefly { 0%, 100% { opacity: 0.22; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.08); } }
+@keyframes beacon { 0% { transform: scale(0.55); opacity: 0.9; } 70%, 100% { transform: scale(1.25); opacity: 0; } }
 [data-look="herdr"] .state:not(.mark) { border-radius: 50%; rotate: 0deg; animation: none; }
-[data-look="herdr"] .space-avatar-badge { padding: 2px; }
-[data-look="herdr"] .space-avatar-badge .mark { width: 8px; height: 8px; box-shadow: none; }
-[data-look="herdr"] .wt-line:has(> .wt-mcell > [data-mark="needs"]) > .wt-line-text::after { content: "needs you"; display: inline-flex; align-items: center; height: 18px; margin-left: 8px; padding: 0 7px; border-radius: 9px; background: color-mix(in srgb, var(--waiting) 15%, transparent); color: var(--waiting); font-family: var(--font-ui); font-size: 11px; font-weight: 600; line-height: 1; vertical-align: 1px; }
-@media (prefers-reduced-motion: reduce) { [data-look="herdr"] .mark { animation: none; } }
+[data-look="herdr"] .space-avatar-badge { padding: 1px; }
+[data-look="herdr"] .space-avatar-badge .mark { width: 9px; height: 9px; }
+@media (prefers-reduced-motion: reduce) {
+  [data-look="herdr"] .mark .ff circle { animation: none; opacity: 0.75; transform: none; }
+  [data-look="herdr"] .mark .ping { animation: none; opacity: 0.45; }
+}
 
 /* ---- global views: a view is a lit card on the canvas, like a pane. Its bar holds pill controls on the card, a list
    is pill rows in an 8px inset with no rules, and meta text is in the text face with even digits. */
