@@ -105,7 +105,7 @@ const TABS: Tab[] = [
 ];
 
 const config = (scheme: "dark" | "light") =>
-  ({ font_family: "Menlo, monospace", font_size: 13, scrollback_lines: 1000, max_panes_per_tab: 4, editor_command: ["zed", "{path}"], keybindings: { editor_save: "mod+s", open_file: "mod+p", close_pane: "mod+w", palette: "mod+k", new_terminal: "mod+d", next_tab: "mod+shift+right", prev_tab: "mod+shift+left" }, theme: { name: `slab-${scheme}`, light: "slab-light", dark: "slab-dark", colors: {} } }) as unknown as Config;
+  ({ font_family: "Menlo, monospace", font_size: 13, scrollback_lines: 1000, max_panes_per_tab: 4, editor_command: ["zed", "{path}"], keybindings: { editor_save: "mod+s", open_file: "mod+p", close_pane: "mod+w", palette: "mod+k", new_tab: "mod+t", next_tab: "mod+shift+right", prev_tab: "mod+shift+left" }, theme: { name: `slab-${scheme}`, light: "slab-light", dark: "slab-dark", colors: {} } }) as unknown as Config;
 
 /**
  * Dev-only fixture: editor panes on a fake disk, with no daemon. Open the dev server with `#editor-lab`.
