@@ -37,7 +37,7 @@
 .wt-branch { grid-column: 2 / 5; font-family: var(--font-meta); font-weight: 400; font-size: var(--fs-1); line-height: 16px; color: var(--fg-2); overflow-wrap: anywhere; }
 .wt-flag { margin-left: 6px; color: var(--fg-3); }
 /* The repository of a worktree, before its branch: quiet, so the branch still reads first. */
-.wt-repo { color: var(--fg-3); }
+.wt-repo { color: var(--fg-muted); }
 .wt-repo::after { content: " · "; }
 .wt-active .wt-repo { color: var(--select-fg-2); }
 .wt-where { font-family: var(--font-meta); font-weight: 400; font-size: var(--fs-1); color: var(--fg-3); }
@@ -55,7 +55,7 @@
 .wt-l-text[role="button"] { cursor: pointer; }
 .wt-l-icon { display: block; }
 .wt-l-label { font-weight: 600; color: var(--fg); margin-right: 6px; }
-.wt-l-fold { margin-left: 6px; font-family: var(--font-meta); color: var(--fg-3); white-space: nowrap; }
+.wt-l-fold { margin-left: 6px; font-family: var(--font-meta); color: var(--fg-muted); white-space: nowrap; }
 .wt-l-fold::before { content: "· "; }
 .wt-l-label + .wt-l-fold { margin-left: 0; }
 /* A subagent's task is one step in from the text edge, behind a guide that hangs from the agent line above. */
@@ -92,7 +92,7 @@
 .wt-smc { display: flex; align-items: flex-start; padding-top: 7px; }
 
 .wt-active :is(.wt-name, .wt-links, .wt-l-label, .wt-flag, .wt-main-star, .wt-pin) { color: var(--select-fg); }
-.wt-active :is(.wt-branch, .wt-l-text, .wt-where, .wt-l-fold) { color: var(--select-fg-2); opacity: var(--select-dim); }
+.wt-active :is(.wt-branch, .wt-l-text, .wt-where, .wt-l-fold) { color: var(--select-fg-2); }
 .wt-active .wt-l-icon { color: var(--select-fg); }
 .wt-active .wt-l-tree::before, .wt-active .wt-l-tree::after { border-color: color-mix(in srgb, var(--select-fg) 30%, transparent); }
 .wt-missing .wt-name-text { text-decoration: line-through; color: var(--fg-3); }
