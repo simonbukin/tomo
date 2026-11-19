@@ -996,7 +996,9 @@ the counts.
 - Changed files come from the daemon call `git_changes`, which the panel asks
   with `git_summary` every 10 seconds and whenever the line counts move. A
   click opens the diff of the file in a tab (see `docs/editor.md`). A right
-  click gives the file menu.
+  click gives the file menu. A space in a subfolder of a repository lists
+  only its own files, with paths from its folder. A folder outside git says
+  `Not a git folder`.
 - When an agent asks for a review (an attention item of kind `checkpoint`),
   Review opens on top and every other section closes. The person can open
   one again; that choice lasts for this review only, and their saved choices
