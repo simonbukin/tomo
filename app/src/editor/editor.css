@@ -1,38 +1,62 @@
-/* ---- editor panes: the legend, a one-unit notice bar when the disk moved, then CodeMirror.
+/* ---- file tabs: one bar at the top, next to line one, then CodeMirror, a diff, or a viewer.
    The colors of the text area come from the theme in editor/cm.ts, which reads the same tokens. */
 .editor-body { position: relative; flex: 1; min-height: 0; background: var(--bg); }
 .editor-host { position: absolute; inset: 0; }
 .editor-host > .cm-editor { position: absolute; inset: 0; }
 .editor-compare, .editor-error { position: absolute; inset: 0; z-index: 1; background: var(--bg); }
 
-.editor-bar { display: flex; align-items: center; gap: var(--inset); flex: none; height: var(--u); min-width: 0; padding: 0 var(--inset); overflow: hidden; box-shadow: inset 0 -1px 0 var(--line); background: var(--bg-1); font-size: var(--fs-1); color: var(--fg); }
-.editor-bar-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.editor-bar .btn-link { flex: none; }
-.editor-bar .btn-link[aria-pressed="true"] { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
-.editor-bar-error .editor-bar-text { color: var(--danger); }
+/* The bar: the state word on the left, at most three actions on the right with the main one last. */
+.file-bar { display: flex; align-items: center; gap: var(--sp-3); flex: none; height: 36px; min-width: 0; padding: 0 6px 0 var(--inset); box-shadow: inset 0 -1px 0 var(--line); background: var(--bg-1); font-size: var(--fs-1); color: var(--fg-2); }
+.file-bar-state { flex: none; color: var(--fg); font-weight: 500; white-space: nowrap; }
+.file-bar-state[data-tone="needs"] { color: var(--waiting); }
+.file-bar-state[data-tone="failed"] { color: var(--danger); }
+.file-bar-title { flex: none; color: var(--fg); font-weight: 500; }
+.file-bar-hint { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-3); }
+.file-bar-path { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font-family: var(--mono); color: var(--fg); }
+.file-bar-counts { display: inline-flex; gap: 8px; flex: none; margin-left: auto; font-family: var(--mono); font-size: var(--fs-0); }
+.file-bar-actions { display: inline-flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
+.file-bar-counts + .file-bar-actions { margin-left: 4px; }
+.file-bar .btn-sm { height: 24px; }
 
-.editor-error { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--sp-3); padding: 0 var(--sp-5); color: var(--fg-2); font-size: var(--fs-2); }
-.editor-error p { margin: 0; max-width: 60ch; color: var(--fg); }
-.editor-error-actions { display: flex; gap: var(--sp-2); }
+.editor-error { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--sp-2); padding: 0 var(--sp-5); color: var(--fg-2); font-size: var(--fs-2); }
+.editor-error p { margin: 0; max-width: 60ch; color: var(--fg-2); }
+.editor-error .editor-error-title { color: var(--fg); font-size: var(--fs-3); font-weight: 500; }
+.editor-error-actions { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); }
 
+/* Compare: yours on the left, the disk on the right, in the same pane under the same bar. */
 .editor-compare { display: flex; flex-direction: column; }
-.editor-compare-head { display: grid; grid-template-columns: 1fr 1fr; flex: none; height: var(--u); box-shadow: inset 0 -1px 0 var(--line); font-family: var(--mono); font-size: var(--fs-0); color: var(--fg-3); }
-.editor-compare-head span { display: flex; align-items: center; padding: 0 var(--inset); }
-.editor-compare-head span + span { box-shadow: inset 1px 0 0 var(--line); }
 .editor-compare-body { flex: 1; min-height: 0; overflow: auto; font-family: var(--editor-font, var(--mono)); }
 .editor-compare-body .cm-mergeView .cm-editor { height: auto; }
 .editor-compare-body .cm-merge-a .cm-changedLine, .editor-compare-body .cm-merge-a .cm-deletedChunk { background: var(--danger-soft); }
-.editor-compare-body .cm-merge-b .cm-changedLine, .editor-compare-body .cm-merge-b .cm-insertedLine { background: color-mix(in srgb, var(--working) 14%, var(--bg)); }
+.editor-compare-body .cm-merge-b .cm-changedLine, .editor-compare-body .cm-merge-b .cm-insertedLine { background: color-mix(in srgb, var(--success) 14%, var(--bg)); }
 .editor-compare-body .cm-merge-a .cm-changedText { background: color-mix(in srgb, var(--danger) 30%, transparent); }
-.editor-compare-body .cm-merge-b .cm-changedText { background: color-mix(in srgb, var(--working) 30%, transparent); }
+.editor-compare-body .cm-merge-b .cm-changedText { background: color-mix(in srgb, var(--success) 30%, transparent); }
 .editor-compare-body .cm-merge-a .cm-changedLineGutter, .editor-compare-body .cm-deletedLineGutter { background: var(--danger); }
-.editor-compare-body .cm-merge-b .cm-changedLineGutter { background: var(--working); }
+.editor-compare-body .cm-merge-b .cm-changedLineGutter { background: var(--success); }
 .editor-compare-body .cm-mergeViewEditor + .cm-mergeViewEditor { box-shadow: inset 1px 0 0 var(--line); }
 
+/* The diff tab: a unified diff by hunk. A removed line shows its old number in red, an added one its new number in green. */
+.diff-body { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 6px 0 24px; background: var(--bg); font-family: var(--editor-font, var(--mono)); font-size: var(--fs-1); line-height: 20px; outline: none; }
+.diff-hunk { padding: 2px 0 8px; }
+.diff-hunk-head { padding: 0 var(--inset) 0 calc(var(--inset) + 36px); color: var(--accent); white-space: pre; }
+.diff-line { display: grid; grid-template-columns: 36px minmax(0, 1fr); padding-left: var(--inset); white-space: pre; color: var(--fg-1); }
+.diff-num { padding-right: 12px; color: var(--fg-3); text-align: right; font-variant-numeric: tabular-nums; user-select: none; }
+.diff-text { overflow: hidden; text-overflow: ellipsis; }
+.diff-line[data-kind="del"] { background: var(--danger-soft); color: var(--fg); }
+.diff-line[data-kind="del"] .diff-num { color: var(--danger); }
+.diff-line[data-kind="add"] { background: color-mix(in srgb, var(--success) 12%, var(--bg)); color: var(--fg); }
+.diff-line[data-kind="add"] .diff-num { color: var(--success); }
+.diff-hunk[data-current] .diff-hunk-head { box-shadow: inset 2px 0 0 var(--accent); }
+.diff-note { margin: 0; padding: var(--sp-3) var(--inset); font-family: var(--font-ui); font-size: var(--fs-2); color: var(--fg-2); }
+.diff-body .skeleton-rows { padding: 0 var(--inset); }
+
+/* Images and media. An image sits on a checkerboard, so transparency shows; Fit and Actual size sit at its foot. */
 .viewer { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: auto; background: var(--bg); }
 .viewer video, .viewer img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
 .viewer audio { width: min(480px, 90%); }
-.viewer-image { cursor: zoom-in; background: repeating-conic-gradient(var(--bg-2) 0 25%, var(--bg) 0 50%) 0 0 / 16px 16px; }
-.viewer-image.viewer-actual { cursor: zoom-out; align-items: safe center; justify-content: safe center; }
-.viewer-image.viewer-actual img { max-width: none; max-height: none; }
-.viewer-size { position: absolute; right: var(--sp-2); bottom: var(--sp-2); padding: 0 var(--sp-1); font-family: var(--mono); font-size: var(--fs-1); color: var(--fg-2); background: var(--bg); }
+.viewer-image { --check: color-mix(in srgb, var(--fg) 5%, var(--bg)); display: block; padding: 0; background: repeating-conic-gradient(var(--check) 0 25%, var(--bg) 0 50%) 0 0 / 16px 16px; }
+.viewer-canvas { position: absolute; inset: 0 0 44px; display: flex; align-items: center; justify-content: center; overflow: auto; padding: var(--sp-4); }
+.viewer-image[data-fit="actual"] .viewer-canvas { align-items: safe center; justify-content: safe center; }
+.viewer-image[data-fit="actual"] img { max-width: none; max-height: none; }
+.viewer-controls { position: absolute; left: var(--sp-3); bottom: var(--sp-2); display: flex; align-items: center; gap: 4px; }
+.viewer-size { margin-left: var(--sp-2); font-family: var(--mono); font-size: var(--fs-0); color: var(--fg-3); }
