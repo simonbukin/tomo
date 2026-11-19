@@ -9,6 +9,7 @@ import { copyText } from "./actions";
 import { addonViews, builtins, inspectorSections } from "./addons";
 import { sanitizeUi } from "./uiState";
 import { notedOrigins } from "./paneBarModel";
+import { keepChangesOf } from "./changes";
 import type { Diagnostic, ActivityEvent, AgentPresence, AttentionItem, Config, ThemeFile, Frame, Id, Machine, Pane, Repo, Snapshot, SystemStats, Tab, Worktree, WorktreeResources } from "./types";
 import { dismissToastKey, failQuietly, getState, paneIds, setState, setUi, toast, DIAGNOSTICS_KEPT, type State, type ToastLevel } from "./store";
 
@@ -68,7 +69,10 @@ export function applyFrame(frame: Frame): void {
       setState({ repos: (d as { repos: Repo[] }).repos });
       break;
     case "worktrees_changed":
-      setState({ worktrees: (d as { worktrees: Worktree[] }).worktrees });
+      setState((s) => {
+        const worktrees = (d as { worktrees: Worktree[] }).worktrees;
+        return { worktrees, ...keepChangesOf(s, worktrees) };
+      });
       break;
     case "machines_changed":
       setState({ machines: (d as { machines: Machine[] }).machines });

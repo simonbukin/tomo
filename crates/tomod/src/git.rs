@@ -56,6 +56,7 @@ fn spawn_git(cwd: &Path, args: &[&str]) -> Result<tokio::process::Child> {
         .args(args)
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_TERMINAL_PROMPT", "0")
+        .env("LC_ALL", "C")
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true)

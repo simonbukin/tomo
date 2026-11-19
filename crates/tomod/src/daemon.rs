@@ -1462,7 +1462,7 @@ impl Daemon {
     fn worktree_for_spawn(worktrees: &HashMap<Id, WorktreeState>, worktree_id: Option<&str>, cwd: Option<&Path>) -> Result<(Id, PathBuf), RpcError> {
         if let Some(id) = worktree_id {
             let w = worktrees.get(id).ok_or_else(|| err(ErrorCode::NotFound, format!("worktree {id} not found")))?;
-            return Ok((w.id.clone(), cwd.map(Path::to_path_buf).unwrap_or_else(|| w.path.clone())));
+            return Ok((w.id.clone(), cwd.filter(|c| c.is_dir()).map(Path::to_path_buf).unwrap_or_else(|| w.path.clone())));
         }
         let cwd = cwd.ok_or_else(|| err(ErrorCode::BadRequest, "worktree_id or cwd required"))?;
         let id = Self::resolve_worktree(worktrees, cwd).ok_or_else(|| err(ErrorCode::NotFound, format!("{} is not inside a known worktree", cwd.display())))?;
@@ -3541,8 +3541,12 @@ pub(crate) mod tests {
         let (id, cwd) = Daemon::worktree_for_spawn(&all, Some("w1"), None).unwrap();
         assert_eq!((id.as_str(), cwd), ("w1", PathBuf::from("/repo/wt")));
 
-        let (_, cwd) = Daemon::worktree_for_spawn(&all, Some("w1"), Some(Path::new("/elsewhere"))).unwrap();
-        assert_eq!(cwd, PathBuf::from("/elsewhere"), "a named worktree keeps the directory it was given");
+        let elsewhere = std::env::temp_dir();
+        let (_, cwd) = Daemon::worktree_for_spawn(&all, Some("w1"), Some(&elsewhere)).unwrap();
+        assert_eq!(cwd, elsewhere, "a named worktree keeps the directory it was given");
+
+        let (_, cwd) = Daemon::worktree_for_spawn(&all, Some("w1"), Some(Path::new("/no/such/folder"))).unwrap();
+        assert_eq!(cwd, PathBuf::from("/repo/wt"), "a directory that is gone falls back to the worktree");
 
         let (id, _) = Daemon::worktree_for_spawn(&all, None, Some(Path::new("/repo/wt/sub/deeper"))).unwrap();
         assert_eq!(id, "w2", "the longest matching path wins, not the first");

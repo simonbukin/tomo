@@ -187,6 +187,7 @@ function TabTrail({ tab, mark, pinned }: { tab: Tab; mark: TabMark; pinned: bool
   const originNote = useOriginNote(paneId ?? "");
   const extra = tabExtra(pane, agent, originNote, Date.now());
   const cls = pinned ? "tab-pin-mark" : "tab-state";
+  if (mark?.kind === "state" && mark.mark === "needs") return <TrailMark mark={mark} pinned={pinned} />;
   if (extra?.kind === "back") return <DotMark tone="back" title={extra.title} small={pinned} className={cls} />;
   if (extra?.kind === "awake") return <SunMark small={pinned} className={cls} />;
   if (agent?.sleep) return <AgentMark agent={agent} small={pinned} className={cls} />;

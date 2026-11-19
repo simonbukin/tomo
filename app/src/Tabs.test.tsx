@@ -131,6 +131,7 @@ describe("the new tab button", () => {
     await screen.findAllByRole("menuitem", {}, { timeout: 1500 });
     await new Promise((r) => requestAnimationFrame(r));
     expect(document.activeElement).toBe(terminal);
+    expect(screen.getAllByRole("menuitem")).toHaveLength(5);
     await user.keyboard("1t");
     expect(terminal.value).toBe("1t");
     expect(rpcCalls("tab_create")).toEqual([]);
