@@ -307,7 +307,7 @@ function seed(): void {
     panes: Object.fromEntries([...panes, ...WORKSPACE_PANES.map((p) => ({ ...p, agent: agents.find((a) => a.pane_id === p.id) ?? null }))].map((p) => [p.id, p])),
     rowErrors: board.rowErrors,
     resources: Object.fromEntries(Object.entries(board.rssBytes).map(([id, rss]) => [id, { worktree_id: id, rss_bytes: rss, cpu_percent: 0, process_count: 1 }])),
-    ui: { ...defaultUi, view: "worktree", activeWorktreeId: WORKSPACE_ID, collapsedRepos: [BOARD_REPO.id], homeSeenMs: Date.now() - 2 * 60 * MIN },
+    ui: { ...defaultUi, view: "worktree", activeWorktreeId: WORKSPACE_ID, hiddenRepos: [BOARD_REPO.id], homeSeenMs: Date.now() - 2 * 60 * MIN },
   });
   SCENES.forEach((s) => s.frame && applyFrame(s.frame));
   board.frames.forEach(applyFrame);

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LensGroup } from "./lenses";
-import { needsFirst, needsYou, needsYouPane, nextNeedsYou, spaceNeed, withoutSpaces } from "./needsYou";
+import { needsYou, needsYouPane, nextNeedsYou, spaceNeed } from "./needsYou";
 import { aWorktree } from "./test-fixtures";
 import type { AgentPresence, AttentionItem, Subagent } from "./types";
 
@@ -74,22 +73,6 @@ describe("which spaces need you", () => {
   it("gives a space its most urgent need", () => {
     const [w] = ws("w");
     expect(spaceNeed(w, { agents: [agent("w", "waiting", { updated_at_ms: 5 })], attention: [item("w", "checkpoint", 1)] })).toEqual({ need: "waiting", since: 5 });
-  });
-});
-
-describe("the needs-you group in the sidebar", () => {
-  const group = (key: string, items: string[]): LensGroup => ({ key, label: key, repo: null, prefill: {}, items: ws(...items) });
-
-  it("takes its spaces out of the groups below, and drops a group that only held them", () => {
-    const below = withoutSpaces([group("pinned", ["a"]), group("r1", ["a", "b"]), group("r2", ["c"]), group("missing", [])], ws("a", "c"));
-    expect(below.map((g) => [g.key, ids(g.items)])).toEqual([
-      ["r1", ["b"]],
-      ["missing", []],
-    ]);
-  });
-
-  it("puts its spaces first in the sidebar order, each space once", () => {
-    expect(ids(needsFirst(ws("c"), ws("a", "b", "c")))).toEqual(["c", "a", "b"]);
   });
 });
 

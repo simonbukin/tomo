@@ -1,5 +1,5 @@
 /* Sidebar
- * Core navigation: repos, worktrees, agents, and the minimal rails.
+ * Core navigation: one flat list of spaces, the machine heads, and the minimal rails.
  * Dense, flat, neutral. Hierarchy comes from spacing and contrast, not from boxes.
  */
 
@@ -15,19 +15,11 @@
 .side-row:hover { background: var(--bg-2); color: var(--fg); }
 .side-row[aria-current] { background: var(--select-bg); color: var(--select-fg); }
 .side-row .icon { width: 14px; height: 14px; justify-self: center; }
-.side-lens { display: flex; align-items: center; height: var(--u); padding-left: var(--inset); font-size: var(--fs-2); font-weight: 700; color: var(--fg); background: var(--bg-1); box-shadow: inset 0 -1px 0 var(--line); flex: none; }
-.side-lens::first-letter { text-transform: uppercase; }
-.side-lens-actions { display: inline-flex; align-items: stretch; margin-left: auto; height: 100%; }
+.spaces-head { display: flex; align-items: center; height: var(--u); padding-left: var(--inset); font-size: var(--fs-2); font-weight: 700; color: var(--fg); background: var(--bg-1); box-shadow: inset 0 -1px 0 var(--line); flex: none; }
+.spaces-head::first-letter { text-transform: uppercase; }
+.spaces-head-actions { display: inline-flex; align-items: stretch; margin-left: auto; height: 100%; }
 
-.repo-group { }
-.repo-head { height: var(--u); gap: 10px; padding: 0 0 0 var(--inset); cursor: pointer; box-shadow: inset 0 -1px 0 var(--line); font-weight: 400; }
-.repo-head:hover { background: var(--bg-2); }
 .repo-add { margin-left: auto; }
-.repo-toggle { display: inline-flex; align-items: center; color: var(--fg-3); }
-.repo-toggle .chevron { width: 12px; height: 12px; }
-.repo-name { font-family: var(--font-meta); font-size: var(--fs-1); color: var(--fg-2); }
-.repo-head:hover .repo-name { color: var(--fg); }
-.repo-head .faint { font-family: var(--mono); font-size: var(--fs-1); }
 .repo-avatar { flex: none; }
 
 /* ---- needs you: the spaces that wait for the person, above every other group. Hidden when empty. */
@@ -36,8 +28,7 @@
 .needs-name { font-family: var(--font-meta); font-size: var(--fs-1); font-weight: 700; color: var(--waiting); }
 .needs-count { width: 18px; margin-left: auto; text-align: center; font-family: var(--mono); font-size: var(--fs-1); font-variant-numeric: tabular-nums; color: var(--fg-2); }
 
-.machine-head { gap: var(--sp-2); padding: 0 0 0 var(--inset); box-shadow: inset 0 -1px 0 var(--line); background: var(--bg-1); font-weight: 400; cursor: pointer; }
-.machine-head:hover { background: var(--bg-2); }
+.machine-head { gap: var(--sp-2); padding: 0 0 0 var(--inset); box-shadow: inset 0 -1px 0 var(--line); background: var(--bg-1); font-weight: 400; }
 .machine-empty { display: flex; align-items: center; justify-content: flex-start; width: 100%; height: var(--u); padding: 0 var(--inset); font-family: var(--mono); font-size: var(--fs-1); color: var(--fg-3); text-align: left; box-shadow: inset 0 -1px 0 var(--line); }
 .machine-empty:hover { color: var(--fg); background: var(--bg-2); }
 .machine-name { font-family: var(--font-meta); font-size: var(--fs-1); font-weight: 700; color: var(--fg); }
@@ -51,8 +42,7 @@
 
 /* ---- main worktree and manual order */
 .wt-main-star { width: 10px; height: 10px; flex: none; color: var(--fg-2); fill: currentColor; margin-left: 5px; vertical-align: -1px; }
-.repo-group.is-dragging { position: relative; z-index: 2; background: var(--bg-2); box-shadow: var(--shadow-pop); cursor: grabbing; }
-.wt-row[aria-roledescription="sortable"]:focus-visible, .repo-head[aria-roledescription="sortable"]:focus-visible { outline-offset: -2px; }
+.wt-row[aria-roledescription="sortable"]:focus-visible { outline-offset: -2px; }
 
 /* ---- minimal rails: one column of unit squares. Details live in each square's tooltip. */
 .rail { display: flex; flex-direction: column; align-items: stretch; min-width: 0; background: var(--chrome); overflow: hidden; }

@@ -9,7 +9,7 @@ const PURE_CLIENT_MODELS = [
   "./glyphs.ts",
   "./homeQuery.ts",
   "./previewModel.ts",
-  "./lenses.ts",
+  "./sidebarList.ts",
   "./homeScope.ts",
   "./agentRoster.ts",
   "./appsModel.ts",

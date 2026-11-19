@@ -1,7 +1,6 @@
 import { needsMeItem } from "./activityModel";
 import { effectiveState } from "./glyphs";
 import { agentsOf } from "./homeQuery";
-import type { LensGroup } from "./lenses";
 import type { State } from "./store";
 import type { AgentPresence, AttentionItem, Id, Worktree } from "./types";
 
@@ -85,16 +84,3 @@ export function needsYouPane(agents: readonly AgentPresence[], hasPane: (id: Id)
   const pick = own.find((a) => a.state === "waiting") ?? own.find((a) => effectiveState(a) === "dead" && !a.seen);
   return pick?.pane_id ?? null;
 }
-
-/**
- * The groups below the needs-you group, without the spaces that it shows, so each space is in the sidebar once.
- * A group that only held such spaces goes away; a group that was empty before (a missing repository) stays.
- */
-export const withoutSpaces = (groups: readonly LensGroup[], shown: readonly Worktree[]): LensGroup[] =>
-  groups.flatMap((g) => {
-    const items = g.items.filter((w) => !shown.some((n) => n.id === w.id));
-    return items.length === 0 && g.items.length > 0 ? [] : [{ ...g, items }];
-  });
-
-/** Every space in sidebar order with the spaces that need you first, each space once. */
-export const needsFirst = (needs: readonly Worktree[], rest: readonly Worktree[]): Worktree[] => [...needs, ...rest.filter((w) => !needs.some((n) => n.id === w.id))];

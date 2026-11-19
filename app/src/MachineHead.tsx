@@ -1,5 +1,5 @@
-import { ChevronDown, ChevronRight, Plus } from "lucide-react";
-import { dialMachine, machineErrorKey, removeMachine, toggleRepoCollapsed } from "./actions";
+import { Plus } from "lucide-react";
+import { dialMachine, machineErrorKey, removeMachine } from "./actions";
 import { RevealButton } from "./components/ui";
 import { dotClass } from "./glyphs";
 import { openMenu } from "./contextMenu";
@@ -7,15 +7,12 @@ import { RowError } from "./RowError";
 import { machineOf } from "./spaces";
 import { setState, useStore } from "./store";
 import type { Machine } from "./types";
-import { latencyMark, MACHINE_STATUS, machineSectionKey, machineTitle, STATE_TEXT } from "./machineText";
+import { latencyMark, MACHINE_STATUS, machineTitle, STATE_TEXT } from "./machineText";
 
 const newSpaceOn = (name: string | null) => setState({ dialog: { kind: "new-space", mode: "loose", machine: name } });
 
-/** `machine` is `null` for this Mac. */
-export function MachineHead({ machine: m, open }: { machine: Machine | null; open: number }) {
-  const key = machineSectionKey(m?.name ?? null);
-  const collapsed = useStore((s) => s.ui.collapsedRepos.includes(key));
-  const toggle = () => toggleRepoCollapsed(key);
+/** The plain head over the spaces of one machine. It does not fold. `machine` is `null` for this Mac. */
+export function MachineHead({ machine: m }: { machine: Machine | null }) {
   const menu = (e: React.MouseEvent) =>
     m &&
     openMenu(
@@ -31,24 +28,7 @@ export function MachineHead({ machine: m, open }: { machine: Machine | null; ope
   const connected = !m || m.state === "connected";
   const latency = m && latencyMark(m);
   return (
-    <div
-      className="section-label machine-head"
-      role="button"
-      tabIndex={0}
-      aria-expanded={!collapsed}
-      title={m ? machineTitle(m) : undefined}
-      onClick={toggle}
-      onKeyDown={(e) => {
-        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-          e.preventDefault();
-          toggle();
-        }
-      }}
-      onContextMenu={menu}
-      data-state={m?.state ?? "here"}
-      data-down={connected ? undefined : ""}
-    >
-      <span className="repo-toggle">{collapsed ? <ChevronRight className="icon chevron" /> : <ChevronDown className="icon chevron" />}</span>
+    <div className="section-label machine-head" title={m ? machineTitle(m) : undefined} onContextMenu={menu} data-state={m?.state ?? "here"} data-down={connected ? undefined : ""}>
       {m && <span className={dotClass(MACHINE_STATUS[m.state])} aria-label={STATE_TEXT[m.state]} />}
       <span className="machine-name">{m?.name ?? "this Mac"}</span>
       {m && !connected && <span className="faint">{STATE_TEXT[m.state]}</span>}
@@ -57,18 +37,8 @@ export function MachineHead({ machine: m, open }: { machine: Machine | null; ope
           {latency.text}
         </span>
       )}
-      {collapsed && open > 0 && <span className="faint">{open}</span>}
       {m && <RowError worktreeId={machineErrorKey(m.name)} />}
-      <RevealButton
-        label="new space"
-        name={m ? `New space on ${m.name}` : "New space"}
-        className="repo-add"
-        disabled={!connected}
-        onClick={(e) => {
-          e.stopPropagation();
-          newSpaceOn(m?.name ?? null);
-        }}
-      >
+      <RevealButton label="new space" name={m ? `New space on ${m.name}` : "New space"} className="repo-add" disabled={!connected} onClick={() => newSpaceOn(m?.name ?? null)}>
         <Plus className="icon" />
       </RevealButton>
     </div>

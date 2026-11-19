@@ -8,7 +8,7 @@ import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, IconBut
 import { homeEmpty } from "./emptyStates";
 import { EmptyState } from "./states";
 import { openMenu } from "./contextMenu";
-import { filterWorktrees, groupWorktrees, movedTags, sortWorktrees, worktreeStatus } from "./homeQuery";
+import { filterWorktrees, groupWorktrees, movedTags, sortWorktrees, tagPrefill, worktreeStatus } from "./homeQuery";
 import { ALL, scopeKind, scopeTitle, scopeWorktrees, statusLine, tally } from "./homeScope";
 import { HomeOverview } from "./HomeOverview";
 import { onListKey } from "./listKeys";
@@ -17,7 +17,6 @@ import { WorktreeMark } from "./StateMark";
 import { queryContext, repoName, setState, setUi, useStore, visibleRepos } from "./store";
 import { RepoAvatar } from "./Sidebar";
 import { WorktreeLines, WorktreeLinks } from "./WorktreeLines";
-import { tagPrefill } from "./lenses";
 import type { Filter, FilterKind, HomeOptions, Worktree, WorktreePrefill } from "./types";
 import { useGlide } from "./glide";
 import { useFlip } from "./useFlip";

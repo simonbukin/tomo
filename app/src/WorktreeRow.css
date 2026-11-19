@@ -36,6 +36,10 @@
 .wt-link-icon { width: 12px; height: 12px; flex: none; }
 .wt-branch { grid-column: 2 / 5; font-family: var(--font-meta); font-weight: 400; font-size: var(--fs-1); line-height: 16px; color: var(--fg-2); overflow-wrap: anywhere; }
 .wt-flag { margin-left: 6px; color: var(--fg-3); }
+/* The repository of a worktree, before its branch: quiet, so the branch still reads first. */
+.wt-repo { color: var(--fg-3); }
+.wt-repo::after { content: " · "; }
+.wt-active .wt-repo { color: var(--select-fg-2); }
 .wt-where { font-family: var(--font-meta); font-weight: 400; font-size: var(--fs-1); color: var(--fg-3); }
 .wt-trail { grid-column: 4; display: flex; align-items: center; justify-content: center; height: 20px; }
 .wt-trail:has(> [data-mark="none"]) { visibility: hidden; }
