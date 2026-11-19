@@ -191,7 +191,7 @@ export function needsMe(s: State): AttentionItem[] {
 
 export const unviewedAttention = needsMe;
 
-export function queryContext(s: State): QueryContext {
+export function queryContext(s: Pick<State, "repos" | "agents" | "attention">): QueryContext {
   return { repos: s.repos, agents: Object.values(s.agents), attention: s.attention };
 }
 

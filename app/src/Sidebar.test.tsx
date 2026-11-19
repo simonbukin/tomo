@@ -1,6 +1,7 @@
 import { DndContext } from "@dnd-kit/core";
 import { SortableContext } from "@dnd-kit/sortable";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { Profiler } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentPresence, Worktree } from "./types";
 
@@ -11,6 +12,7 @@ const { renameInPlace } = await import("./sidebarActions");
 const { setPinned } = await import("./actions");
 const { getState, setState } = await import("./store");
 const { WorktreePreview } = await import("./WorktreePreview");
+const { LeftRail } = await import("./shell/LeftRail");
 const { rpc } = await import("./api");
 
 const nodeFsWithoutNodeTypes = "node:fs";
@@ -305,5 +307,23 @@ describe("the hover card", () => {
     const { container } = render(<WorktreePreview w={worktree()} />);
     expect([...container.querySelectorAll(".hc-line")].map((l) => l.textContent)).toEqual(["Archive failed: uncommitted changes", "claude asks for a reviewnow"]);
     expect(container.querySelectorAll(".hc-group")).toHaveLength(2);
+  });
+});
+
+describe("the rail", () => {
+  it("does not draw again for a store change that leaves its spaces alone", () => {
+    setState({ worktrees: [worktree({ id: "w1", name: "akita" })] });
+    const commits = vi.fn();
+    render(
+      <Profiler id="rail" onRender={commits}>
+        <LeftRail />
+      </Profiler>,
+    );
+    expect(screen.getByRole("button", { name: "akita" })).toBeInTheDocument();
+    commits.mockClear();
+    act(() => setState({ statusMessage: { text: "copied", nonce: 1 } }));
+    expect(commits).not.toHaveBeenCalled();
+    act(() => setState({ worktrees: [worktree({ id: "w1", name: "zama" })] }));
+    expect(screen.getByRole("button", { name: "zama" })).toBeInTheDocument();
   });
 });

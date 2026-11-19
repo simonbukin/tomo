@@ -205,8 +205,11 @@ export function cycleTab(delta: number): void {
   activateTab(tabs[(idx + delta + tabs.length) % tabs.length].id);
 }
 
+/** The parts of the store that the sidebar list reads. */
+export type SidebarInput = Pick<State, "worktrees" | "ui" | "machines" | "repos" | "agents" | "attention">;
+
 /** The sidebar as the store has it now: the open spaces, and the spaces that need you, in sidebar order. */
-export function sidebarOf(s: State): SidebarList {
+export function sidebarOf(s: SidebarInput): SidebarList {
   const active = s.ui.view === "worktree" ? s.ui.activeWorktreeId : null;
   const ui = s.ui;
   return sidebarList(s.worktrees.filter((w) => isOpenSpace(w, active)), needsYouOf(s), queryContext(s), {
