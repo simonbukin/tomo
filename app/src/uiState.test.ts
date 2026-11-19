@@ -57,8 +57,14 @@ describe("sanitizeUi", () => {
     expect(ui).not.toHaveProperty("lens");
     expect(ui).not.toHaveProperty("collapsedRepos");
     expect(ui).not.toHaveProperty("repoOrder");
-    expect(ui.collapsedSections).toEqual(["git"]);
+    expect(ui).not.toHaveProperty("collapsedSections");
+    expect(ui.closedSections).toEqual(["processes", "sessions"]);
     expect(ui.sidebarSort).toBe("manual");
+  });
+
+  it("keeps the right panel sections that the person closed, and an empty list when they opened them all", () => {
+    expect(sanitizeUi({ closedSections: ["git", 4] }, []).closedSections).toEqual(["git"]);
+    expect(sanitizeUi({ closedSections: [] }, []).closedSections).toEqual([]);
   });
 
   it("clamps sidebar widths and rejects non-numbers", () => {

@@ -3,13 +3,13 @@ import type { CoreSection, Filter, FilterKind, HomeOptions, HomeScope, Id, Sideb
 
 export const defaultHome: HomeOptions = { query: "", scope: { kind: "all" }, filters: [], view: "list", sort: "recent", group: "tag", showArchived: false };
 
-export const defaultUi: UiState = { view: "home", activeWorktreeId: null, leftMode: "open", rightMode: "open", leftWidth: 240, rightWidth: 280, rightSection: null, sidebarSort: "name", showMain: false, showArchivedInSidebar: false, collapsedSections: [], hiddenRepos: [], showHiddenRepos: false, home: defaultHome, manualOrder: {}, pinned: [], foldedGroups: [], appearance: defaultAppearance, paletteRecent: [], homeSeenMs: null };
+export const defaultUi: UiState = { view: "home", activeWorktreeId: null, leftMode: "open", rightMode: "open", leftWidth: 240, rightWidth: 280, rightSection: null, sidebarSort: "name", showMain: false, showArchivedInSidebar: false, closedSections: ["processes", "sessions"], foldedGroups: [], hiddenRepos: [], showHiddenRepos: false, home: defaultHome, manualOrder: {}, pinned: [], appearance: defaultAppearance, paletteRecent: [], homeSeenMs: null };
 
 export const SIDEBAR_MIN_WIDTH = 180;
 export const SIDEBAR_MAX_WIDTH = 480;
 
 const MODES: readonly SidebarMode[] = ["open", "minimal", "closed"];
-const CORE_SECTIONS: readonly CoreSection[] = ["worktree", "git", "processes", "sessions", "files"];
+const CORE_SECTIONS: readonly CoreSection[] = ["review", "git", "changes", "processes", "sessions"];
 const CORE_VIEWS: readonly string[] = ["home", "worktree", "settings"];
 const SORTS: readonly SidebarSort[] = ["name", "recent", "created", "attention", "manual"];
 const FILTER_KINDS: readonly FilterKind[] = ["repo", "tag", "agent", "archived", "attention"];
@@ -58,10 +58,11 @@ function sanitizeHome(v: unknown): HomeOptions {
 /**
  * UI state read back from the daemon with every known field checked. Unknown keys pass through untouched.
  * A missing active worktree keeps its id: a snapshot taken before discovery finishes must not erase it.
- * The folds, the lens, and the repository order of the old sidebar are dropped: the sidebar is flat now.
+ * The folds, the lens, and the repository order of the old sidebar are dropped: the sidebar is flat now. The old
+ * folds of the right panel are dropped too, so Processes and Sessions start closed in the new panel.
  */
 export function sanitizeUi(saved: unknown, worktreeIds: readonly Id[], addonViewIds: readonly string[] = [], addonSectionIds: readonly string[] = []): UiState {
-  const { leftOpen, rightOpen, modsOn, lens, collapsedRepos, repoOrder, ...s } = record(saved);
+  const { leftOpen, rightOpen, modsOn, lens, collapsedRepos, repoOrder, collapsedSections, ...s } = record(saved);
   const activeWorktreeId = typeof s.activeWorktreeId === "string" ? s.activeWorktreeId : null;
   const view = oneOf([...CORE_VIEWS, ...addonViewIds], s.view, defaultUi.view);
   return {
@@ -77,7 +78,7 @@ export function sanitizeUi(saved: unknown, worktreeIds: readonly Id[], addonView
     sidebarSort: oneOf(SORTS, s.sidebarSort, defaultUi.sidebarSort),
     showMain: bool(s.showMain, defaultUi.showMain),
     showArchivedInSidebar: bool(s.showArchivedInSidebar, defaultUi.showArchivedInSidebar),
-    collapsedSections: strings(s.collapsedSections),
+    closedSections: Array.isArray(s.closedSections) ? strings(s.closedSections) : defaultUi.closedSections,
     hiddenRepos: strings(s.hiddenRepos),
     showHiddenRepos: bool(s.showHiddenRepos, defaultUi.showHiddenRepos),
     home: sanitizeHome(s.home),

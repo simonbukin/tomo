@@ -24,3 +24,6 @@ export function cssPoint(points: Point, zoom: number): Point {
 export function containsPoint(rect: { left: number; top: number; right: number; bottom: number }, p: Point): boolean {
   return rect.right > rect.left && p.x >= rect.left && p.x < rect.right && p.y >= rect.top && p.y < rect.bottom;
 }
+
+/** What the drop zone says while files hover over a terminal: what a drop will do. */
+export const dropZoneText = (count: number): string => `Drop to type ${count === 1 ? "1 path" : `${count} paths`}`;

@@ -371,6 +371,15 @@ pub enum Call {
     GitSummary {
         worktree_id: Id,
     },
+    /// The files that differ from HEAD in a worktree, with their line counts. Untracked files come last.
+    GitChanges {
+        worktree_id: Id,
+    },
+    /// The unified diff of one file of a worktree against HEAD. An untracked file is all added lines.
+    GitDiff {
+        worktree_id: Id,
+        path: String,
+    },
     /// Branches of a repository, newest commit first. A remote branch folds into its local branch.
     BranchList {
         repo_id: Id,
@@ -512,6 +521,9 @@ pub enum Call {
         col: Option<u32>,
         #[serde(default)]
         tab_id: Option<Id>,
+        /// Opens the diff of the file against HEAD instead of the file.
+        #[serde(default)]
+        diff: bool,
     },
     /// Keeps the cursor of an editor pane, so that a restart opens the file at the same place.
     EditorCursor {
@@ -1348,6 +1360,39 @@ pub struct GitSummary {
     pub upstream: Option<String>,
 }
 
+/// How a file differs from HEAD, as the one letter of `git status`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum FileChange {
+    Modified,
+    Added,
+    Deleted,
+    Renamed,
+    Conflicted,
+    Untracked,
+}
+
+/// One file of `GitChanges`. An untracked file has no line counts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ChangedFile {
+    /// Relative to the worktree root.
+    pub path: String,
+    pub change: FileChange,
+    pub insertions: u32,
+    pub deletions: u32,
+}
+
+/// The answer of `GitDiff`: the unified diff text and its line counts. `diff` is empty when the file has no change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct FileDiff {
+    pub path: String,
+    pub diff: String,
+    pub insertions: u32,
+    pub deletions: u32,
+    /// True when git found a binary file, which has no lines to show.
+    pub binary: bool,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct WorktreeMetadata {
     pub display_name: Option<String>,
@@ -1465,6 +1510,9 @@ pub struct EditorTarget {
     pub path: String,
     pub line: u32,
     pub col: u32,
+    /// The pane shows the diff of the file against HEAD, not the file.
+    #[serde(default)]
+    pub diff: bool,
 }
 
 /// The text of a file and its version. The version changes when the bytes change, and only then.
@@ -2024,6 +2072,8 @@ mod bindings {
         DiagnosticLevel::export_all(&cfg).unwrap();
         SystemStats::export_all(&cfg).unwrap();
         Branch::export_all(&cfg).unwrap();
+        ChangedFile::export_all(&cfg).unwrap();
+        FileDiff::export_all(&cfg).unwrap();
         let mut names: Vec<String> = std::fs::read_dir(dir)
             .unwrap()
             .filter_map(|e| e.ok())

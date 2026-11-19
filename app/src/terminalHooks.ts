@@ -6,13 +6,13 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { openExternalUrl, openOnMachine } from "./actions";
 import { encodeBase64, rpc } from "./api";
-import { containsPoint, cssPoint, dropText } from "./fileDrop";
-import { candidatePaths, findLinks, type TermLink } from "./links";
+import { containsPoint, cssPoint, dropText, dropZoneText } from "./fileDrop";
+import { candidatePaths, findLinks, linkTip, type LinkTarget, type TermLink } from "./links";
 import type { MenuItem } from "./components/ui";
 import { openMenu } from "./contextMenu";
 import { openFile, worktreeRelative } from "./editor/editor";
 import { isViewable } from "./editor/fileView";
-import { editorName } from "./menus";
+import { externalEditorLabel } from "./editor/openIn";
 import {failQuietly, failToast, getState} from "./store";
 import { focusTerminal } from "./terminals";
 import type { Id, Status } from "./types";
@@ -71,6 +71,15 @@ function openInPane(link: FileLink, worktreeId: Id): void {
   void openFile(worktreeId, link.path, link.line ? { line: link.line, col: link.col } : null);
 }
 
+/** Where `openLink` sends a ⌘-click, for the tip. A folder that opens in Finder reads as the editor here. */
+function linkTarget(link: TermLink, paneId: Id): LinkTarget {
+  if (link.kind === "url") return { kind: "browser" };
+  const editor = externalEditorLabel(getState().config?.editor_command);
+  const machine = machineOf(paneId);
+  if (tomoWorktree(link, paneId)) return { kind: "tomo" };
+  return machine ? { kind: "machine", editor, machine } : { kind: "editor", editor };
+}
+
 /**
  * A folder opens in Finder, a file that Tomo can show opens in a pane, and any other file opens in the external
  * editor. In a pane of another machine the path is a path there: Tomo shows the file, or the editor opens it in
@@ -98,7 +107,7 @@ function linkMenu(link: TermLink, paneId: Id): MenuItem[] {
   }
   const worktreeId = tomoWorktree(link, paneId);
   const machine = machineOf(paneId);
-  const editor = editorName(getState().config?.editor_command);
+  const editor = externalEditorLabel(getState().config?.editor_command);
   const external: MenuItem[] = machine
     ? [{ label: `open in ${editor} on ${machine}`, run: () => openOnMachine(machine, link.path, link.line) }]
     : [
@@ -117,24 +126,30 @@ function linkMenu(link: TermLink, paneId: Id): MenuItem[] {
  * The dotted underline of a link under a plain hover. xterm draws only a solid underline, and the WebGL
  * renderer draws it on its canvas, so this line is an element over the cells of the link.
  */
-function linkHint(term: Terminal): { show: (range: IBufferRange) => void; hide: () => void } {
+function linkHint(term: Terminal): { show: (range: IBufferRange, tip: string | null) => void; hide: () => void } {
   const hint = document.createElement("div");
   hint.className = "term-link-hint";
+  const tipEl = document.createElement("div");
+  tipEl.className = "term-link-tip";
   return {
-    show: (range) => {
+    show: (range, tip) => {
       const screen = term.element?.querySelector<HTMLElement>(".xterm-screen");
       if (!screen) return;
       const cell = { width: screen.clientWidth / term.cols, height: screen.clientHeight / term.rows };
       const row = range.start.y - 1 - term.buffer.active.viewportY;
-      Object.assign(hint.style, {
-        left: `${(range.start.x - 1) * cell.width}px`,
-        top: `${row * cell.height}px`,
-        width: `${(range.end.x - range.start.x + 1) * cell.width}px`,
-        height: `${cell.height}px`,
-      });
+      const left = (range.start.x - 1) * cell.width;
+      Object.assign(hint.style, { left: `${left}px`, top: `${row * cell.height}px`, width: `${(range.end.x - range.start.x + 1) * cell.width}px`, height: `${cell.height}px` });
+      hint.dataset.solid = tip ? "true" : "false";
       screen.appendChild(hint);
+      if (!tip) return tipEl.remove();
+      tipEl.textContent = tip;
+      Object.assign(tipEl.style, { left: `${left}px`, top: `${(row + 1) * cell.height + 6}px` });
+      screen.appendChild(tipEl);
     },
-    hide: () => hint.remove(),
+    hide: () => {
+      hint.remove();
+      tipEl.remove();
+    },
   };
 }
 
@@ -147,7 +162,7 @@ export function registerTerminalLinks(term: Terminal, paneId: Id, host: HTMLElem
   let shown: ILink[] = [];
   let hovered: { link: TermLink; range: IBufferRange } | null = null;
   const hint = linkHint(term);
-  const showHint = () => (hovered && !meta ? hint.show(hovered.range) : hint.hide());
+  const showHint = () => (hovered ? hint.show(hovered.range, meta ? linkTip(hovered.link, linkTarget(hovered.link, paneId)) : null) : hint.hide());
   const setMeta = (on: boolean) => {
     if (on === meta) return;
     meta = on;
@@ -218,11 +233,23 @@ export function registerTerminalLinks(term: Terminal, paneId: Id, host: HTMLElem
 export function listenFileDrop(host: HTMLElement, paneId: Id): () => void {
   let unlisten: (() => void) | null = null;
   let disposed = false;
+  let count = 0;
+  const zone = document.createElement("div");
+  zone.className = "term-drop-zone";
+  const over = (position: { x: number; y: number }) => containsPoint(host.getBoundingClientRect(), cssPoint(position, getState().ui.appearance.zoom));
+  const showZone = (on: boolean) => {
+    if (!on || count === 0) return zone.remove();
+    zone.textContent = dropZoneText(count);
+    if (!zone.isConnected) host.appendChild(zone);
+  };
   try {
     getCurrentWebview()
       .onDragDropEvent(async ({ payload }) => {
+        if (payload.type === "enter") count = payload.paths.length;
+        if (payload.type === "enter" || payload.type === "over") return showZone(over(payload.position));
+        showZone(false);
         if (payload.type !== "drop" || !payload.paths.length) return;
-        if (!containsPoint(host.getBoundingClientRect(), cssPoint(payload.position, getState().ui.appearance.zoom))) return;
+        if (!over(payload.position)) return;
         await rpc("pane_send", { pane_id: paneId, data_base64: encodeBase64(dropText(payload.paths)) }).catch(failQuietly("pane_send"));
         focusTerminal(paneId);
       })
@@ -234,6 +261,7 @@ export function listenFileDrop(host: HTMLElement, paneId: Id): () => void {
   } catch {}
   return () => {
     disposed = true;
+    zone.remove();
     unlisten?.();
   };
 }

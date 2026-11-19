@@ -6,6 +6,7 @@ import { applyTheme, resolveTheme } from "../theme";
 import { defaultUi } from "../uiState";
 import { replaceActionSets } from "../addons/actions/state";
 import type { ActionSet, RuntimeEndpoint } from "../generated";
+import { installPanelFixtures } from "./panelLab";
 import type { AgentKind, AgentPresence, AgentState, AttentionItem, Config, GitSummary, Pane, Repo, Tab, ThemeFile, Worktree } from "../types";
 
 const MIN = 60_000;
@@ -195,6 +196,7 @@ export function WindowLab() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     seed();
+    installPanelFixtures();
     const write = (paneId: string, text: string) => getTerminal(paneId)?.term?.write(text);
     window.windowLab = {
       theme: (file) => {

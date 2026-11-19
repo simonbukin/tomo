@@ -45,14 +45,14 @@ describe("minimal left rail", () => {
 });
 
 describe("minimal right rail", () => {
-  it("names section markers in the label and opens the inspector at a section", async () => {
-    const dirty = { ...wt("w3", "kamakura"), git: { dirty: true } } as unknown as Worktree;
-    setState({ resources: { w3: { process_count: 2 } } as never });
+  it("has one icon per section, a dot and its line when the section has news, and opens the panel at that section", async () => {
+    const dirty = { ...wt("w3", "kamakura"), git: { dirty: true, files_changed: 2, untracked: 1, conflicts: 0 } } as unknown as Worktree;
+    setState({ ui: { ...getState().ui, closedSections: ["changes", "processes"] } });
     render(<RightRail worktree={dirty} />);
-    expect(screen.getByRole("button", { name: "Git, dirty" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Processes, 2 running" })).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole("button", { name: "Files" }));
-    expect(getState().ui).toMatchObject({ rightMode: "open", rightSection: "files" });
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Toggle right panel", "Git", "Pull request", "Ports", "Changed files: 3 files changed", "Processes", "Sessions"]);
+    expect(document.querySelectorAll(".rail-news")).toHaveLength(1);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Changed files: 3 files changed" }));
+    expect(getState().ui).toMatchObject({ rightMode: "open", rightSection: "changes", closedSections: ["processes"] });
   });
 });
 
