@@ -1,6 +1,7 @@
 /* Space row
  * Core navigation, the densest surface in Tomo. Plain CSS in the .wt- namespace.
- * One grid for every sidebar line, the group heads too: the 22px tile, the text, and a 44px state column, 12px apart.
+ * One grid for every sidebar line, the group heads too: the 22px tile, the text, and a state column of at least 44px,
+ * 12px apart. A wide word widens the state column up to a limit, then ends in an ellipsis; the text column gives way.
  * Who is on the left, state on the right, nothing nested: a name line with one mark per agent, a repository and branch
  * line, and in the state column one glyph over one short word. The selection is the sidebar's glide block, so an
  * active row draws no ground of its own. Every tone, typeface, and duration is a token, so [theme] restyles the row.
@@ -10,7 +11,7 @@
 .wt-row {
   position: relative;
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) 44px;
+  grid-template-columns: 22px minmax(0, 1fr) minmax(44px, auto);
   column-gap: 12px;
   align-items: start;
   min-height: 44px;
@@ -42,7 +43,7 @@
 .wt-state { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; padding-top: 3px; }
 .wt-glyph { display: flex; align-items: center; justify-content: flex-end; height: 16px; }
 .wt-glyph:has(> [data-mark="none"]:only-child) { visibility: hidden; }
-.state-word { font-size: var(--fs-0); line-height: 14px; white-space: nowrap; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.state-word { max-width: 88px; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-0); line-height: 14px; white-space: nowrap; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .word-busy { color: var(--waiting); }
 .word-bad { color: var(--danger); }
 .word-ok { color: var(--success); }

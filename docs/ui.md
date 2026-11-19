@@ -44,10 +44,14 @@ heads use the same grid. A row is at least 44 px tall:
 3. The place line (11 px): the repository in a quiet colour, then the branch
    in mono, cut with an ellipsis. A plain space shows its folder (`~/scratch`).
 4. The state column: the glyph of the most urgent agent, and one word under
-   it. A working agent says its run time (`4m`, yellow). A waiting agent says
-   `waiting` (yellow), and a dead one says `exited` (red). A quiet space says
-   its diff when it has changes (`+354 −51`), `done` for a turn that nobody
-   saw, else its age (`1d`).
+   it. A working agent says how long its turn has run (`4m`, yellow). The
+   store keeps the start of each turn in `turnStarts`, because the daemon
+   moves `updated_at_ms` on every report. A waiting agent says `waiting`
+   (yellow), and a dead one says `exited` (red). A quiet space says its diff
+   when it has changes (`+354 −51`, a large count as `+12k`), `done` for a
+   turn that nobody saw, else its age (`1d`). The rows and the rail tiles
+   draw again when the minute turns (`useEveryMinute`). The column is at
+   least 44 px wide; a wider word widens it, then ends in an ellipsis.
 
 There are no agent, subagent or app lines on the row. The hover card and the
 right panel hold that detail. Row states:

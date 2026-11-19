@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentLines, aheadBehind, branchText, cardAgentLines, cardGit, cardProblemLines, homePath, placeLine, problemLines, question, retryOp, rowGroups, rowState, shortAge, type RowInput } from "./rowModel";
+import { agentLines, aheadBehind, branchText, cardAgentLines, cardGit, cardProblemLines, homePath, placeLine, problemLines, question, retryOp, rowGroups, rowState, shortAge, shortCount, type RowInput } from "./rowModel";
 import type { AgentPresence, AttentionItem, GitSummary, Subagent, Worktree } from "./types";
 
 const worktree = (over: Partial<Worktree> = {}): Worktree => ({
@@ -170,9 +170,15 @@ describe("the state column", () => {
     expect(rowState(worktree(), lead, false, NOW, null).word).toEqual({ kind: "text", text: "now", tone: "busy" });
   });
 
+  it("shortens a large count to four characters at most", () => {
+    expect([0, 999, 1000, 1234, 9999, 12_034, 999_999, 3_456_789].map(shortCount)).toEqual(["0", "999", "1k", "1.2k", "9.9k", "12k", "999k", "3.4M"]);
+  });
+
   it("says the diff of a quiet space with changes, done for a turn nobody saw, else the age", () => {
     const changed = worktree({ git: { insertions: 354, deletions: 51 } as GitSummary, last_active_ms: NOW - 60 * MIN });
-    expect(rowState(changed, agent("p1", "done"), false, NOW, null).word).toEqual({ kind: "diff", add: 354, del: 51 });
+    expect(rowState(changed, agent("p1", "done"), false, NOW, null).word).toEqual({ kind: "diff", add: "354", del: "51" });
+    const huge = worktree({ git: { insertions: 12_034, deletions: 8812 } as GitSummary });
+    expect(rowState(huge, null, false, NOW, null).word).toEqual({ kind: "diff", add: "12k", del: "8.8k" });
     expect(rowState(worktree(), agent("p1", "done"), false, NOW, null).word).toEqual({ kind: "text", text: "done", tone: "ok" });
     expect(rowState(worktree({ last_active_ms: NOW - 60 * MIN }), agent("p1", "idle"), false, NOW, null)).toMatchObject({ mark: "idle", word: { text: "1h", tone: "quiet" } });
     expect(rowState(worktree({ last_active_ms: NOW - 60 * MIN }), null, false, NOW, null)).toMatchObject({ mark: null, word: { text: "1h" } });

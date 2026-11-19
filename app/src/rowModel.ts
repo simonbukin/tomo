@@ -133,8 +133,16 @@ export function shortAge(sinceMs: number, now: number): string {
 /** The colour of the word under the glyph: yellow busy or asking, red stopped, green done, grey quiet. */
 export type WordTone = "busy" | "bad" | "ok" | "quiet";
 
-/** The one short word under the glyph of a row: a word, or the diff of an idle space with changes. */
-export type StateWord = { kind: "text"; text: string; tone: WordTone } | { kind: "diff"; add: number; del: number };
+/** The one short word under the glyph of a row: a word, or the diff of an idle space with changes, its counts short. */
+export type StateWord = { kind: "text"; text: string; tone: WordTone } | { kind: "diff"; add: string; del: string };
+
+/** A count in at most four characters: `999`, `1.2k`, `12k`, `3.4M`. */
+export function shortCount(n: number): string {
+  const short = (value: number, unit: string) => (value < 10 ? `${Math.floor(value * 10) / 10}${unit}` : `${Math.floor(value)}${unit}`);
+  if (n < 1000) return `${n}`;
+  if (n < 1_000_000) return short(n / 1000, "k");
+  return short(n / 1_000_000, "M");
+}
 
 /** What the state column of a row shows. `offline` draws the machine-down glyph instead of a state mark. */
 export interface RowState {
@@ -148,7 +156,7 @@ const word = (text: string, tone: WordTone): StateWord => ({ kind: "text", text,
 
 const diffOf = (w: Worktree): StateWord | null => {
   const g = w.git;
-  return g && (g.insertions > 0 || g.deletions > 0) ? { kind: "diff", add: g.insertions, del: g.deletions } : null;
+  return g && (g.insertions > 0 || g.deletions > 0) ? { kind: "diff", add: shortCount(g.insertions), del: shortCount(g.deletions) } : null;
 };
 
 const ageOf = (w: Worktree, now: number): StateWord | null => (w.last_active_ms != null ? word(shortAge(w.last_active_ms, now), "quiet") : null);
