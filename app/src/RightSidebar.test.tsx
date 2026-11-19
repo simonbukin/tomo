@@ -9,6 +9,7 @@ const { rpc, encodeBase64 } = await import("./api");
 const { RightSidebar } = await import("./RightSidebar");
 const { getState, setState } = await import("./store");
 const { defaultUi } = await import("./uiState");
+const { aPane } = await import("./test-fixtures");
 
 const git = { branch: "you/needs-you-dismiss", head: "abc1234", detached: false, dirty: true, files_changed: 6, untracked: 1, conflicts: 0, insertions: 148, deletions: 62, ahead: 2, behind: 0, upstream: "origin/you/needs-you-dismiss" };
 const wt = { id: "w1", name: "kobe", repo_id: "r1", path: "/src/kobe", branch: "you/needs-you-dismiss", head: "abc1234", detached: false, exists: true, archived_at_ms: null, git, metadata: { tags: [], display_name: null } } as unknown as Worktree;
@@ -115,9 +116,20 @@ describe("agent sessions", () => {
   });
 });
 
+describe("Changes", () => {
+  it("says a loose folder outside git is not a git folder, instead of loading for ever", async () => {
+    mocked.mockImplementation((method: string) => (method === "git_changes" ? Promise.reject(new Error("/Users/you/notes is not a git folder")) : Promise.resolve(null)));
+    const { container } = render(<RightSidebar worktree={wt} />);
+    const section = container.querySelector('[data-section="changes"]') as HTMLElement;
+    expect(await within(section).findByText("Not a git folder")).toBeTruthy();
+    expect(section.querySelector(".skeleton, [aria-label='reading changes']")).toBeNull();
+  });
+});
+
 describe("Review", () => {
   const ask: AttentionItem = { id: "c1", worktree_id: "w1", pane_id: "p1", level: "attention", message: "Renamed the echo layer.", created_at_ms: now - 40 * 60_000, viewed_at_ms: null, kind: "checkpoint", url: null, agent_kind: "claude", resolved_at_ms: null };
-  const withReview = () => setState({ attention: [ask], panes: { p1: { id: "p1" } as never } });
+  const claude = { pane_id: "p1", worktree_id: "w1", kind: "claude", state: "waiting", sleep: null } as unknown as AgentPresence;
+  const withReview = () => setState({ connected: true, attention: [ask], panes: { p1: aPane({ id: "p1" }) }, agents: { p1: claude } });
 
   it("opens on top while an agent asks, and closes the other sections without forgetting the saved ones", async () => {
     reply({ git_changes: changes });
@@ -151,5 +163,22 @@ describe("Review", () => {
     expect(mocked).toHaveBeenCalledWith("pane_send", { pane_id: "p1", data_base64: encodeBase64("Keep the old name in the docs.\r") });
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Accept" })));
     expect(mocked).toHaveBeenCalledWith("checkpoint_resolve", { id: "c1" });
+  });
+
+  it("keeps Send note off once the agent is gone and a shell has its place", () => {
+    withReview();
+    setState({ panes: { p1: aPane({ id: "p1", origin: "restored" }) }, agents: {} });
+    render(<RightSidebar worktree={wt} />);
+    fireEvent.change(screen.getByPlaceholderText("Note for claude"), { target: { value: "ls" } });
+    expect((screen.getByRole("button", { name: "Send note" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("starts a new review with an empty note, so a note never reaches the agent of another review", () => {
+    withReview();
+    const { rerender } = render(<RightSidebar worktree={wt} />);
+    fireEvent.change(screen.getByPlaceholderText("Note for claude"), { target: { value: "for c1" } });
+    act(() => setState({ attention: [{ ...ask, id: "c2", pane_id: "p2" }], panes: { p1: aPane({ id: "p1" }), p2: aPane({ id: "p2" }) }, agents: { p1: claude, p2: { ...claude, pane_id: "p2" } } }));
+    rerender(<RightSidebar worktree={wt} />);
+    expect((screen.getByPlaceholderText("Note for claude") as HTMLTextAreaElement).value).toBe("");
   });
 });

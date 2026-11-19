@@ -66,6 +66,10 @@ export interface State {
   selectionAnchor: Id | null;
   /** Panes whose restored or resumed note was read, so the bar and the tab dot are gone. */
   originSeen: Record<Id, true>;
+  /** When this window first saw each pane that came back after a restart. */
+  originFirstSeen: Record<Id, number>;
+  /** Panes whose process starts again in their place, so a second press of Resume or Restart waits for the first. */
+  replacing: Record<Id, true>;
   healthChecked: boolean;
   rowErrors: Record<Id, RowError>;
   /** The Settings section to open next, set by a command that opens Settings at one section. */
@@ -121,6 +125,8 @@ let state: State = {
   selection: new Set(),
   selectionAnchor: null,
   originSeen: {},
+  originFirstSeen: {},
+  replacing: {},
   healthChecked: false,
   rowErrors: {},
 };

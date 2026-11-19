@@ -58,9 +58,12 @@ shell behind when the agent exits.
 The window shows the origin on the pane's one bar, at its foot, in blue:
 `Resumed after a restart  claude picked up its session`, or `Restored  the
 old process was gone; a new shell in the same folder`. The tab shows a blue
-dot. Both go on the first key in the pane, on the bar's `×`, or after 10 s.
-The client keeps that it saw the note in `originSeen` in the store, so the
-note does not come back while the window stays open.
+dot. Both go on the first key in the pane, on the bar's `×`, or 10 s after
+the pane came back, whether its tab was open or not. A pane of this Mac came
+back when the daemon started, so a reload of the window does not bring the
+note back. A pane of a remote machine counts from the time the window first
+saw it. The client keeps both facts in the store (`originSeen`,
+`originFirstSeen`) and drops them when the pane closes.
 
 Tabs whose panes all vanished are deleted. Layout trees that reference a
 missing pane are pruned to the panes that exist.

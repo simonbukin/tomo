@@ -1,4 +1,5 @@
 import type { ChangedFile, FileChange } from "./generated";
+import type { AgentPresence, MachineState, Pane } from "./types";
 
 /** The one letter of `git status` for a change, and the colour that says it. */
 export const CHANGE_LETTER: Record<FileChange, { letter: string; tone: "changed" | "added" | "removed" | "quiet" }> = {
@@ -37,3 +38,32 @@ export function changesText(filesChanged: number, untracked: number): string {
 
 /** The remote of an upstream such as `origin/you/branch`: the part before the first slash. */
 export const remoteOf = (upstream: string): string => upstream.split("/")[0] || upstream;
+
+export interface NoteFacts {
+  readonly pane: Pick<Pane, "live" | "origin"> | null;
+  readonly agent: Pick<AgentPresence, "state" | "sleep"> | null;
+  readonly daemonUp: boolean;
+  /** The line to the machine of the pane, or `null` on this Mac. */
+  readonly machine: MachineState | "removed" | null;
+}
+
+/**
+ * The agent of a review can take a note now: its pane runs it, awake, and both lines to it are up. Else the note would
+ * be typed into the shell that took its place, or go nowhere.
+ */
+export const takesNote = ({ pane, agent, daemonUp, machine }: NoteFacts): boolean =>
+  daemonUp &&
+  (machine === null || machine === "connected") &&
+  !!pane?.live &&
+  pane.origin !== "restored" &&
+  !!agent &&
+  agent.state !== "exited" &&
+  agent.state !== "dead" &&
+  agent.sleep == null;
+
+/** Why the changed files could not be read: the folder is outside git, or git failed this time. */
+export type ChangesFailure = "not-git" | "failed";
+
+export const changesFailure = (message: string): ChangesFailure => (message.includes("is not a git folder") ? "not-git" : "failed");
+
+export const CHANGES_FAILURE_TEXT: Record<ChangesFailure, string> = { "not-git": "Not a git folder", failed: "Could not read the changes" };

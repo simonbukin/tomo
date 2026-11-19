@@ -7,6 +7,7 @@ import { shownPane } from "./layoutModel";
 import { barTone, barWords, orderedActions, tabExtra, type BarTone, type PaneBarAction, type PaneLife } from "./paneBarModel";
 import { AgentMark, StateMark } from "./StateMark";
 import { useStore } from "./store";
+import { useOriginNote } from "./usePaneLife";
 import type { AgentPresence, Id, Tab } from "./types";
 
 export type { PaneBarAction } from "./paneBarModel";
@@ -112,6 +113,7 @@ export interface PaneLifeBarProps {
 /** The pane bar for each state of the pane's life. */
 export function PaneLifeBar({ paneId, life, wakingSince, typedWhileWaking = false }: PaneLifeBarProps) {
   const now = useMinute();
+  const replacing = useStore((s) => !!s.replacing[paneId]);
   const { word, detail } = barWords(life, now);
   const tone = barTone(life);
   switch (life.kind) {
@@ -153,15 +155,15 @@ export function PaneLifeBar({ paneId, life, wakingSince, typedWhileWaking = fals
           word={word}
           wordTone="gone"
           detail={detail}
-          actions={[{ label: "Copy log", run: () => copyLog(paneId) }, agent ? { label: life.session ? "Resume" : "New session", primary: true, run: () => restartAgent(paneId, agent, life.session) } : { label: "Restart", primary: true, run: () => restartShell(paneId) }]}
+          actions={[{ label: "Copy log", run: () => copyLog(paneId) }, agent ? { label: life.session ? "Resume" : "New session", primary: true, disabled: replacing, run: () => restartAgent(paneId, agent, life.session) } : { label: "Restart", primary: true, disabled: replacing, run: () => restartShell(paneId) }]}
         />
       );
     }
     case "exited": {
       const agent = life.agent;
       const actions: PaneBarAction[] = agent
-        ? [{ label: "New session", primary: !life.session, run: () => restartAgent(paneId, agent, null) }, ...(life.session ? [{ label: "Resume", primary: true, run: () => restartAgent(paneId, agent, life.session) }] : [])]
-        : [{ label: "Restart", primary: true, run: () => restartShell(paneId) }];
+        ? [{ label: "New session", primary: !life.session, disabled: replacing, run: () => restartAgent(paneId, agent, null) }, ...(life.session ? [{ label: "Resume", primary: true, disabled: replacing, run: () => restartAgent(paneId, agent, life.session) }] : [])]
+        : [{ label: "Restart", primary: true, disabled: replacing, run: () => restartShell(paneId) }];
       return <PaneBar onClose={() => closePane(paneId)} word={<span title={life.code === null ? undefined : `exit code ${life.code}`}>{word}</span>} wordTone="quiet" actions={actions} />;
     }
     case "restored":
@@ -198,8 +200,8 @@ export function TabMark({ tab, agent, small, className, fallback }: { tab: Tab; 
   const paneId = shownPane(tab);
   const pane = useStore((s) => (paneId ? s.panes[paneId] : undefined));
   const own = useStore((s) => (paneId ? s.agents[paneId] : undefined));
-  const seen = useStore((s) => (paneId ? !!s.originSeen[paneId] : false));
-  const extra = tabExtra(pane, own, seen, Date.now());
+  const originNote = useOriginNote(paneId ?? "");
+  const extra = tabExtra(pane, own, originNote, Date.now());
   if (extra?.kind === "gone" || extra?.kind === "back") return <DotMark tone={extra.kind} title={extra.title} small={small} className={className} />;
   if (extra?.kind === "awake") return <SunMark small={small} className={className} />;
   return agent ? <AgentMark agent={agent} small={small} className={className} /> : <>{fallback}</>;

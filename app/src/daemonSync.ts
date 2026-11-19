@@ -8,8 +8,18 @@ import { openConfigFile } from "./commands/settings";
 import { copyText } from "./actions";
 import { addonViews, builtins, inspectorSections } from "./addons";
 import { sanitizeUi } from "./uiState";
+import { notedOrigins } from "./paneBarModel";
 import type { Diagnostic, ActivityEvent, AgentPresence, AttentionItem, Config, ThemeFile, Frame, Id, Machine, Pane, Repo, Snapshot, SystemStats, Tab, Worktree, WorktreeResources } from "./types";
-import { dismissToastKey, failQuietly, getState, paneIds, setState, setUi, toast, DIAGNOSTICS_KEPT, type ToastLevel } from "./store";
+import { dismissToastKey, failQuietly, getState, paneIds, setState, setUi, toast, DIAGNOSTICS_KEPT, type State, type ToastLevel } from "./store";
+
+/** The pane maps, and the notes kept for each pane, for the panes that are left. */
+function withPanes(s: State, panes: Record<Id, Pane>): Pick<State, "panes" | "originSeen" | "originFirstSeen"> {
+  return {
+    panes,
+    originSeen: Object.fromEntries(Object.entries(s.originSeen).filter(([id]) => panes[id])),
+    originFirstSeen: notedOrigins(s.originFirstSeen, Object.values(panes), Date.now()),
+  };
+}
 
 function groupTabs(tabs: Tab[]): Record<Id, Tab[]> {
   const out: Record<Id, Tab[]> = {};
@@ -21,20 +31,20 @@ function groupTabs(tabs: Tab[]): Record<Id, Tab[]> {
 export function applySnapshot(snap: Snapshot): void {
   const ui = sanitizeUi(snap.ui_state, snap.worktrees.map((w) => w.id), addonViews().map((v) => v.id), inspectorSections().map((s) => s.id));
   builtins.forEach((a) => a.onSnapshot?.(snap));
-  setState({
+  setState((s) => ({
+    ...withPanes(s, Object.fromEntries(snap.panes.map((p) => [p.id, p]))),
     loaded: true,
     config: snap.config,
     repos: snap.repos,
     worktrees: snap.worktrees,
     tabs: groupTabs(snap.tabs),
-    panes: Object.fromEntries(snap.panes.map((p) => [p.id, p])),
     agents: Object.fromEntries(snap.agents.map((a) => [a.pane_id, a])),
     attention: snap.attention,
     resources: Object.fromEntries(snap.resources.map((r) => [r.worktree_id, r])),
     machines: snap.machines ?? [],
     daemonStatus: snap.status,
     ui,
-  });
+  }));
   checkHealthOnce();
 }
 
@@ -90,13 +100,13 @@ export function applyFrame(frame: Frame): void {
         const live = new Set(Object.values(next).flat().flatMap((t) => paneIds(t.layout)));
         const panes = Object.fromEntries(Object.entries(s.panes).filter(([id, p]) => p.worktree_id !== worktree_id || live.has(id)));
         const agents = Object.fromEntries(Object.entries(s.agents).filter(([id]) => panes[id]));
-        return { tabs: next, panes, agents };
+        return { ...withPanes(s, panes), tabs: next, agents };
       });
       break;
     }
     case "pane_changed": {
       const { pane } = d as { pane: Pane };
-      setState((s) => ({ panes: { ...s.panes, [pane.id]: pane } }));
+      setState((s) => withPanes(s, { ...s.panes, [pane.id]: pane }));
       break;
     }
     case "pane_exited": {

@@ -456,7 +456,7 @@ file, and Diagnostics on a failed hook.
 - After a daemon restart, a blue one-line bar says `Resumed after a
   restart` or `Restored`, and a rule in the output marks where the old run
   ends. The bar and the tab's blue dot go on the first key, on `×`, or
-  after 10 s.
+  10 s after the pane came back.
 - When the daemon link is lost, every pane dims and takes no keys, so
   nothing typed is lost. When the machine of a remote space drops, its
   panes do the same, and the bar names the machine: `jimbo is unreachable`
@@ -1015,7 +1015,9 @@ the counts.
 - Changed files come from the daemon call `git_changes`, which the panel asks
   with `git_summary` every 10 seconds and whenever the line counts move. A
   click opens the diff of the file in a tab (see `docs/editor.md`). A right
-  click gives the file menu.
+  click gives the file menu. A space in a subfolder of a repository lists
+  only its own files, with paths from its folder. A folder outside git says
+  `Not a git folder`.
 - When an agent asks for a review (an attention item of kind `checkpoint`),
   Review opens on top and every other section closes. The person can open
   one again; that choice lasts for this review only, and their saved choices

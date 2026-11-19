@@ -6,8 +6,8 @@ import { openMenu } from "./contextMenu";
 import { SkeletonRows, Tooltip } from "./components/ui";
 import { focusPane, spawnAgent } from "./actions";
 import { needsMeItem } from "./activityModel";
-import { changesOf, loadChanges } from "./changes";
-import { CHANGE_LETTER, changesText, remoteOf, splitPath } from "./changesModel";
+import { changesFailedOf, changesOf, loadChanges } from "./changes";
+import { CHANGE_LETTER, CHANGES_FAILURE_TEXT, changesText, remoteOf, splitPath } from "./changesModel";
 import { openDiff } from "./editor/editor";
 import { fileMenu } from "./menus";
 import { ProcessIcon } from "./ProcessIcon";
@@ -17,7 +17,7 @@ import { useFlip } from "./useFlip";
 import { InspectorHead } from "./shell/TopStrip";
 import { InspectorSection, ReviewFocusContext } from "./sections";
 import type { ReviewFocus } from "./sectionState";
-import { failQuietly, failToast, useStore } from "./store";
+import { failQuietly, failToast, getState, useStore } from "./store";
 import { gitDetails, inspectorSections } from "./addons";
 import { ago } from "./previewModel";
 import type { AgentPresence, AgentSession, AttentionItem, Id, ProcessInfo, RightSection, Worktree } from "./types";
@@ -38,7 +38,10 @@ function useReviewFocus(reviewId: Id | null): ReviewFocus | null {
   );
 }
 
-/** Git status and the changed files, now and every few seconds, and again whenever the line counts move. */
+/**
+ * Git status and the changed files, now and every few seconds, and again whenever the line counts move. A folder
+ * outside git is not asked again until its status changes.
+ */
 function useGitPoll(w: Worktree): void {
   const g = w.git;
   useEffect(() => {
@@ -46,7 +49,7 @@ function useGitPoll(w: Worktree): void {
     summary();
     const t = window.setInterval(() => {
       summary();
-      if (w.exists) void loadChanges(w.id);
+      if (w.exists && changesFailedOf(getState(), w.id) !== "not-git") void loadChanges(w.id);
     }, GIT_POLL_MS);
     return () => window.clearInterval(t);
   }, [w.id, w.exists]);
@@ -69,7 +72,7 @@ export function RightSidebar({ worktree }: { worktree: Worktree }) {
       <InspectorHead />
       <div className="rightbar-scroll">
         <ReviewFocusContext.Provider value={focus}>
-          {review && <ReviewSection worktree={worktree} item={review} />}
+          {review && <ReviewSection key={review.id} worktree={worktree} item={review} />}
           <GitSection w={worktree} />
           {inspectorSections().map(({ id, component: Section }) => <Section key={id} worktree={worktree} />)}
           <ChangesSection w={worktree} />
@@ -135,9 +138,11 @@ function GitSection({ w }: { w: Worktree }) {
 
 function ChangesSection({ w }: { w: Worktree }) {
   const files = useStore((s) => changesOf(s, w.id));
+  const failed = useStore((s) => changesFailedOf(s, w.id));
   return (
     <InspectorSection id="changes" value={files && files.length > 0 ? files.length : null}>
-      {files === null && w.exists && <SkeletonRows count={3} className="compact" label="reading changes" />}
+      {files === null && failed && <p className="panel-empty">{CHANGES_FAILURE_TEXT[failed]}</p>}
+      {files === null && !failed && w.exists && <SkeletonRows count={3} className="compact" label="reading changes" />}
       {files?.length === 0 && <p className="panel-empty">No changes</p>}
       {files?.map((f) => {
         const { letter, tone } = CHANGE_LETTER[f.change];

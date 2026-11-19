@@ -3,15 +3,26 @@ import { useState } from "react";
 import { resolveCheckpoint } from "./actions";
 import { encodeBase64, rpc } from "./api";
 import { changesOrNone, markSeen, noteInput, seenOf } from "./changes";
-import { seenText, splitPath, totals } from "./changesModel";
+import { seenText, splitPath, takesNote, totals } from "./changesModel";
 import { Button, Tooltip } from "./components/ui";
 import { openDiff } from "./editor/editor";
 import { ProcessIcon } from "./ProcessIcon";
 import { ago } from "./previewModel";
 import { InspectorSection } from "./sections";
+import { machineOf } from "./spaces";
 import { StateMark } from "./StateMark";
-import { failToast, useStore } from "./store";
+import { failToast, useStore, type State } from "./store";
 import type { AttentionItem, Worktree } from "./types";
+
+const agentTakesNote = (s: State, paneId: string): boolean => {
+  const machine = machineOf(paneId);
+  return takesNote({
+    pane: s.panes[paneId] ?? null,
+    agent: s.agents[paneId] ?? s.panes[paneId]?.agent ?? null,
+    daemonUp: s.connected,
+    machine: machine ? (s.machines.find((m) => m.name === machine)?.state ?? "removed") : null,
+  });
+};
 
 /**
  * An agent asked for a review: who and when, its message, the changed files with the ones already opened ticked, a
@@ -20,7 +31,7 @@ import type { AttentionItem, Worktree } from "./types";
 export function ReviewSection({ worktree: w, item }: { worktree: Worktree; item: AttentionItem }) {
   const files = useStore((s) => changesOrNone(s, w.id));
   const seen = useStore((s) => seenOf(s, item.id));
-  const paneLive = useStore((s) => !!item.pane_id && !!s.panes[item.pane_id]);
+  const agentListens = useStore((s) => !!item.pane_id && agentTakesNote(s, item.pane_id));
   const [note, setNote] = useState("");
   const agent = item.agent_kind ?? "agent";
   const { insertions, deletions } = totals(files);
@@ -29,7 +40,7 @@ export function ReviewSection({ worktree: w, item }: { worktree: Worktree; item:
     void openDiff(w.id, path);
   };
   const send = () => {
-    if (!item.pane_id || !note.trim()) return;
+    if (!item.pane_id || !note.trim() || !agentListens) return;
     rpc("pane_send", { pane_id: item.pane_id, data_base64: encodeBase64(noteInput(note)) })
       .then(() => setNote(""))
       .catch(failToast(`Could not send the note to ${agent}`));
@@ -69,7 +80,7 @@ export function ReviewSection({ worktree: w, item }: { worktree: Worktree; item:
         <Tooltip content="Close the review request. The files stay as they are.">
           <Button variant="ghost" className="review-discard" onClick={() => resolveCheckpoint(item.id)}>Discard</Button>
         </Tooltip>
-        <Button variant="subtle" disabled={!note.trim() || !paneLive} onClick={send}>Send note</Button>
+        <Button variant="subtle" disabled={!note.trim() || !agentListens} onClick={send}>Send note</Button>
         <Button variant="default" onClick={() => resolveCheckpoint(item.id)}>Accept</Button>
       </div>
     </InspectorSection>

@@ -17,7 +17,6 @@ import { terminalMenu } from "./menus";
 import { dismissOrigin } from "./commands/panes";
 import { PaneLifeBar } from "./PaneBar";
 import { usePaneLife } from "./usePaneLife";
-import { ORIGIN_NOTE_MS } from "./paneBarModel";
 import { SleepView } from "./SleepView";
 import { attachEchoLayer } from "./echoLayer";
 import { echoEnabled } from "./predictiveEcho";
@@ -37,6 +36,8 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
   const [typedWhileWaking, setTypedWhileWaking] = useState(false);
   const inert = useRef(look.inert);
   inert.current = look.inert;
+  const shown = useRef(active);
+  shown.current = active;
   const noteShown = useRef(false);
   noteShown.current = life?.kind === "restored" || life?.kind === "resumed";
   const typed = () => {
@@ -60,7 +61,7 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
     term.loadAddon(new UnicodeGraphemesAddon());
     term.open(host);
     const stopLinks = registerTerminalLinks(term, paneId, host);
-    const stopFileDrop = listenFileDrop(host, paneId);
+    const stopFileDrop = listenFileDrop(host, paneId, { isShown: () => shown.current, isInert: () => inert.current });
     try {
       const webgl = new WebglAddon();
       webgl.onContextLoss(() => webgl.dispose());
@@ -169,12 +170,6 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
     const term = termRef.current;
     if (term) term.options.theme = xtermTheme(theme);
   }, [theme]);
-
-  useEffect(() => {
-    if (life?.kind !== "restored" && life?.kind !== "resumed") return;
-    const timer = window.setTimeout(() => dismissOrigin(paneId), ORIGIN_NOTE_MS);
-    return () => window.clearTimeout(timer);
-  }, [life?.kind]);
 
   useEffect(() => {
     if (life?.kind !== "waking") setTypedWhileWaking(false);
