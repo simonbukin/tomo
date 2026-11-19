@@ -29,11 +29,14 @@ describe("add a repository", () => {
     expect(repoInputValid("url", "github.com/acme/notes")).toBe(false);
   });
 
-  it("clones next to the repositories Tomo has, else into ~/code", () => {
+  it("clones next to the repositories Tomo has on this Mac, else into ~/code", () => {
     expect(repoNameOf("https://github.com/acme/notes.git/")).toBe("notes");
-    const repos = [{ path: "/Users/you/code/tomo" }, { path: "/Users/you/code/web" }, { path: "/srv/one" }] as Repo[];
+    const repos = [{ id: "r1", path: "/Users/you/code/tomo" }, { id: "r2", path: "/Users/you/code/web" }, { id: "r3", path: "/srv/one" }] as Repo[];
     expect(cloneDest("git@github.com:acme/notes.git", repos)).toBe("/Users/you/code/notes");
     expect(cloneDest("git@github.com:acme/notes.git", [])).toBe("~/code/notes");
+    const remote = [{ id: "studio/r4", path: "/home/you/src/a" }, { id: "studio/r5", path: "/home/you/src/b" }] as Repo[];
+    expect(cloneDest("git@github.com:acme/notes.git", [...repos, ...remote])).toBe("/Users/you/code/notes");
+    expect(cloneDest("git@github.com:acme/notes.git", remote)).toBe("~/code/notes");
   });
 
   it("says what is wrong and what to do", () => {

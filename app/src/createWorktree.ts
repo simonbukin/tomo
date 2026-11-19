@@ -1,4 +1,5 @@
 import { parseTags } from "./actions";
+import { machineOf } from "./spaces";
 import type { Branch, MetadataPatch, Repo, Worktree } from "./types";
 
 export function createMetadata(tags: string): MetadataPatch | undefined {
@@ -42,9 +43,9 @@ export const repoInputValid = (source: RepoSource, text: string): boolean =>
 /** `notes` for `git@github.com:acme/notes.git`. */
 export const repoNameOf = (url: string): string => url.trim().replace(/\/+$/, "").replace(/\.git$/, "").split(/[/:]/).pop() ?? "";
 
-/** Where a clone goes: next to the repositories Tomo has, else in ~/code. */
+/** Where a clone goes: next to the repositories Tomo has on this Mac, else in ~/code. */
 export function cloneDest(url: string, repos: readonly Repo[]): string {
-  const parents = repos.map((r) => r.path.replace(/\/[^/]+\/?$/, ""));
+  const parents = repos.filter((r) => machineOf(r.id) === null).map((r) => r.path.replace(/\/[^/]+\/?$/, ""));
   const counts = parents.reduce<Record<string, number>>((n, p) => ({ ...n, [p]: (n[p] ?? 0) + 1 }), {});
   const parent = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "~/code";
   return `${parent}/${repoNameOf(url)}`;
