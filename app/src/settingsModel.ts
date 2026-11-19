@@ -169,7 +169,7 @@ export function hooksPrompt(list: readonly IntegrationStatus[]): string | null {
 }
 
 /** The prompt that adds or changes keybindings, in the words a person would use. */
-export const keysPrompt = "Make ⌃Tab and ⌃⇧Tab move between tabs, as well as ⌘⇧→ and ⌘⇧←, in my Tomo keybindings.";
+export const keysPrompt = "Make ⌃Tab and ⌃⇧Tab the next and previous tab keys in my Tomo keybindings.";
 
 /** A path under the home folder, written from `~`. Without `home`, a macOS or Linux home folder is assumed. */
 export function tildePath(path: string, home?: string): string {
