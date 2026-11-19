@@ -39,21 +39,31 @@ export function dismissOrigin(paneId: Id): void {
   setState((s) => (s.originSeen[paneId] ? {} : { originSeen: { ...s.originSeen, [paneId]: true } }));
 }
 
+const markReplacing = (paneId: Id, on: boolean) =>
+  setState((s) => ({ replacing: on ? { ...s.replacing, [paneId]: true } : Object.fromEntries(Object.entries(s.replacing).filter(([id]) => id !== paneId)) }));
+
 /**
  * A tab holds one pane, so a new start takes the place of the old pane: the new one opens in the same tab, then the
- * old one closes.
+ * old one closes. A second start while the first is on its way is ignored, so a double click starts one process.
  */
 async function replacePane(old: Pane, start: () => Promise<Id>, failure: string): Promise<void> {
+  if (getState().replacing[old.id]) return;
+  markReplacing(old.id, true);
   try {
     const id = await start();
     await rpc("pane_close", { pane_id: old.id, force: true });
     window.setTimeout(() => void focusPane(id), 50);
   } catch (e) {
     failToast(failure)(e);
+  } finally {
+    markReplacing(old.id, false);
   }
 }
 
-/** Starts the agent of the pane again in the same tab: in its old session when `session` is set, else in a new one. */
+/**
+ * Starts the agent of the pane again in the same tab and folder: in its old session when `session` is set, else in a
+ * new one.
+ */
 export function restartAgent(paneId: Id, kind: AgentKind, session: string | null): void {
   const pane = getState().panes[paneId];
   if (!pane) return;

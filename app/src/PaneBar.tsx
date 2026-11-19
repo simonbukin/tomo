@@ -112,6 +112,7 @@ export interface PaneLifeBarProps {
 /** The pane bar for each state of the pane's life. */
 export function PaneLifeBar({ paneId, life, wakingSince, typedWhileWaking = false }: PaneLifeBarProps) {
   const now = useMinute();
+  const replacing = useStore((s) => !!s.replacing[paneId]);
   const { word, detail } = barWords(life, now);
   const tone = barTone(life);
   switch (life.kind) {
@@ -153,15 +154,15 @@ export function PaneLifeBar({ paneId, life, wakingSince, typedWhileWaking = fals
           word={word}
           wordTone="gone"
           detail={detail}
-          actions={[{ label: "Copy log", run: () => copyLog(paneId) }, agent ? { label: life.session ? "Resume" : "New session", primary: true, run: () => restartAgent(paneId, agent, life.session) } : { label: "Restart", primary: true, run: () => restartShell(paneId) }]}
+          actions={[{ label: "Copy log", run: () => copyLog(paneId) }, agent ? { label: life.session ? "Resume" : "New session", primary: true, disabled: replacing, run: () => restartAgent(paneId, agent, life.session) } : { label: "Restart", primary: true, disabled: replacing, run: () => restartShell(paneId) }]}
         />
       );
     }
     case "exited": {
       const agent = life.agent;
       const actions: PaneBarAction[] = agent
-        ? [{ label: "New session", primary: !life.session, run: () => restartAgent(paneId, agent, null) }, ...(life.session ? [{ label: "Resume", primary: true, run: () => restartAgent(paneId, agent, life.session) }] : [])]
-        : [{ label: "Restart", primary: true, run: () => restartShell(paneId) }];
+        ? [{ label: "New session", primary: !life.session, disabled: replacing, run: () => restartAgent(paneId, agent, null) }, ...(life.session ? [{ label: "Resume", primary: true, disabled: replacing, run: () => restartAgent(paneId, agent, life.session) }] : [])]
+        : [{ label: "Restart", primary: true, disabled: replacing, run: () => restartShell(paneId) }];
       return <PaneBar onClose={() => closePane(paneId)} word={<span title={life.code === null ? undefined : `exit code ${life.code}`}>{word}</span>} wordTone="quiet" actions={actions} />;
     }
     case "restored":
