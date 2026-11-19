@@ -3,7 +3,8 @@ import { effectiveState } from "./glyphs";
 import { agentsOf } from "./homeQuery";
 import { isOpenSpace } from "./spaces";
 import type { State } from "./store";
-import type { AgentPresence, AttentionItem, Id, Worktree } from "./types";
+import type { Mark } from "./glyphs";
+import type { AgentKind, AgentPresence, AttentionItem, Id, Worktree } from "./types";
 
 /** Why a space needs the person, most urgent first: an agent waits, something crashed, a checkpoint waits for review. */
 export type Need = "waiting" | "crash" | "review";
@@ -20,6 +21,8 @@ export interface NeedsContext {
 interface Cause {
   need: Need;
   since: number;
+  /** The agent that asks or that stopped, when Tomo knows it. */
+  who: AgentKind | null;
 }
 
 /**
@@ -32,19 +35,20 @@ const waitingSince = (a: AgentPresence, attention: readonly AttentionItem[]): nu
 const unseenDead = (a: AgentPresence): boolean => effectiveState(a) === "dead" && !a.seen;
 
 const agentCauses = (attention: readonly AttentionItem[], open: boolean) => (a: AgentPresence): Cause[] => [
-  ...(a.state === "waiting" ? [{ need: "waiting" as const, since: waitingSince(a, attention) }] : []),
-  ...(a.subagents ?? []).filter((s) => s.state === "waiting").map((s) => ({ need: "waiting" as const, since: s.updated_at_ms })),
-  ...(open && unseenDead(a) ? [{ need: "crash" as const, since: a.updated_at_ms }] : []),
+  ...(a.state === "waiting" ? [{ need: "waiting" as const, since: waitingSince(a, attention), who: a.kind }] : []),
+  ...(a.subagents ?? []).filter((s) => s.state === "waiting").map((s) => ({ need: "waiting" as const, since: s.updated_at_ms, who: a.kind })),
+  ...(open && unseenDead(a) ? [{ need: "crash" as const, since: a.updated_at_ms, who: a.kind }] : []),
 ];
 
 const unread = (a: AttentionItem): boolean => a.resolved_at_ms == null && a.viewed_at_ms == null;
 
 /** A waiting item counts while its agent waits now. A crash or a checkpoint counts only unread, and only in an open space. */
 const itemCause = (agents: readonly AgentPresence[], open: boolean) => (a: AttentionItem): Cause[] => {
-  if (a.kind === "waiting") return needsMeItem(a, [...agents]) ? [{ need: "waiting", since: a.created_at_ms }] : [];
+  const who = a.agent_kind ?? agents.find((g) => g.pane_id === a.pane_id)?.kind ?? null;
+  if (a.kind === "waiting") return needsMeItem(a, [...agents]) ? [{ need: "waiting", since: a.created_at_ms, who }] : [];
   if (!open || !unread(a)) return [];
-  if (a.kind === "crash") return [{ need: "crash", since: a.created_at_ms }];
-  if (a.kind === "checkpoint") return [{ need: "review", since: a.created_at_ms }];
+  if (a.kind === "crash") return [{ need: "crash", since: a.created_at_ms, who }];
+  if (a.kind === "checkpoint") return [{ need: "review", since: a.created_at_ms, who }];
   return [];
 };
 
@@ -63,6 +67,18 @@ export function spaceNeed(w: Worktree, ctx: NeedsContext): Cause | null {
     ...ctx.attention.filter((a) => a.worktree_id === w.id).flatMap(itemCause(ctx.agents, open)),
   ];
   return [...causes].sort(byUrgency)[0] ?? null;
+}
+
+const NEED_MARK: Record<Need, Mark> = { waiting: "needs", review: "needs", crash: "failed" };
+
+const NEED_WORDS: Record<Need, string> = { waiting: "has a question", review: "asks for a review", crash: "exited" };
+
+/** Why an Inbox row is there, as its glyph and the sentence of its tooltip: `claude asks for a review`. */
+export function needReason(w: Worktree, ctx: NeedsContext): { mark: Mark; text: string } | null {
+  const cause = spaceNeed(w, ctx);
+  if (!cause) return null;
+  const who = cause.who ?? (cause.need === "review" ? "Tomo" : "An agent");
+  return { mark: NEED_MARK[cause.need], text: `${who} ${NEED_WORDS[cause.need]}` };
 }
 
 /**

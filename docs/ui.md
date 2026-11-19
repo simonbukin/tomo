@@ -25,131 +25,131 @@ Tomo, not like a component library.
 - Use Popover for small anchored UI. Use Dialog only when the user must
   finish a task before they continue.
 
-## Worktree rows and the hover card
+## Space rows and the hover card
 
-A sidebar row is a minimal card. It shows enough to act on, and it cuts
-nothing off: its text wraps and it has no ellipsis. The one exception is the
-ticker of a working agent, which keeps to one line (see "Glyph motion"). The hover card on the row
-shows everything. Both use the rules in `app/src/rowModel.ts` (pure
-functions) and the line components in `app/src/WorktreeLines.tsx`.
+A sidebar row says who at the left and the state at the right. Nothing is
+nested under it. The rules are pure functions in `app/src/rowModel.ts`
+(`rowState`, `placeLine`, `cardAgentLines`, `cardProblemLines`, `cardGit`).
 
-The row says who at the left and the state at the right ("option E"). It has
-four columns: the lead column (the space avatar on the name line, the program
-icon of each agent on its agent line), one text edge for every name, branch
-and line, the links, and a trail column as wide as the lead column that holds
-every state mark: of the space, of each agent, and of each subagent. So the
-state of the whole sidebar reads down one column at the right. The avatar has
-no badge. The look sets the measures (herdr: lead centre 25px, text 44px,
-trail centre 26px from the right; slab: 23, 41 and 22). Every height is a
-multiple of 4:
+Every sidebar line uses one grid: a 22 px lead column, the text, and a 44 px
+state column, 12 px apart, 10 px in from the edge of the pill. The group
+heads use the same grid. A row is at least 44 px tall:
 
-1. The name line (20px): the row mark, the name, the main star, and at the
-   right the links that addons give, such as pull requests. The links are
-   one slot: the icons of the three newest overlap, the newest in front, then
-   the text of the newest (`#412`) and `+2` for the others. An icon has the
-   color of its state, and an outline in the color of the row, so an icon in
-   front does not cut the one behind it. A link that names a ticket of the
-   worktree, such as a pull request whose branch names `ENG-12`, counts with
-   that ticket (`linkGroups`).
-2. The branch line (16px, mono): the repository of a worktree in a quiet
-   color and ` · `, then the whole branch, then `*` for changes and `!2` in
-   red for conflicts. A loose space has no branch line. Ahead and behind are
-   only in the hover card.
-3. Groups of 20px lines, 4px between the groups, in this order:
-   - problems: an archive in progress, an operation that failed (archive,
-     restore, rename; a click dismisses it), a checkpoint that asks for a
-     review, and a folder that is not on disk.
-   - agents: one line for each live agent, then its
-     subagents one level in, behind a thin guide, with their marks in the
-     trail column. A closed space folds its subagents into `· N subagents`,
-     but a subagent that needs you or crashed stays visible. The open space
-     shows every subagent.
-     An idle or sleeping agent keeps its line, so a turn that starts or
-     ends changes a mark and never the height of the row. The line shows the kind (`claude`) and only the words that the mark
-     cannot say: what a working agent does now (the ticker), the question
-     when it needs you, the exit code when it died, `no signal`, and
-     `waking`.
-   - apps: a running app and its port (`web  :3003`), or a crash of an
-     Action (`Storybook  exited -1`, red). Addons give these lines.
+1. The tile (22 px, radius 6): the first letter of the space on one of eight
+   hues, a light letter on a dark tint (`--tile-1` to `--tile-8` in the herdr
+   look). The tile is the only "who" mark.
+2. The name line: the name, then one small agent mark for each agent in the
+   space, the main star, and the pin.
+3. The place line (11 px): the repository in a quiet colour, then the branch
+   in mono, cut with an ellipsis. A plain space shows its folder (`~/scratch`).
+4. The state column: the glyph of the most urgent agent, and one word under
+   it. A working agent says its run time (`4m`, yellow). A waiting agent says
+   `waiting` (yellow), and a dead one says `exited` (red). A quiet space says
+   its diff when it has changes (`+354 −51`), `done` for a turn that nobody
+   saw, else its age (`1d`).
 
-The row mark shows the first problem. If there is no problem, it shows the
-lead agent (see "Status vocabulary"). A worktree with no agent shows the
-mark of its first app. Tags are not on the row.
+There are no agent, subagent or app lines on the row. The hover card and the
+right panel hold that detail. Row states:
 
-The hover card is 420px wide and uses the same grid and lines. The head has
-the mark, the name, the last activity at the right, and the path. Then come
-sections with a 1px rule between them: problems, agents (with the session,
-the state in words, and the run time; each subagent with its kind and its
-age), apps (the address and the uptime, or the crash and its time), git (the
-branch, the upstream with ahead and behind, the changes, the conflicts),
-links (each ticket with its pull requests one level in, the newest first:
-the text, the title, the facts, `this branch` on the link of the branch now,
-and the age; a click opens a link, and a right click gives Open, Copy link,
-and Copy with its text), and a last block
-with the tags and the age of the worktree.
+- hover: the `•••` menu button takes the place of the glyph. The word stays.
+- selected (the space on screen): the sidebar's one tint block slides to it
+  in 160 ms (`useGlide`). Home slides the same way.
+- pinned: a pin after the name.
+- offline machine: a hollow tile, greyer text, and the offline glyph.
+- rename in place: a double click on the name, F2, or `renameInPlace(id)`
+  in `sidebarActions.ts` turns the name into a field in a violet frame.
+  Return keeps the name, a click away keeps it, and Esc drops it.
+- failed operation: the reason takes the place line in red ("Archive
+  failed: uncommitted changes"), the row gets a red tint, and the state
+  column holds Retry. Retry runs an archive or a restore again. Another
+  operation offers Dismiss. Esc on the row clears it. The data is
+  `rowErrors` in the store.
+- multi-select: see "The sidebar groups" below.
 
-The inspector section `links` shows the same list, and adds for each link
-why the worktree has it, such as the branch that it came from.
+The hover card is the same for a row and a rail tile. It is 320 px wide,
+with one line per fact and no section titles. A hairline splits the groups,
+and a group with nothing in it does not show:
 
-A Home card and a Home list row keep their own layout. Their agent, subagent,
-and app lines are the same line groups as the sidebar row
-(`WorktreeLines`), and their links are the same links (`WorktreeLinks`). The
-board card shows the name, the repo, the lines, then `+12 −4` when the diff
-is not empty.
+1. The tile, the name, the glyph and its word, then the branch (or the
+   folder of a plain space) in mono.
+2. A failed operation, a review ("claude asks for a review"), and a missing
+   folder. Then one line per agent: its mark, its kind, its state in words
+   in the state colour, and for how long.
+3. The git line (`+148 −62 6 files`, ahead or behind at the right, or
+   `clean, up to date`). One line per link group from the addons: the title
+   and its facts, and the short text at the right (`#412`). A click opens the
+   link, and a right click gives Open, Copy link, and Copy. The servers of the
+   space show as port chips with `↗`.
 
-## The sidebar is the inbox
+Session ids, kill, and subagents are in the right panel.
 
-The sidebar has one destination, Home, and then the spaces. There is no
-Activity, Agents, Apps, or Reviews page: Home and this group take their
-place (see "Home" below).
+A Home card and a Home list row keep their own layout. Their agent,
+subagent, and app lines come from `WorktreeLines`, and their links from
+`WorktreeLinks`.
 
-A space is a room in a house: the sidebar is one flat list of rooms, one
-level deep. Nothing folds, and there is no chevron, no lens, and no
-repository head. Tags are a filter on Home, not a way to arrange the
-sidebar. From the top (`sidebarList` in `app/src/sidebarList.ts`):
+## The sidebar groups
 
-1. **Needs you**, when a space needs the person.
-2. The pinned spaces, from any machine. A pin mark on the row says it;
-   there is no `pinned` head.
-3. The open spaces of this Mac.
-4. For each other machine, a plain head and its open spaces. The heads show
-   only when another machine exists; then this Mac has a head too. A head
-   does not fold. Its `+` makes a space on that machine, and its context
-   menu dials or removes the machine.
+The sidebar has one destination, Home, and then the spaces in groups. There
+is no Activity, Agents, Apps, or Reviews page. From the top (`sidebarList`
+in `app/src/sidebarList.ts`):
 
-Each space shows once. A worktree row shows its repository before its
-branch; a loose space shows nothing extra. The head of the list is `spaces`,
-with the sort menu and `+` (⌘N) for a new space.
+1. **Home**: a 32 px head row. At the right it counts the things that are
+   new since the person last left Home (`3 new`).
+2. **Inbox**, when a space needs the person.
+3. **Pinned**, the pinned spaces from any machine.
+4. One group per machine: **This Mac**, then each other machine by name.
 
-- **Needs you.** A group at the top of the list holds each space that needs
-  the person (`needsYou` in `app/src/needsYou.ts`):
+Each group has the same head: a chevron, the label, and one value at the
+right. A click on the head folds the group. The rows close in 160 ms with
+`--ease-in` and open in 200 ms with `--ease-out`. The folds persist in
+`foldedGroups` in UI state (`inbox`, `pinned`, or `machine:<name>`). A right
+click on a head gives the sort, `show hidden repos`, `add repository…`, and
+`refresh`. Each space shows once.
+
+- **Machine heads** follow the five machine states. Connected is the name
+  and a green dot; the hover says `connected, 11 ms`. A slow line also shows
+  its round trip in yellow. Connecting is the blue Firefly and the word.
+  `needs login` and `needs update` are a yellow dot and the word, with the
+  fix as a link: Log in opens a tab with `ssh <target>`, and Update opens a
+  tab with `tomo machine update <name>`. Both run in a space on this Mac.
+  Unreachable is a red dot and the word. On hover the count gives its place
+  to `+` (new space on that machine). A connected machine with no open space
+  shows one line: "No spaces on jimbo yet. New space". The context menu of a
+  machine head dials or removes the machine.
+- **Inbox.** It holds each space that needs the person (`needsYou` in
+  `app/src/needsYou.ts`):
   - an agent or subagent that waits now. This always counts, also in a
     closed space.
   - a dead agent that nobody saw, only in an open space.
   - a crash or a checkpoint that nobody viewed or resolved, only in an open
     space.
 
-  An open space has tabs; the space on screen counts as open while its
-  first tab starts. So a space that the person closed and left does not
-  stay in the group with an old review or an old crash. Waiting comes
-  first, then crashes, then reviews; in each kind the longest wait comes
-  first, so a new item does not push the others down. A waiting agent waits
-  from the time of its open `waiting` item, also after the person viewed it,
-  because each report of the agent changes `updated_at_ms`. A space of
-  another machine shows `on <machine>`. The group hides when it is empty.
-- **Dismiss.** A row in the group that has no waiting agent has a dismiss
-  button on hover, and `dismiss` in its context menu. The head has
-  `dismiss all`. A dismiss resolves the checkpoints of the space
+  An open space has tabs. The space on screen counts as open while its first
+  tab starts. Waiting comes first, then crashes, then reviews. In each kind
+  the longest wait comes first, so a new item does not push the others
+  down. A waiting agent waits from the time of its open `waiting` item.
+  An Inbox row is one line: the tile, the name, and the glyph. The tooltip
+  of the glyph says why (`needReason`): "claude has a question", "claude
+  asks for a review", "claude exited". A space in the Inbox does not show
+  again in its group. The Inbox leaves when it is empty.
+- **Dismiss.** On hover, the glyph of an Inbox row with no waiting agent
+  becomes `×`, and its context menu has `dismiss`. `Clear` shows in the head
+  on hover. A dismiss resolves the checkpoints of the space
   (`checkpoint_resolve`), marks its crashes as viewed (`attention_view`),
   and marks its dead agents as seen (`agent_seen`). It never stops a
-  process. An agent that waits leaves the group when the person answers it.
-- **Jump.** `next_needs_you` (`mod+j`) opens the next space of the group and
+  process. An agent that waits leaves the Inbox when the person answers it.
+- **Jump.** `next_needs_you` (`mod+j`) opens the next space of the Inbox and
   focuses the agent that waits, else the dead agent that nobody saw. The
-  focus marks that agent as seen, so its space leaves the group. After the
-  last space, the jump goes back to the first.
-  The palette has it as "Next space that needs you".
-- **Dock badge.** The app shows the count of the group on its dock icon, and
+  focus marks that agent as seen, so its space leaves the Inbox. After the
+  last space, the jump goes back to the first. The palette has it as "Next
+  space that needs you".
+- **Dock badge.** The app shows the count of the Inbox on its dock icon, and
   clears it at 0. The badge, `mod+j`, and the rail read the same list.
+- **Multi-select.** ⌘-click toggles a row and ⇧-click selects a range. A
+  selected row gets the accent tint and a ring. While a selection exists,
+  every state column holds a check box, so no row shifts. A bar rises at the
+  foot of the sidebar: `3 selected`, `Tag…`, `Archive…`, and `×`. Esc clears
+  the selection. A right click on a selected row opens the bulk menu.
 
 ## Home
 
@@ -226,11 +226,8 @@ so a branch name from a pull request works with one paste.
 
 - The main worktree of a repo shows a star. On Home it sorts first in its
   group. The sidebar sorts it with the other spaces.
-- A worktree row is as tall as its lines. A quiet row is 52 px: the name
-  line and the branch line. Its text wraps and never cuts with an ellipsis,
-  apart from the one-line ticker of a working agent.
-  See "Worktree rows and the hover card". The row menu shows on hover, over
-  the links.
+- A space row is two lines and at least 44 px tall. See "Space rows and the
+  hover card". The row menu shows on hover, in the state column.
 - The sort menu orders the spaces of each machine by name, recent,
   created, attention, or manual. The pinned spaces sort the same way; in
   the manual sort they keep the order of `pinned`.
@@ -833,7 +830,7 @@ Each sidebar has three modes (`leftMode`, `rightMode` in UI state):
 | Mode | Left | Right |
 |------|------|-------|
 | open | the flat list of spaces, 180 to 480 px | inspector sections |
-| minimal | 48 px rail: Home with the attention count in its name, one mark per worktree | one icon per inspector section |
+| minimal | 48 px rail: Home, then a 22 px tile per space | 28 px rail: one icon per inspector section |
 | closed | column width 0 | column width 0 |
 
 - The sidebar control, the shortcut, the View menu, and the palette run
@@ -841,14 +838,13 @@ Each sidebar has three modes (`leftMode`, `rightMode` in UI state):
   open. The cycle starts from the mode on screen. The palette also has
   `left_sidebar_open`, `left_sidebar_minimal`, `left_sidebar_closed`, and
   the same three for the right.
-- A worktree in the left rail is one status dot from the shared vocabulary:
-  waiting (an agent needs input or a checkpoint is open), failed (an
-  unresolved crash), else the agent state. The rail has the order of the
-  sidebar, and a thin line separates its runs: needs you, the pinned spaces,
-  and each machine. The
-  accessible name says the state in words. The tooltip opens with no delay
-  and shows the name, the branch, and the worktree signals, so a sweep over
-  the rail reads at once.
+- A space in the left rail is its tile. The state of its most urgent agent
+  is a badge on the corner of the tile, in the colours of the sidebar. An
+  idle space has no badge, so a quiet rail is quiet. The rail has the order
+  of the sidebar, and a thin line separates its runs: the Inbox, the pinned
+  spaces, and each machine. When there is another machine, the dot of each
+  machine sits above its run. The accessible name says the state in words.
+  The hover card is the same card as on a sidebar row.
 - The right rail shows `*` on git when the tree is dirty, `×` on the pull
   request when checks failed, `✓` when it merged, and `●` on processes
   when processes run. Each mark is a badge in the corner of the button
@@ -876,15 +872,19 @@ Each sidebar has three modes (`leftMode`, `rightMode` in UI state):
 
 - Drag a boundary between a sidebar and the middle. The handle covers the
   body row only. It is 10 px wide over a 2 px line that shows on hover.
-- The drag snaps: under 24 px is closed, under 114 px is minimal, above
-  that the sidebar is open and resizes freely between 180 and 480 px.
+- The drag snaps: under 14 px is closed, under 90 px (half the minimum
+  width) is minimal, above that the sidebar is open and resizes freely
+  between 180 and 480 px. In the open range the column follows the edge.
+  Past it, the column holds still and a ghost shows the mode that a release
+  lands in: a tinted box as wide as the rail, or nothing for closed, with a
+  line at the edge (`dragPreview`).
 - Minimal and closed keep the open width. Open again restores it. Modes
   and open widths persist in UI state and survive a restart.
 - When the window is too narrow for a 400 px middle, the shell shows the
   right sidebar as minimal, then closed, then does the same to the left.
   The saved preference does not change, so a wider window brings the
   sidebars back.
-- The pure rules (`snapSidebar`, `shellLayout`, `cycleSidebar`) are in
+- The pure rules (`snapSidebar`, `dragPreview`, `shellLayout`, `cycleSidebar`) are in
   `app/src/shell/sidebarMode.ts` with unit tests.
 
 ## Window chrome

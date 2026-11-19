@@ -9,6 +9,7 @@ import { absolutePath } from "./editor/fileView";
 import { builtins } from "./addons";
 import { moveTab } from "./commands/discovery";
 import { pinTab, sleepPane } from "./commands/panes";
+import { renameInPlace } from "./sidebarActions";
 import { shownPane } from "./layoutModel";
 import type { MenuItem } from "./components/ui";
 import { ProcessIcon } from "./ProcessIcon";
@@ -120,7 +121,7 @@ function worktreeDetailItems(w: Worktree, s: State): MenuItem[] {
   const pinned = s.ui.pinned.includes(w.id);
   return [
     { label: pinned ? "Unpin" : "Pin", icon: icon(pinned ? PinOff : Pin), run: () => setPinned(w.id, !pinned) },
-    { label: "Rename…", icon: icon(Pencil), disabled: busy, run: () => promptMetadata("display_name", w.id) },
+    { label: "Rename…", icon: icon(Pencil), disabled: busy, run: () => (s.ui.leftMode === "open" ? renameInPlace(w.id) : promptMetadata("display_name", w.id)) },
     { label: "Tags", icon: icon(Tag), disabled: busy, submenu: tagItems(s, w) },
     sep,
     { label: openInLabel(w.id, editorName(s.config?.editor_command)), icon: icon(ExternalLink), disabled: !w.exists || busy, run: () => openExternalFor(w.id, "editor") },

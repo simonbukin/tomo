@@ -3,16 +3,17 @@ import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "../uiState";
 
 export type Side = "left" | "right";
 
-export const RAIL_WIDTH = 28;
+/** The width of each rail: the left one holds 22px space tiles with 13px of air on each side. */
+export const RAIL_WIDTH: Record<Side, number> = { left: 48, right: 28 };
 export const MIDDLE_MIN_WIDTH = 400;
-export const SNAP_CLOSED_BELOW = RAIL_WIDTH / 2;
-export const SNAP_MINIMAL_BELOW = (RAIL_WIDTH + SIDEBAR_MIN_WIDTH) / 2;
+export const SNAP_CLOSED_BELOW = 14;
+export const SNAP_MINIMAL_BELOW = SIDEBAR_MIN_WIDTH / 2;
 
 const NEXT: Record<SidebarMode, SidebarMode> = { open: "minimal", minimal: "closed", closed: "open" };
 
 export const cycleSidebar = (mode: SidebarMode): SidebarMode => NEXT[mode];
 
-export const columnWidth = (mode: SidebarMode, openWidth: number): number => (mode === "open" ? openWidth : mode === "minimal" ? RAIL_WIDTH : 0);
+export const columnWidth = (side: Side, mode: SidebarMode, openWidth: number): number => (mode === "open" ? openWidth : mode === "minimal" ? RAIL_WIDTH[side] : 0);
 
 export interface Snap {
   mode: SidebarMode;
@@ -51,8 +52,17 @@ export function shellLayout(ui: Pick<UiState, "leftMode" | "rightMode" | "leftWi
     ...collapseSteps(right).map((r): [SidebarMode, SidebarMode] => [ui.leftMode, r]),
     ...collapseSteps(ui.leftMode).slice(1).map((l): [SidebarMode, SidebarMode] => [l, "closed"]),
   ];
-  const layout = ([l, r]: [SidebarMode, SidebarMode]): ShellLayout => ({ left: l, right: r, leftCol: columnWidth(l, ui.leftWidth), rightCol: columnWidth(r, ui.rightWidth) });
+  const layout = ([l, r]: [SidebarMode, SidebarMode]): ShellLayout => ({ left: l, right: r, leftCol: columnWidth("left", l, ui.leftWidth), rightCol: columnWidth("right", r, ui.rightWidth) });
   const fits = (s: ShellLayout) => windowWidth - s.leftCol - s.rightCol >= MIDDLE_MIN_WIDTH;
   const layouts = candidates.map(layout);
   return layouts.find(fits) ?? layouts[layouts.length - 1];
+}
+
+/**
+ * What a drag of the edge shows before the release. In the open range the column follows the edge (`column`). Past
+ * it the column holds still (`column` null) and a ghost as wide as the rail, or as nothing, shows where it snaps.
+ */
+export function dragPreview(side: Side, raw: number): { mode: SidebarMode; column: number | null; ghost: number } {
+  const snap = snapSidebar(raw);
+  return { mode: snap.mode, column: snap.width, ghost: columnWidth(side, snap.mode, snap.width ?? 0) };
 }

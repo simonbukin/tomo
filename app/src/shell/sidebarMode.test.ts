@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getState, setState } from "../store";
 import { defaultUi, sanitizeUi } from "../uiState";
-import { columnWidth, cycleSidebar, MIDDLE_MIN_WIDTH, RAIL_WIDTH, shellLayout, snapPatch, snapSidebar, SNAP_CLOSED_BELOW, SNAP_MINIMAL_BELOW } from "./sidebarMode";
+import { columnWidth, cycleSidebar, dragPreview, MIDDLE_MIN_WIDTH, RAIL_WIDTH, shellLayout, snapPatch, snapSidebar, SNAP_CLOSED_BELOW, SNAP_MINIMAL_BELOW } from "./sidebarMode";
 
 vi.mock("../api", async (importOriginal) => ({ ...(await importOriginal<typeof import("../api")>()), rpc: vi.fn(() => Promise.resolve(null)) }));
 
@@ -45,8 +45,10 @@ describe("snapSidebar", () => {
     expect(snapSidebar(0)).toEqual({ mode: "closed", width: null });
     expect(snapSidebar(SNAP_CLOSED_BELOW - 1)).toEqual({ mode: "closed", width: null });
     expect(snapSidebar(SNAP_CLOSED_BELOW)).toEqual({ mode: "minimal", width: null });
-    expect(snapSidebar(RAIL_WIDTH)).toEqual({ mode: "minimal", width: null });
+    expect(snapSidebar(RAIL_WIDTH.left)).toEqual({ mode: "minimal", width: null });
     expect(snapSidebar(SNAP_MINIMAL_BELOW - 1)).toEqual({ mode: "minimal", width: null });
+    expect(SNAP_CLOSED_BELOW).toBe(14);
+    expect(SNAP_MINIMAL_BELOW).toBe(90);
     expect(snapSidebar(SNAP_MINIMAL_BELOW)).toEqual({ mode: "open", width: 180 });
     expect(snapSidebar(286.4)).toEqual({ mode: "open", width: 286 });
     expect(snapSidebar(900)).toEqual({ mode: "open", width: 480 });
@@ -64,9 +66,18 @@ describe("snapSidebar", () => {
     const dragged = { ...defaultUi, leftWidth: 260, ...snapPatch("left", 340) };
     const minimal = { ...dragged, leftMode: cycleSidebar(dragged.leftMode) };
     const reopened = { ...minimal, leftMode: "open" as const };
-    expect(columnWidth(minimal.leftMode, minimal.leftWidth)).toBe(RAIL_WIDTH);
-    expect(columnWidth(reopened.leftMode, reopened.leftWidth)).toBe(340);
+    expect(columnWidth("left", minimal.leftMode, minimal.leftWidth)).toBe(RAIL_WIDTH.left);
+    expect(columnWidth("left", reopened.leftMode, reopened.leftWidth)).toBe(340);
     expect(sanitizeUi(JSON.parse(JSON.stringify(reopened)), [])).toMatchObject({ leftMode: "open", leftWidth: 340 });
+  });
+});
+
+describe("the drag preview", () => {
+  it("lets an open column follow the edge, and past it shows a ghost of the rail or of nothing", () => {
+    expect(dragPreview("left", 300)).toEqual({ mode: "open", column: 300, ghost: 300 });
+    expect(dragPreview("left", 60)).toEqual({ mode: "minimal", column: null, ghost: 48 });
+    expect(dragPreview("right", 60)).toEqual({ mode: "minimal", column: null, ghost: 28 });
+    expect(dragPreview("left", 10)).toEqual({ mode: "closed", column: null, ghost: 0 });
   });
 });
 
@@ -88,9 +99,9 @@ describe("shellLayout", () => {
     };
     expect(at(240 + 280 + MIDDLE_MIN_WIDTH)).toEqual(["open", "open"]);
     expect(at(240 + 280 + MIDDLE_MIN_WIDTH - 1)).toEqual(["open", "minimal"]);
-    expect(at(240 + RAIL_WIDTH + MIDDLE_MIN_WIDTH - 1)).toEqual(["open", "closed"]);
+    expect(at(240 + RAIL_WIDTH.right + MIDDLE_MIN_WIDTH - 1)).toEqual(["open", "closed"]);
     expect(at(240 + MIDDLE_MIN_WIDTH - 1)).toEqual(["minimal", "closed"]);
-    expect(at(RAIL_WIDTH + MIDDLE_MIN_WIDTH - 1)).toEqual(["closed", "closed"]);
+    expect(at(RAIL_WIDTH.left + MIDDLE_MIN_WIDTH - 1)).toEqual(["closed", "closed"]);
     expect(at(100)).toEqual(["closed", "closed"]);
   });
 
