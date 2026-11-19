@@ -34,6 +34,8 @@ enum Cmd {
     Space(SpaceCmd),
     #[command(subcommand, about = "Other machines that this Tomo reaches over SSH")]
     Machine(MachineCmd),
+    #[command(subcommand, about = "Forwards of a port of a space on another machine to this Mac")]
+    Port(PortCmd),
     #[command(subcommand, about = "Git worktrees and their metadata")]
     Worktree(WorktreeCmd),
     #[command(subcommand, about = "Terminal panes")]
@@ -178,6 +180,19 @@ enum SpaceCmd {
     Open { space: String },
     #[command(about = "End the tabs of a space. The space stays, to open again")]
     Close { space: String },
+    #[command(about = "Resume an agent session that no tab runs, in a space at its folder. With no session, list them")]
+    Import {
+        #[arg(help = "The session id, or its start")]
+        session: Option<String>,
+        #[arg(long, help = "The sessions of this machine")]
+        machine: Option<String>,
+        #[arg(long, help = "List the sessions, newest first. A session filters the list by the start of its id")]
+        list: bool,
+        #[arg(long, help = "The most sessions to list (default 50)")]
+        limit: Option<usize>,
+        #[arg(long, help = "Only sessions with activity in the last DAYS days")]
+        days: Option<u64>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -202,6 +217,26 @@ enum MachineCmd {
         name: String,
         #[arg(long, help = "A folder with tomo and tomod built for that machine, such as a Linux build")]
         from: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum PortCmd {
+    #[command(about = "Forward a port of a space on another machine to this Mac, and print the address here")]
+    Forward {
+        #[arg(value_parser = clap::value_parser!(u16).range(1..))]
+        port: u16,
+        #[arg(long, help = "The space: an id, a name, or a path (default: this space)")]
+        space: Option<String>,
+    },
+    #[command(about = "The forwards of this Tomo")]
+    List,
+    #[command(about = "Stop the forward of a port")]
+    Stop {
+        #[arg(value_parser = clap::value_parser!(u16).range(1..))]
+        port: u16,
+        #[arg(long, help = "The space: an id, a name, or a path (default: this space)")]
+        space: Option<String>,
     },
 }
 
@@ -513,6 +548,22 @@ fn first_message(words: &[String]) -> Vec<String> {
     if task.trim().is_empty() { vec![] } else { vec![task] }
 }
 
+const IMPORT_LIST_LIMIT: usize = 50;
+const IMPORT_PICK_LIMIT: usize = 1000;
+
+/// The sessions whose id starts with `start`, or all of them.
+fn sessions_starting<'a>(found: &'a [ScannedSession], start: Option<&str>) -> Vec<&'a ScannedSession> {
+    found.iter().filter(|s| start.is_none_or(|start| s.session_id.starts_with(start))).collect()
+}
+
+fn only_session<'a>(matching: &[&'a ScannedSession], start: &str) -> Result<&'a ScannedSession> {
+    match matching {
+        [one] => Ok(one),
+        [] => Err(anyhow!("no session that Tomo can import starts with {start}; see tomo space import --list")),
+        many => many.iter().find(|s| s.session_id == start).copied().ok_or_else(|| anyhow!("{} sessions start with {start}; give more of the id", many.len())),
+    }
+}
+
 /// A space by its id, then by its name (any case), then by a path inside it.
 async fn resolve_space_id(c: &client::Client, arg: String) -> Result<String> {
     let spaces: Vec<Worktree> = c.call(Call::WorktreeList).await?;
@@ -524,6 +575,13 @@ async fn resolve_space_id(c: &client::Client, arg: String) -> Result<String> {
         [one] => Ok(one.id.clone()),
         [] => resolve_worktree_id(c, Some(arg)).await,
         many => Err(anyhow!("{} spaces are named {arg}; use an id: {}", many.len(), many.iter().map(|w| w.id.as_str()).collect::<Vec<_>>().join(", "))),
+    }
+}
+
+async fn port_space(c: &client::Client, space: Option<String>) -> Result<String> {
+    match space {
+        Some(space) => resolve_space_id(c, space).await,
+        None => resolve_worktree_id(c, None).await,
     }
 }
 
@@ -772,10 +830,43 @@ async fn run() -> Result<()> {
             }
             print::machine_updated(&name, &version, json);
         }
+        Cmd::Port(PortCmd::Forward { port, space }) => {
+            let worktree_id = port_space(&c, space).await?;
+            let forwarded: PortForwarded = c.call(Call::PortForward { worktree_id, port }).await?;
+            print::port_forwarded(&forwarded, port, json);
+        }
+        Cmd::Port(PortCmd::List) => {
+            let forwards: Vec<PortForward> = c.call(Call::PortList).await?;
+            print::ports(&forwards, json);
+        }
+        Cmd::Port(PortCmd::Stop { port, space }) => {
+            let worktree_id = port_space(&c, space).await?;
+            let _: Value = c.call(Call::PortUnforward { worktree_id, port }).await?;
+        }
         Cmd::Space(SpaceCmd::Open { space }) => {
             let id = resolve_space_id(&c, space).await?;
             let v: Value = c.call(Call::WorktreeOpen { worktree_id: id }).await?;
             print::value(&v, json);
+        }
+        Cmd::Space(SpaceCmd::Import { session, machine, list, limit, days }) => {
+            let on = |call: Call| match &machine {
+                Some(m) => Call::OnMachine { machine: m.clone(), call: Box::new(call) },
+                None => call,
+            };
+            let picking = session.is_some() && !list;
+            let limit = limit.unwrap_or(if picking { IMPORT_PICK_LIMIT } else { IMPORT_LIST_LIMIT });
+            let since_ms = days.map(|d| now_ms().saturating_sub(d.saturating_mul(86_400_000)));
+            let found: Vec<ScannedSession> = c.call(on(Call::SessionScan { limit: Some(limit), since_ms })).await?;
+            let matching = sessions_starting(&found, session.as_deref());
+            match (picking, session) {
+                (true, Some(start)) => {
+                    let one = only_session(&matching, &start)?;
+                    let call = Call::SpaceImport { kind: one.kind, session_id: one.session_id.clone(), folder: one.folder.clone() };
+                    let done: SpaceImported = c.call(on(call)).await?;
+                    print::imported(&done, json);
+                }
+                _ => print::scanned_sessions(&matching, json),
+            }
         }
         Cmd::Space(SpaceCmd::Close { space }) => {
             let id = resolve_space_id(&c, space).await?;
@@ -1212,8 +1303,47 @@ mod send_tests {
     }
 
     #[test]
+    fn a_forward_refuses_port_0() {
+        use clap::Parser;
+        assert!(Cli::try_parse_from(["tomo", "port", "forward", "0"]).is_err());
+        assert!(Cli::try_parse_from(["tomo", "port", "stop", "0"]).is_err());
+        assert!(Cli::try_parse_from(["tomo", "port", "forward", "5173"]).is_ok());
+    }
+
+    #[test]
     fn send_ends_with_the_enter_key() {
         assert_eq!(typed("ls".into(), false), "ls\r");
         assert_eq!(typed("ls".into(), true), "ls");
+    }
+}
+
+#[cfg(test)]
+mod import_tests {
+    use super::{only_session, sessions_starting};
+    use tomo_proto::{AgentKind, ScannedSession};
+
+    fn session(id: &str) -> ScannedSession {
+        ScannedSession {
+            kind: AgentKind::Claude,
+            session_id: id.into(),
+            folder: "/w".into(),
+            folder_exists: true,
+            title: None,
+            branch: None,
+            updated_at_ms: 0,
+            turns: 1,
+            worktree_id: None,
+        }
+    }
+
+    #[test]
+    fn the_start_of_an_id_picks_one_session() {
+        let found = [session("ab12"), session("ab34"), session("ab"), session("cd")];
+        let pick = |start: &str| only_session(&sessions_starting(&found, Some(start)), start).map(|s| s.session_id.clone()).map_err(|e| e.to_string());
+        assert_eq!(pick("ab1"), Ok("ab12".into()));
+        assert_eq!(pick("ab"), Ok("ab".into()), "an exact id wins over the ids that it starts");
+        assert!(pick("a").unwrap_err().contains("3 sessions"));
+        assert!(pick("zz").unwrap_err().contains("--list"));
+        assert_eq!(sessions_starting(&found, None).len(), 4);
     }
 }

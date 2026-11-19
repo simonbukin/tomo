@@ -4,7 +4,8 @@ vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ isFocused:
 vi.mock("./api", async (original) => ({ ...(await original<typeof import("./api")>()), rpc: vi.fn(async () => null) }));
 
 import { copyText } from "./actions";
-import { applyFrame, dismissToast, getState, setState } from "./store";
+import { dismissToast, getState, setState } from "./store";
+import { applyFrame } from "./daemonSync";
 import type { AttentionItem, Frame, Tab } from "./types";
 
 const flush = () => new Promise((r) => setTimeout(r, 0));

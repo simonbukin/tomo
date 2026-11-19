@@ -187,7 +187,7 @@ desktop, `config::default_shell` for the shell, and `system.rs` for the GPU.
    `c.call(Call::…)`, and print through `print.rs` with a `--json` branch.
 4. **Frontend.** Import the generated types (`app/src/types.ts` re-exports
    `app/src/generated`). Handle the event in `applyFrame` in
-   `app/src/store.ts`. Expose the action in `app/src/actions.ts` so the
+   `app/src/daemonSync.ts`. Expose the action in `app/src/actions.ts` so the
    palette and keybindings get it for free.
 6. **Hook event.** If the change is a workflow transition, build a
    `HookEvent` with `events::envelope` and push it to `inner.hook_queue`

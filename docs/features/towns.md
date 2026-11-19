@@ -71,7 +71,8 @@ tomo worktree create --repo <repo> --branch <name> --new [--town <slug>]
 
 ## Map view
 
-The map button next to `home` opens the map. Every town is a dot in its
+The palette command `Open map` and the View menu open the map. The
+sidebar has no map button. Every town is a dot in its
 rarity color at low opacity; unlocked towns are opaque with a ring. The
 landmass outline comes from `app/src/addons/towns/data/japan-outline.json`. Wheel zooms,
 drag pans, double-click resets. Hovering a dot shows the town, prefecture,

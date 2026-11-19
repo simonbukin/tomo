@@ -1,6 +1,5 @@
 import { mergeApps, type AppRow } from "../appsModel";
-import { getState, type State } from "../store";
-import { modInspectorSections, modViews } from "../mods/entries";
+import type { State } from "../store";
 import type { Id, Worktree } from "../types";
 import type { ComponentType } from "react";
 import { actions } from "./actions";
@@ -8,8 +7,9 @@ import { github } from "./github";
 import { linear } from "./linear";
 import { runtime } from "./runtime";
 import { towns } from "./towns";
-import type { RailMarker } from "../sections";
-import type { Addon, AppLine, GlobalView, InspectorSection, SourceKey, SourceMenu, WorktreeLink } from "./types";
+import type { RailMarker } from "../rail";
+import type { SinceItem } from "../sinceYouLeft";
+import type { Addon, AppLine, GlobalView, HomeSection, InspectorSection, SourceKey, SourceMenu, WorktreeLink } from "./types";
 import { usage } from "./usage";
 
 /** The composition root of the GUI: every built-in addon, in render order. Core client files reach addons only through this module. */
@@ -23,13 +23,17 @@ export const addonSummaries = (): { id: string; label: string; description: stri
     slots: Object.keys(a).filter((k) => !["id", "label", "description"].includes(k)).length,
   }));
 
-export const addonViews = (): GlobalView[] => [...builtins.flatMap((a) => a.views ?? []), ...modViews(getState())];
+export const addonViews = (): GlobalView[] => builtins.flatMap((a) => a.views ?? []);
+
+export const homeSections = (): HomeSection[] => builtins.flatMap((a) => a.homeSections ?? []);
+
+export const homeSince = (s: State, sinceMs: number): SinceItem[] => builtins.flatMap((a) => a.homeSince?.(s, sinceMs) ?? []);
 
 export const worktreeNameField = () => builtins.find((a) => a.worktreeNameField)?.worktreeNameField ?? null;
 
 export const repoAvatar = () => builtins.find((a) => a.repoAvatar)?.repoAvatar ?? null;
 
-export const inspectorSections = (): InspectorSection[] => [...builtins.flatMap((a) => a.inspectorSections ?? []), ...modInspectorSections(getState())];
+export const inspectorSections = (): InspectorSection[] => builtins.flatMap((a) => a.inspectorSections ?? []);
 
 export const worktreeLinks = (s: State, w: Worktree): WorktreeLink[] => builtins.flatMap((a) => a.worktreeLinks?.(s, w) ?? []);
 

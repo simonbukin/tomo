@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { latencyMark, machineTitle } from "./MachineHead";
+import { latencyMark, machineTitle } from "./machineText";
 import type { Machine } from "./types";
 
 const machine = (over: Partial<Machine>): Machine => ({ name: "studio", target: "me@studio", state: "connected", problem: null, host_name: null, version: null, ...over });

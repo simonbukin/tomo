@@ -1,14 +1,12 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { activityEmptyText, homeEmpty } from "./emptyStates";
+import { homeEmpty } from "./emptyStates";
 import { EmptyState } from "./states";
 import { getState, setState, type State } from "./store";
 import type { Tab, Worktree } from "./types";
 
 vi.mock("./api", async (importOriginal) => ({ ...(await importOriginal<typeof import("./api")>()), rpc: vi.fn(() => Promise.resolve([])) }));
 
-const { Activity } = await import("./Activity");
 const { Home } = await import("./Home");
 const { paneToRestore } = await import("./windowChrome");
 
@@ -24,10 +22,8 @@ describe("empty states", () => {
     expect(homeEmpty(1, 3, 0)).toBe("no-matches");
     expect(homeEmpty(1, 0, 2)).toBeNull();
     expect(homeEmpty(1, 3, 3)).toBeNull();
-  });
-
-  it("uses short copy", () => {
-    expect(activityEmptyText("needs_me")).toBe("Nothing needs you.");
+    expect(homeEmpty(0, 2, 2), "loose spaces and no repository").toBeNull();
+    expect(homeEmpty(0, 2, 0)).toBe("no-matches");
   });
 
   it("renders a title, a detail, and one action", () => {
@@ -49,15 +45,6 @@ describe("empty states", () => {
     setState({ loaded: true, repos: [{ id: "r1", path: "/r", name: "r", exists: true, remote_url: null }], worktrees: [archived] });
     render(<Home />);
     expect(screen.getByText("No active worktrees.")).toBeInTheDocument();
-  });
-
-  it("Activity shows a skeleton while it loads, then calm empty copy per filter", async () => {
-    const user = userEvent.setup();
-    render(<Activity />);
-    expect(screen.getByRole("status", { name: "loading activity" })).toBeInTheDocument();
-    expect(await screen.findByText("No activity yet.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Needs me" }));
-    expect(screen.getByText("Nothing needs you.")).toBeInTheDocument();
   });
 });
 

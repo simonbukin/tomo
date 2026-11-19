@@ -24,36 +24,60 @@ checked it out, left it, or made a commit on it.
 | Hook | `github.pr_merged`, with the same rule as the activity event; see [../hooks.md](../hooks.md) |
 | Activity | one `pr_merged` event when an answer shows a merged pull request and the cached answer did not |
 | Town history | the `pr` field: the cached pull request, else the newest `pr_merged` event |
-| Reviews view (sidebar button `reviews`) | the open pull requests of other people in each repository of Tomo that has a GitHub `origin`. See [Reviews](#reviews). The button counts the requests that you answer yourself. |
+| Home, section `pull requests` | the open pull requests in each repository of Tomo that has a GitHub `origin`, and yours that merged in the last 7 days. See [Reviews](#reviews). |
 | CLI | `tomo pr [worktree] [--json]`, `tomo reviews [--refresh]`, and `tomo review-open <repo> <number>` (see [cli.md](../cli.md#pr)) |
 
 ## Reviews
 
-The groups follow the "For me" list of Linear Reviews: who acts next.
+The pull requests are a section of Home, after the spaces. There is no
+Reviews view: the palette command `Pull requests to review` opens Home at
+the section. The groups follow who acts next:
 
 | Group | A pull request is here when |
 |---|---|
-| to do | `asked you`: the author asked you by name.<br>`new commits`: the author pushed after your last review, and that review did not approve.<br>`asked your team`: the author asked a team that you are in. |
-| waiting for others | you reviewed it, and someone else acts next |
-| approved | it has approval, and nothing above applies |
-| everything else | it does not involve you. The group starts closed. |
+| needs your review | `asked you`: the author asked you by name.<br>`new commits`: the author pushed after your last review, and that review did not approve.<br>`asked your team`: the author asked a team that you are in. |
+| your pull requests | you wrote it, and it is open (`why: mine`) |
+| recently merged | you wrote it, and it merged in the last 7 days (`why: merged`), the newest first. A search (`is:pr is:merged author:@me`) finds them, so the pull requests of other authors do not fill the page. |
+| other open pull requests | you reviewed it, it has approval, or it does not involve you. The group starts closed. |
 
-Your own pull requests are not in the list. In a group, a draft comes after
-the others, then the newest activity comes first. Activity is the last
-commit, or the last comment or review of a person; a bot does not count.
-`No drafts` hides the drafts. The sidebar button counts `asked you` and
-`new commits` only, not a request to a team.
+In a group, a draft comes after the others, then the newest activity comes
+first. Activity is the last commit, or the last comment or review of a
+person; a bot does not count.
 
-A click on a row calls `review_open`. It fetches the head of the pull request
-from `origin` and makes a worktree on the review branch. The review branch is
-the head branch. For a pull request from a fork, it is `review/<number>`, from
+A row shows the icon (red for a problem, amber when it waits for you, green
+when approved, purple when merged), the title, the number, the author, why it
+is here, the size, then the facts, the worst first: `conflicts`,
+`changes asked`, the checks (`checks fail`, `checks run`, `checks pass`), the
+approvals, the comments, and `draft`. Then the age: the last activity, or
+when it merged.
+
+- A click on the row, or Enter, opens it on GitHub.
+- The play button, or `r` on the row, calls `review_open`, then starts
+  Claude in a new tab of that space with a review prompt. On your own pull
+  request, the prompt asks to fix the review comments and the failed checks.
+  When the space existed and an agent runs in it, Tomo only opens the space.
+  A merged pull request has no play button, and `review_open` refuses it.
+- Up and Down move between the rows, as everywhere on Home.
+- The refresh button calls `review_list` with `refresh: true`. The rows
+  stay while it runs; the head says `updating`.
+- With nothing to show, the section is one quiet line:
+  `No pull requests need you.`, or why GitHub is not available.
+
+The "since you left" summary on Home gets a line for a review that someone
+asked for after the mark, for a pull request of yours that opened, and for
+one that merged when no `pr_merged` event told it already.
+
+`review_open` fetches the head of the pull request from `origin` and makes a
+worktree on the review branch. The review branch is the head branch. For a
+pull request from a fork, it is `review/<number>`, from
 `refs/pull/<number>/head`. The new worktree fires `worktree.created`, so its
-setup starts only on this click. When a worktree has the review branch
+setup starts only on this call. When a worktree has the review branch
 already, the call fast-forwards it and opens it. A worktree with a change to
-a tracked file does not move.
+a tracked file does not move. Tomo does not move the branch of your own pull
+request: `review_open` and the review poll leave it as it is.
 
-A merged or closed pull request leaves the list. Its worktree stays, and you
-archive it when you want.
+A closed pull request leaves the list, and a merged one leaves it after 7
+days. Its worktree stays, and you archive it when you want.
 
 ## Calls and events
 
@@ -127,8 +151,9 @@ old, unless `refresh` is on.
 
 The review poll checks every 30 s. It asks GitHub again when a client is
 subscribed and the list is 5 min old or more. After each new list, it
-fetches the head of each pull request whose review worktree is behind. If no
-tracked file has a change, it fast-forwards the worktree. Any worktree
+fetches the head of each open pull request of another person whose review
+worktree is behind. If no tracked file has a change, it fast-forwards the
+worktree. Any worktree
 on the review branch counts, also one that you made by hand. Each list costs
 one GraphQL point for each repository.
 
@@ -139,7 +164,7 @@ one GraphQL point for each repository.
 
 | Caller | When it calls `review_list` |
 |---|---|
-| The GUI | on each `subscribe` snapshot, when the Reviews view mounts, and on its refresh button (`refresh: true`) |
+| The GUI | on each `subscribe` snapshot, when Home shows the section, and on its refresh button (`refresh: true`) |
 | `tomo reviews` | once, when the user runs it |
 
 The inspector section mounts only while the right inspector is open on a
@@ -177,7 +202,7 @@ crates/tomod/src/addons/github/mod.rs    gh pr view and list, the cache, pr_stat
 crates/tomod/src/addons/github/model.rs  parse, answer, freshness, change and merge rules, known_pr
 crates/tomod/src/addons/github/reviews.rs       review_list, review_open, the review poll and its fast-forward
 crates/tomod/src/addons/github/review_model.rs  the review query, parse, group, order, and freshness rules
-app/src/addons/github/index.ts           the Addon value: inspector section, row link, repo avatar, Reviews view, frame reducer
+app/src/addons/github/index.ts           the Addon value: inspector section, row link, repo avatar, the Home section, frame reducer
 app/src/addons/github/                   PrSection.tsx, Avatar.tsx, model.ts, state.ts, activity.ts, github.test.tsx
 app/src/addons/github/                   Reviews.tsx, reviewModel.ts, reviews.css, reviews.test.tsx
 ```

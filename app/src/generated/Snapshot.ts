@@ -9,6 +9,7 @@ import type { Config } from "./Config";
 import type { LinearStatus } from "./LinearStatus";
 import type { Machine } from "./Machine";
 import type { Pane } from "./Pane";
+import type { PortForward } from "./PortForward";
 import type { Repo } from "./Repo";
 import type { RuntimeEndpoint } from "./RuntimeEndpoint";
 import type { Status } from "./Status";
@@ -24,4 +25,8 @@ export type Snapshot = { usage: Array<UsageSnapshot>, actions: Array<ActionSet>,
 /**
  * Absent from a daemon older than machines.
  */
-machines?: Array<Machine>, ui_state: unknown, };
+machines?: Array<Machine>, 
+/**
+ * Absent from a daemon older than port forwards.
+ */
+forwards?: Array<PortForward>, ui_state: unknown, };

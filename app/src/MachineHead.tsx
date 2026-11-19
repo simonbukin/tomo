@@ -1,49 +1,15 @@
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { dialMachine, machineErrorKey, removeMachine, toggleRepoCollapsed } from "./actions";
 import { RevealButton } from "./components/ui";
-import { dotClass, type Status } from "./glyphs";
-import { openMenu } from "./MenuHost";
+import { dotClass } from "./glyphs";
+import { openMenu } from "./contextMenu";
 import { RowError } from "./RowError";
 import { machineOf } from "./spaces";
 import { setState, useStore } from "./store";
-import type { Machine, MachineState } from "./types";
-
-const DOT: Record<MachineState, Status> = {
-  connected: "done",
-  connecting: "working",
-  needs_login: "needs",
-  needs_update: "needs",
-  unreachable: "failed",
-};
-
-export const STATE_TEXT: Record<MachineState, string> = {
-  connected: "connected",
-  connecting: "connecting",
-  needs_login: "needs login",
-  needs_update: "needs update",
-  unreachable: "unreachable",
-};
-
-export function machineTitle(m: Machine): string {
-  const about = m.state === "connected" && m.version ? `Tomo ${m.version} on ${m.host_name ?? m.target}` : STATE_TEXT[m.state];
-  const rtt = m.state === "connected" && m.rtt_ms != null ? `round trip ${m.rtt_ms} ms` : null;
-  return [`${m.name} · ${m.target}`, about, rtt, m.problem].filter(Boolean).join("\n");
-}
-
-const RTT_SHOWN_ABOVE_MS = 30;
-const RTT_SLOW_ABOVE_MS = 150;
-
-/** The round trip of the line, only when a person can feel it. */
-export function latencyMark(m: Machine): { text: string; slow: boolean } | null {
-  const rtt = m.state === "connected" ? m.rtt_ms : undefined;
-  if (rtt == null || rtt <= RTT_SHOWN_ABOVE_MS) return null;
-  return { text: `${rtt} ms`, slow: rtt > RTT_SLOW_ABOVE_MS };
-}
+import type { Machine } from "./types";
+import { latencyMark, MACHINE_STATUS, machineSectionKey, machineTitle, STATE_TEXT } from "./machineText";
 
 const newSpaceOn = (name: string | null) => setState({ dialog: { kind: "new-space", mode: "loose", machine: name } });
-
-/** The collapse key of a machine section in `collapsedRepos`. `null` is this Mac. */
-export const machineSectionKey = (name: string | null): string => `machine:${name ?? ""}`;
 
 /** `machine` is `null` for this Mac. */
 export function MachineHead({ machine: m, open }: { machine: Machine | null; open: number }) {
@@ -83,7 +49,7 @@ export function MachineHead({ machine: m, open }: { machine: Machine | null; ope
       data-down={connected ? undefined : ""}
     >
       <span className="repo-toggle">{collapsed ? <ChevronRight className="icon chevron" /> : <ChevronDown className="icon chevron" />}</span>
-      {m && <span className={dotClass(DOT[m.state])} aria-label={STATE_TEXT[m.state]} />}
+      {m && <span className={dotClass(MACHINE_STATUS[m.state])} aria-label={STATE_TEXT[m.state]} />}
       <span className="machine-name">{m?.name ?? "this Mac"}</span>
       {m && !connected && <span className="faint">{STATE_TEXT[m.state]}</span>}
       {latency && (
@@ -125,7 +91,7 @@ export function MachineBanner({ worktreeId }: { worktreeId: string }) {
   const state = m ? STATE_TEXT[m.state] : "removed";
   return (
     <div className="checkpoint-banner machine-banner">
-      <span className={dotClass(m ? DOT[m.state] : "failed")} />
+      <span className={dotClass(m ? MACHINE_STATUS[m.state] : "failed")} />
       <span className="checkpoint-text">
         {name} is {state}
         {m?.problem ? `: ${m.problem}` : ""}. The tabs show their last screen until the line is back.

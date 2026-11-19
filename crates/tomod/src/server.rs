@@ -31,7 +31,10 @@ fn is_slow(call: &Call) -> bool {
     matches!(call, Call::WorktreeCreate(_) | Call::RepoSync { .. }) || crate::dispatch::is_slow(call)
         || matches!(
             call,
-            Call::RepoAdd { .. }
+            Call::SessionScan { .. }
+                | Call::PortForward { .. }
+                | Call::PortUnforward { .. }
+                | Call::RepoAdd { .. }
                 | Call::RepoRemove { .. }
                 | Call::RepoClone { .. }
                 | Call::WorktreeRefresh

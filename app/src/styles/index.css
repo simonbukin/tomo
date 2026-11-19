@@ -11,10 +11,8 @@
 @import "../editor/editor.css";
 @import "./palette.css";
 @import "../addons/towns/towns.css";
-@import "./activity.css";
-@import "./agents.css";
-@import "./apps.css";
 @import "./bottom.css";
 @import "./interaction.css";
 @import "./toast.css";
+@import "./looks.css";
 @import "./mods.css";

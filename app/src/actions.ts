@@ -1,7 +1,8 @@
 import { lensGroups } from "./lenses";
+import { needsFirst, needsYouOf, needsYouPane, nextNeedsYou } from "./needsYou";
 import { isOpenSpace, machineOf } from "./spaces";
 import { track, type Via } from "./insights";
-import { openPalette } from "./Palette";
+import { openPalette } from "./paletteSources";
 import { paneResultSchema, spawnResultSchema, tabSchema, worktreeOpenedSchema, worktreeSchema } from "./schemas";
 import { builtins } from "./addons";
 import { moduleCommands } from "./commands";
@@ -48,6 +49,26 @@ export async function openWorktree(worktreeId: Id, paneId?: Id): Promise<void> {
   } catch (e) {
     failToast("Could not open worktree")(e);
   }
+}
+
+/** The element id of a Home section, so a command can scroll to it. */
+export const homeSectionId = (id: string): string => `home-${id}`;
+
+/** Shows Home with no search and no scope, then scrolls to one of its sections and focuses its first row. */
+export function showHomeSection(id: string): void {
+  setUi({ view: "home", home: { ...getState().ui.home, scope: { kind: "all" }, query: "", filters: [] } });
+  window.requestAnimationFrame(() =>
+    window.requestAnimationFrame(() => {
+      const section = document.getElementById(homeSectionId(id));
+      section?.scrollIntoView({ block: "start" });
+      section?.querySelector<HTMLElement>("[data-nav]")?.focus({ preventScroll: true });
+    }),
+  );
+}
+
+/** The person stops looking at the window. `setUi` sets the mark when the person leaves Home. The next "since you left" summary starts here. Before the first snapshot, a save would write the default UI state over the saved one. */
+export function markSeen(): void {
+  if (getState().loaded) setUi({ homeSeenMs: Date.now() });
 }
 
 export function setPinned(worktreeId: Id, pinned: boolean): void {
@@ -200,7 +221,7 @@ export function sidebarSpaces(s: State): Worktree[] {
   const active = s.ui.view === "worktree" ? s.ui.activeWorktreeId : null;
   const repos = visibleRepos(s);
   const groups = lensGroups(s.worktrees.filter((w) => isOpenSpace(w, active)), s.ui.lens, { repos, agents: Object.values(s.agents), attention: s.attention }, { repos, sort: s.ui.sidebarSort, manualOrder: s.ui.manualOrder, repoOrder: s.ui.repoOrder, pinned: s.ui.pinned, machines: s.machines.map((m) => m.name) });
-  return [...new Map(groups.flatMap((g) => g.items).map((w) => [w.id, w])).values()];
+  return needsFirst(needsYouOf(s), [...new Map(groups.flatMap((g) => g.items).map((w) => [w.id, w])).values()]);
 }
 
 export function cycleWorktree(delta: number): void {
@@ -219,6 +240,16 @@ export function focusDirection(dir: "left" | "right" | "up" | "down"): void {
   if (!tab || !from) return;
   const target = neighbor(from, paneIds(tab.layout), dir);
   if (target) focusPane(target);
+}
+
+/** Opens the next space that needs you, in the order of the needs-you group, and focuses the agent that waits or died there. */
+export async function goToNextNeedsYou(): Promise<void> {
+  const s = getState();
+  const next = nextNeedsYou(needsYouOf(s), s.ui.view === "worktree" ? s.ui.activeWorktreeId : null);
+  if (!next) return;
+  await openWorktree(next.id);
+  const pane = needsYouPane(Object.values(s.agents), (id) => Boolean(s.panes[id]), next.id);
+  if (pane) await focusPane(pane);
 }
 
 export async function nextAttention(): Promise<void> {
@@ -600,12 +631,13 @@ export function openExternal(target: "finder" | "editor", relPath = ""): void {
 
 export const actions: Action[] = [
   { id: "home", label: "Home", run: () => setUi({ view: "home" }) },
-  { id: "activity", label: "Activity", run: () => setUi({ view: "activity" }) },
+  { id: "activity", label: "Since you left", run: () => showHomeSection("since") },
   { id: "palette", label: "Command palette", run: () => (getState().paletteOpen ? setState({ paletteOpen: false }) : openPalette()) },
   { id: "zoom_in", label: "Zoom in", run: () => applyZoom("in") },
   { id: "zoom_out", label: "Zoom out", run: () => applyZoom("out") },
   { id: "zoom_reset", label: "Reset zoom", run: () => applyZoom("reset") },
   { id: "next_attention", label: "Next attention item", run: nextAttention },
+  { id: "next_needs_you", label: "Next space that needs you", run: goToNextNeedsYou },
   { id: "prev_worktree", label: "Previous worktree", run: () => cycleWorktree(-1) },
   { id: "next_worktree", label: "Next worktree", run: () => cycleWorktree(1) },
   { id: "new_terminal", label: "New terminal (split right)", run: () => splitPane("horizontal"), whenWorktree: true, offered: () => splitsAllowed(getState()) },
@@ -627,6 +659,7 @@ export const actions: Action[] = [
   { id: "add_repo", label: "Add repository...", run: () => setState({ dialog: { kind: "add-repo" } }) },
   { id: "new_space", label: "New space...", run: () => setState({ dialog: { kind: "new-space", mode: "loose" } }) },
   { id: "reopen_space", label: "Reopen a space...", run: () => setState({ dialog: { kind: "new-space", mode: "reopen" } }) },
+  { id: "import_session", label: "Import an agent session...", run: () => setState({ dialog: { kind: "new-space", mode: "import" } }) },
   { id: "close_space", label: "Close this space", whenWorktree: true, run: () => closeSpace(currentWorktree()) },
   { id: "create_worktree", label: "Create worktree...", run: () => setState({ dialog: { kind: "create-worktree", repoId: currentWorktree()?.repo_id } }) },
   { id: "refresh", label: "Refresh repositories and worktrees", run: () => rpc("worktree_refresh").then(() => undefined) },
@@ -671,6 +704,7 @@ const COMMAND_GROUPS: Record<string, CommandGroup> = {
   activity: "Navigation",
   prev_worktree: "Navigation",
   next_worktree: "Navigation",
+  next_needs_you: "Navigation",
   toggle_board: "Navigation",
   palette: "General",
   appearance: "General",
@@ -705,6 +739,7 @@ const COMMAND_GROUPS: Record<string, CommandGroup> = {
   clear_attention: "Agents",
   new_space: "Spaces",
   reopen_space: "Spaces",
+  import_session: "Spaces",
   close_space: "Spaces",
   add_repo: "Worktrees",
   create_worktree: "Worktrees",

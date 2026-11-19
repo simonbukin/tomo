@@ -1,4 +1,4 @@
-use super::{str_field, Gap, HookOutcome, Program, Provider};
+use super::{str_field, Found, Gap, HookOutcome, Program, Provider};
 use crate::subagents::SubagentEvent;
 use anyhow::Result;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
@@ -21,12 +21,14 @@ pub static PROVIDER: Provider = Provider {
     installed,
     gap,
     sessions,
+    scan: super::Scan::Query(recent_sessions),
     transcript_text: super::no_transcript,
     transcript_messages: Some(transcript_messages),
     sleep_safe_children: &[],
     status_app: "opencode",
     session_saved,
     argv_session: super::no_argv_session,
+    session_file: super::no_session_file,
 };
 
 fn detects(p: &Program) -> bool {
@@ -143,27 +145,38 @@ const SESSIONS_PER_CWD: usize = 300;
 
 /// The root sessions that started in `cwd`, newest first. A subagent's session has a parent and is left out.
 fn sessions(home: &Path, cwd: &Path) -> Vec<AgentSession> {
+    root_sessions(home, Some(cwd), 0, SESSIONS_PER_CWD).into_iter().map(|f| f.session).collect()
+}
+
+fn recent_sessions(home: &Path, since_ms: u64, limit: usize) -> Vec<Found> {
+    root_sessions(home, None, since_ms, limit)
+}
+
+/// The root sessions of one folder, or of every folder for `None`, newest first.
+fn root_sessions(home: &Path, cwd: Option<&Path>, since_ms: u64, limit: usize) -> Vec<Found> {
     let Some(db) = database(home) else { return Vec::new() };
-    let query = "SELECT s.id, s.title, s.time_updated,
+    let query = "SELECT s.id, s.title, s.time_updated, s.directory,
                         (SELECT count(*) FROM session_message m WHERE m.session_id = s.id AND m.type IN ('user', 'assistant'))
                  FROM session_v2 s
-                 WHERE s.directory = ?1 AND s.parent_id IS NULL AND s.time_archived IS NULL
-                 ORDER BY s.time_updated DESC LIMIT ?2";
+                 WHERE (?1 IS NULL OR s.directory = ?1) AND s.time_updated >= ?2 AND s.parent_id IS NULL AND s.time_archived IS NULL
+                 ORDER BY s.time_updated DESC LIMIT ?3";
     let Ok(mut st) = db.prepare(query) else { return Vec::new() };
     let path = database_path(home);
-    let rows = st.query_map(rusqlite::params![cwd.to_string_lossy(), SESSIONS_PER_CWD as i64], |r| {
+    let cwd = cwd.map(|c| c.to_string_lossy().into_owned());
+    let rows = st.query_map(rusqlite::params![cwd, since_ms.min(i64::MAX as u64) as i64, limit.min(i64::MAX as usize) as i64], |r| {
         let id: String = r.get(0)?;
-        Ok(AgentSession {
+        let session = AgentSession {
             kind: AgentKind::OpenCode,
             path: path.join(&id),
             id,
             title: r.get::<_, Option<String>>(1)?.filter(|t| !t.is_empty()),
             branch: None,
             updated_at_ms: r.get::<_, i64>(2)?.max(0) as u64,
-            turns: r.get::<_, i64>(3)?.max(0) as u32,
-        })
+            turns: r.get::<_, i64>(4)?.max(0) as u32,
+        };
+        Ok(Found { folder: PathBuf::from(r.get::<_, String>(3)?), session })
     });
-    rows.map(|rows| rows.flatten().filter(|s| s.turns > 0).collect()).unwrap_or_default()
+    rows.map(|rows| rows.flatten().filter(|f| f.session.turns > 0).collect()).unwrap_or_default()
 }
 
 /// The text of one stored message: what the user wrote, or the text parts of the agent's answer.
@@ -292,6 +305,26 @@ mod tests {
         assert_eq!(transcript_messages(&home, &list[0]), vec!["fix the login", "Fixed it."]);
         assert!(session_saved(&home, "ses_a"));
         assert!(!session_saved(&home, "ses_missing"));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_scan_takes_the_root_sessions_of_every_folder_since_a_time() {
+        let home = std::env::temp_dir().join(format!("tomo-opencode-scan-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let db = store(&home);
+        db.execute_batch(
+            "INSERT INTO session_v2 VALUES ('ses_a', NULL, '/w', 'A', 20, NULL), ('ses_b', NULL, '/v', 'B', 40, NULL),
+                                           ('ses_child', 'ses_a', '/w', 'sub', 50, NULL), ('ses_old', NULL, '/v', 'old', 5, NULL),
+                                           ('ses_gone', NULL, '/v', 'gone', 60, 61);
+             INSERT INTO session_message VALUES ('m1', 'ses_a', 'user', 1, '{}'), ('m2', 'ses_b', 'user', 1, '{}'), ('m3', 'ses_old', 'user', 1, '{}'),
+                                                ('m4', 'ses_child', 'user', 1, '{}'), ('m5', 'ses_gone', 'user', 1, '{}');",
+        )
+        .unwrap();
+        let found = recent_sessions(&home, 10, 10);
+        let got: Vec<(&str, &Path)> = found.iter().map(|f| (f.session.id.as_str(), f.folder.as_path())).collect();
+        assert_eq!(got, vec![("ses_b", Path::new("/v")), ("ses_a", Path::new("/w"))]);
+        assert_eq!(recent_sessions(&home, 0, 1).len(), 1);
         let _ = std::fs::remove_dir_all(&home);
     }
 }

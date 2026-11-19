@@ -1,6 +1,6 @@
 import { IconButton } from "../components/ui";
 import { SidebarToggle } from "./TopStrip";
-import { railSections, sectionMarkers } from "../sections";
+import { railSections, sectionMarkers } from "../rail";
 import { setUi, useStore } from "../store";
 import type { Worktree } from "../types";
 

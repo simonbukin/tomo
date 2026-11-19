@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { rpc, rpcParsed } from "./api";
 import { agentSessionSchema, fsEntrySchema, processInfoSchema } from "./schemas";
-import { openMenu } from "./MenuHost";
+import { openMenu } from "./contextMenu";
 import { Combobox, IconButton, plainTextInput, SkeletonRows, Tooltip } from "./components/ui";
 import { fileMenu } from "./menus";
 import { openFile } from "./editor/editor";
@@ -15,6 +15,7 @@ import { InspectorSection } from "./sections";
 import {failQuietly, failToast, formatBytes, useStore} from "./store";
 import { gitDetails, inspectorSections, worktreeLinks } from "./addons";
 import { LinkList } from "./LinkList";
+import { ago } from "./previewModel";
 import { linkGroups } from "./linkGroups";
 import type { AgentPresence, AgentSession, FsEntry, Id, ProcessInfo, Worktree } from "./types";
 
@@ -159,17 +160,9 @@ function ProcessSection({ w }: { w: Worktree }) {
   );
 }
 
-export function ago(ms: number): string {
-  const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-  if (s < 60) return "now";
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86_400) return `${Math.floor(s / 3600)}h`;
-  return `${Math.floor(s / 86_400)}d`;
-}
-
 export type SessionRow = { session: AgentSession; paneId: Id | null };
 
-export const sessionRows = (sessions: AgentSession[], live: AgentPresence[]): SessionRow[] =>
+const sessionRows = (sessions: AgentSession[], live: AgentPresence[]): SessionRow[] =>
   sessions.map((session) => ({ session, paneId: live.find((a) => a.kind === session.kind && a.session_ref === session.id)?.pane_id ?? null }));
 
 /** Claude and Codex conversations that started in this worktree, read from the agents' own stores. */

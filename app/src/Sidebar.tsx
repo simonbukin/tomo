@@ -1,30 +1,32 @@
 import { SpaceAvatar } from "./SpaceAvatar";
 import { isLooseGroup, isOpenSpace, looseGroup, machineOf } from "./spaces";
-import { MachineEmpty, MachineHead, machineSectionKey } from "./MachineHead";
-import { AppWindow, ArrowDownUp, Bot, ChevronDown, ChevronRight, Ellipsis, History, House, Layers, Pin, Plus, Star, type LucideIcon } from "lucide-react";
+import { MachineEmpty, MachineHead } from "./MachineHead";
+import { machineSectionKey } from "./machineText";
+import { ArrowDownUp, BellDot, ChevronDown, ChevronRight, Ellipsis, House, Layers, Pin, Plus, Star, type LucideIcon } from "lucide-react";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { restrictToFirstScrollableAncestor, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { addonApps, addonViews, repoAvatar } from "./addons";
-import type { GlobalView } from "./addons/types";
+import { repoAvatar } from "./addons";
 import { LENSES, LENS_LABEL, lensGroups, PINNED_GROUP, type LensGroup } from "./lenses";
-import { rosterSize } from "./agentRoster";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { dotClass } from "./glyphs";
 import { useFlip } from "./useFlip";
 import { SidebarHead } from "./shell/TopStrip";
 import { openWorktree, runAction, toggleRepoCollapsed } from "./actions";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, HoverCard, IconButton, MenuItems, RevealButton, type MenuItem } from "./components/ui";
-import { openMenu } from "./MenuHost";
+import { openMenu } from "./contextMenu";
 import { needsAttention } from "./homeQuery";
 import { bulkMenu, repoMenu, worktreeMenu } from "./menus";
 import { useShortcuts } from "./shortcuts";
-import { clearSelection, getState, needsMe, queryContext, setSelection, setState, setUi, useStore, visibleRepos } from "./store";
+import { clearSelection, getState, queryContext, setSelection, setState, setUi, useStore, visibleRepos } from "./store";
 import type { Id, Repo, SidebarSort, Worktree } from "./types";
 import { useGlide } from "./glide";
 import { WorktreePreview } from "./WorktreePreview";
-import { LineGroups, RowMark, useRowInput, WorktreeLinks } from "./WorktreeLines";
+import { RowLines, WorktreeLinks } from "./WorktreeLines";
+import { WorktreeMark } from "./StateMark";
+import { useRowInput } from "./rowInput";
+import { needsYouOf, withoutSpaces } from "./needsYou";
 import { branchFlags, branchText, rowGroups } from "./rowModel";
 
 const SORTS: SidebarSort[] = ["name", "recent", "created", "attention", "manual"];
@@ -37,9 +39,6 @@ export function Sidebar() {
   const agents = useStore((s) => s.agents);
   const attention = useStore((s) => s.attention);
   const ui = useStore((s) => s.ui);
-  const needCount = useStore((s) => needsMe(s).length);
-  const agentCount = rosterSize(Object.values(agents));
-  const appCount = useStore((s) => addonApps(s).length);
   const shortcut = useShortcuts();
   const active = ui.view === "worktree" ? ui.activeWorktreeId : null;
   const ctx = useMemo(() => ({ repos, agents: Object.values(agents), attention }), [repos, agents, attention]);
@@ -50,6 +49,8 @@ export function Sidebar() {
   const machineNames = useMemo(() => machines.map((m) => m.name), [machines]);
   const groups = lensGroups(shown, ui.lens, ctx, { repos, sort: ui.sidebarSort, manualOrder: ui.manualOrder, repoOrder: ui.repoOrder, pinned: ui.pinned, machines: machineNames });
   const lensed = groups.filter((g) => g.key !== PINNED_GROUP);
+  const needs = useStore(needsYouOf);
+  const listed = withoutSpaces(groups, needs);
   const listRef = useRef<HTMLDivElement>(null);
   const [dropped, setDropped] = useState(false);
   useFlip(listRef, undefined, !dropped);
@@ -98,12 +99,6 @@ export function Sidebar() {
       <nav className="side-nav" aria-label="Views" ref={nav}>
         <span className="glide" aria-hidden />
         <Destination id="home" label="home" icon={House} current={ui.view === "home"} shortcut={shortcut("home")} />
-        <Destination id="activity" label="activity" icon={History} count={needCount} current={ui.view === "activity"} shortcut={shortcut("activity")} />
-        <Destination id="agents" label="agents" icon={Bot} count={agentCount} current={ui.view === "agents"} shortcut={shortcut("agents")} />
-        <Destination id="apps" label="apps" icon={AppWindow} count={appCount} current={ui.view === "apps"} shortcut={shortcut("apps")} />
-        {addonViews().map((v) => (
-          <ViewDestination key={v.id} view={v} current={ui.view === v.id} shortcut={shortcut(v.id)} />
-        ))}
       </nav>
       <div className="side-lens">
         <span>{LENS_LABEL[ui.lens]}</span>
@@ -128,19 +123,20 @@ export function Sidebar() {
         )}
         <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis, restrictToFirstScrollableAncestor]} onDragEnd={onDragEnd}>
           <SortableContext items={lensed.map((g) => repoKey(g.key))} strategy={verticalListSortingStrategy}>
-            {groups.filter((g) => g.key === PINNED_GROUP).map((g) => (
+            {needs.length > 0 && <NeedsGroup spaces={needs} active={active} />}
+            {listed.filter((g) => g.key === PINNED_GROUP).map((g) => (
               <Group key={g.key} group={g} active={active} />
             ))}
-            {ui.lens === "repo" && machines.length > 0 && <MachineHead machine={null} open={openIn(groups, undefined)} />}
+            {ui.lens === "repo" && machines.length > 0 && <MachineHead machine={null} open={openIn(listed, undefined)} />}
             {!(ui.lens === "repo" && machines.length > 0 && ui.collapsedRepos.includes(machineSectionKey(null))) &&
-              groups.filter((g) => !g.machine && g.key !== PINNED_GROUP).map((g) => <Group key={g.key} group={g} active={active} sortable={draggable} />)}
+              listed.filter((g) => !g.machine && g.key !== PINNED_GROUP).map((g) => <Group key={g.key} group={g} active={active} sortable={draggable} />)}
             {ui.lens === "repo" &&
               machines.map((m) => {
-                const own = groups.filter((g) => g.machine === m.name);
+                const own = listed.filter((g) => g.machine === m.name);
                 const collapsed = ui.collapsedRepos.includes(machineSectionKey(m.name));
                 return (
                   <Fragment key={machineSectionKey(m.name)}>
-                    <MachineHead machine={m} open={openIn(groups, m.name)} />
+                    <MachineHead machine={m} open={openIn(listed, m.name)} />
                     {!collapsed && own.map((g) => <Group key={g.key} group={g} active={active} sortable={draggable} />)}
                     {!collapsed && own.length === 0 && <MachineEmpty machine={m} />}
                   </Fragment>
@@ -148,7 +144,7 @@ export function Sidebar() {
               })}
           </SortableContext>
         </DndContext>
-        {groups.every((g) => g.items.length === 0) && (
+        {needs.length === 0 && groups.every((g) => g.items.length === 0) && (
           <div className="sidebar-empty">
             No open spaces. Make one with <kbd>{shortcut("new_space") || "the plus button"}</kbd>, or open one from Home.
           </div>
@@ -161,20 +157,33 @@ export function Sidebar() {
 const openIn = (groups: LensGroup[], machine: string | undefined): number =>
   groups.filter((g) => g.machine === machine && g.key !== PINNED_GROUP).reduce((n, g) => n + g.items.length, 0);
 
+/**
+ * The spaces that need you, on any machine, above every other group. A space here is not repeated below: it moves
+ * here while it needs you and moves back after, so each space and its lines show once.
+ */
+function NeedsGroup({ spaces, active }: { spaces: Worktree[]; active: string | null }) {
+  return (
+    <div className="repo-group needs-group" role="group" aria-label="needs you">
+      <div className="section-label needs-head">
+        <BellDot className="icon needs-icon" aria-hidden />
+        <span className="needs-name">needs you</span>
+        <span className="needs-count">{spaces.length}</span>
+      </div>
+      {spaces.map((w) => (
+        <WorktreeRow key={w.id} sortId={`needs:${w.id}`} w={w} active={w.id === active} siblings={spaces} where={machineOf(w.id) ?? undefined} />
+      ))}
+    </div>
+  );
+}
+
 /** One place to go. The id is the view id, so the row and its command agree. */
-function Destination({ id, label, icon: Icon, count = 0, current, shortcut }: { id: string; label: string; icon: LucideIcon; count?: number; current: boolean; shortcut?: string }) {
+function Destination({ id, label, icon: Icon, current, shortcut }: { id: string; label: string; icon: LucideIcon; current: boolean; shortcut?: string }) {
   return (
     <button type="button" className="side-row" aria-current={current ? "page" : undefined} title={shortcut ? `${label} · ${shortcut}` : label} onClick={() => setUi({ view: id })}>
       <Icon className="icon" />
       <span>{label}</span>
-      {count > 0 ? <span className="side-row-count">{count}</span> : <span />}
     </button>
   );
-}
-
-function ViewDestination({ view, current, shortcut }: { view: GlobalView; current: boolean; shortcut?: string }) {
-  const count = useStore((s) => view.count?.(s) ?? 0);
-  return <Destination id={view.id} label={view.label.toLowerCase()} icon={view.icon} count={count} current={current} shortcut={shortcut} />;
 }
 
 type DragData = { kind: "repo"; id: Id } | { kind: "worktree"; id: Id; repoId: Id };
@@ -261,14 +270,19 @@ function selectRow(e: React.MouseEvent, w: Worktree, siblings: Worktree[]): bool
   return false;
 }
 
-export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId }: { w: Worktree; active: boolean; siblings?: Worktree[]; sortable?: boolean; sortId?: string }) {
+/**
+ * A space in the sidebar. Who is at the left: the space avatar on the name line, the program icon on each agent line.
+ * Every state mark is in the trail column at the right. The name line has a mark only when no agent line has one.
+ * `where` names the machine of a space that shows outside its machine section.
+ */
+export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId, where }: { w: Worktree; active: boolean; siblings?: Worktree[]; sortable?: boolean; sortId?: string; where?: string }) {
   const drag = useSortable({ id: sortId ?? w.id, data: { kind: "worktree", id: w.id, repoId: w.kind === "loose" ? looseGroup(machineOf(w.id)) : w.repo_id } satisfies DragData, disabled: !sortable || w.is_main || !!w.archived_at_ms });
   const selected = useStore((s) => s.selection.has(w.id));
-  const input = useRowInput(w);
-  const groups = rowGroups(input);
+  const groups = rowGroups(useRowInput(w));
   const archived = !!w.archived_at_ms;
   const busy = w.archiving;
   const pinned = useStore((s) => s.ui.pinned.includes(w.id));
+  const spaceMark = !archived && !busy && groups.agents.length === 0;
   return (
     <HoverCard side="right" content={<WorktreePreview w={w} />}>
       <div
@@ -284,15 +298,17 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId
           openMenu(e, sel.size > 1 && sel.has(w.id) ? bulkMenu([...sel]) : worktreeMenu(w), sel.size > 1 && sel.has(w.id) ? "worktrees" : "worktree");
         }}
       >
-        <span className="wt-mcell"><SpaceAvatar w={w} badge={<RowMark w={w} input={input} groups={groups} />} /></span>
+        <span className="wt-mcell"><SpaceAvatar w={w} /></span>
         <span className="wt-name">
           <span className="wt-name-text">{w.name}</span>
           {w.is_main && <Star className="wt-main-star" aria-label="main worktree" />}
           {pinned && <Pin className="wt-pin" aria-label="pinned" />}
+          {where && <span className="wt-where">on {where}</span>}
         </span>
         <span className="wt-links">
           <WorktreeLinks w={w} />
         </span>
+        <span className="wt-trail">{spaceMark && <WorktreeMark w={w} />}</span>
         <DropdownMenu>
           <DropdownMenuTrigger render={<IconButton label="More" className="wt-more" onClick={(e) => e.stopPropagation()} />}><Ellipsis className="icon" /></DropdownMenuTrigger>
           <DropdownMenuContent align="end"><MenuItems items={() => worktreeMenu(w)} /></DropdownMenuContent>
@@ -301,7 +317,7 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, sortId
           {branchText(w)}
           {branchFlags(w).map((f) => <span key={f.text} className={f.bad ? "wt-flag wt-flag-bad" : "wt-flag"}>{f.text}</span>)}
         </span>
-        <LineGroups w={w} groups={groups} />
+        <RowLines w={w} groups={groups} open={active} />
       </div>
     </HoverCard>
   );

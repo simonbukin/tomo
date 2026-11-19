@@ -47,9 +47,12 @@ export type {
   PaneCreate,
   PaneKind,
   PaneOrigin,
+  PredictiveEcho,
   Repo,
   RpcError,
+  ScannedSession,
   Snapshot,
+  SpaceImported,
   SpawnResult,
   SplitDirection,
   Ownership,
@@ -59,7 +62,6 @@ export type {
   Tab,
   ThemeConfig,
   ThemeFile,
-  ModFile,
   InsightEvent,
   InsightsReport,
   Worktree,
@@ -88,7 +90,7 @@ export type RightSection = CoreSection | (string & {});
 
 export interface UiState {
   /** A core view, or the id of an addon view. */
-  view: "home" | "worktree" | "activity" | "agents" | "apps" | (string & {});
+  view: "home" | "worktree" | "settings" | (string & {});
   activeWorktreeId: Id | null;
   /** `open` shows the full sidebar at its width, `minimal` a narrow rail, `closed` nothing. */
   leftMode: SidebarMode;
@@ -116,8 +118,8 @@ export interface UiState {
   appearance: Appearance;
   /** Palette entry keys, most recent first. */
   paletteRecent: string[];
-  /** A mod's switch when the person set one: own mods are on and built-in examples off until then. */
-  modsOn: Record<string, boolean>;
+  /** The last time a person had Home in front of them, or had the window focused. The "since you left" summary starts here. */
+  homeSeenMs: number | null;
 }
 
 export type FilterKind = "repo" | "tag" | "agent" | "archived" | "attention";

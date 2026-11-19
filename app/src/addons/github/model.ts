@@ -2,7 +2,7 @@ import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } f
 import type { PullRequest } from "../../generated";
 import { GLYPH, type BranchTone } from "../../glyphs";
 import { durationLabel } from "../../previewModel";
-import type { RailMarker } from "../../sections";
+import type { RailMarker } from "../../rail";
 import type { State } from "../../store";
 import type { Id, Worktree } from "../../types";
 import type { SearchGroup, WorktreeLink } from "../types";

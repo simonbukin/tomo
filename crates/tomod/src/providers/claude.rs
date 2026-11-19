@@ -1,4 +1,4 @@
-use super::{str_field, HookOutcome, Program, Provider};
+use super::{str_field, Found, HookOutcome, Program, Provider};
 use crate::subagents::SubagentEvent;
 use crate::agents::shell_quote;
 use anyhow::Result;
@@ -21,12 +21,14 @@ pub static PROVIDER: Provider = Provider {
     installed,
     gap: super::no_gap,
     sessions,
+    scan: super::Scan::Files { files: session_files, parse: found },
     transcript_text,
     transcript_messages: None,
     sleep_safe_children: &["caffeinate"],
     status_app: "claude-code",
     session_saved,
     argv_session: super::no_argv_session,
+    session_file: super::no_session_file,
 };
 
 /// Claude Code keeps `~/.claude/projects/<encoded cwd>/<session id>.jsonl`.
@@ -115,16 +117,35 @@ fn transcript_text(line: &str) -> Option<String> {
     super::is_prompt(&text).then_some(text)
 }
 
+/// Every session file of every project. The files of subagents are one level deeper, in a folder of their session.
+fn session_files(home: &Path) -> Vec<PathBuf> {
+    super::jsonl_files(&home.join(".claude").join("projects"), 1)
+}
+
+/// The project folder is not in the file name: the name encodes `/` and `.` the same way. Each turn has `cwd`.
+fn found(path: &Path) -> Option<Found> {
+    let (session, cwd) = read_session(path)?;
+    Some(Found { folder: cwd?, session })
+}
+
 /// Parses one session file. `None` when it holds no user turn.
 pub fn parse_session(path: &Path) -> Option<AgentSession> {
+    read_session(path).map(|(session, _)| session)
+}
+
+fn read_session(path: &Path) -> Option<(AgentSession, Option<PathBuf>)> {
     let id = path.file_stem()?.to_string_lossy().into_owned();
     let lines = super::read_head(path);
     let mut title = None;
     let mut first_prompt = None;
     let mut branch = None;
+    let mut cwd = None;
     let mut turns = 0u32;
     for line in &lines {
         let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+        if cwd.is_none() {
+            cwd = v.get("cwd").and_then(Value::as_str).filter(|c| c.starts_with('/')).map(PathBuf::from);
+        }
         match v.get("type").and_then(Value::as_str) {
             Some("ai-title") => title = v.get("aiTitle").and_then(Value::as_str).map(str::to_string),
             Some("user") => {
@@ -143,7 +164,7 @@ pub fn parse_session(path: &Path) -> Option<AgentSession> {
     if turns == 0 {
         return None;
     }
-    Some(AgentSession {
+    let session = AgentSession {
         kind: AgentKind::Claude,
         id,
         title: title.or(first_prompt),
@@ -151,7 +172,8 @@ pub fn parse_session(path: &Path) -> Option<AgentSession> {
         updated_at_ms: super::modified_at_ms(path)?,
         turns,
         path: path.to_path_buf(),
-    })
+    };
+    Some((session, cwd))
 }
 
 fn write_launch_file(launch_dir: &Path, tomo_bin: &Path) -> Result<()> {

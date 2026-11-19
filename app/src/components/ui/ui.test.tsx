@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AnchoredMenu, Button, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuItems, Popover, PopoverContent, PopoverTrigger, RevealButton, Select, TooltipProvider, type MenuItem } from "./index";
-import { tidySeparators } from "./menu";
+import { tidySeparators } from "./menuItems";
 
 afterEach(cleanup);
 

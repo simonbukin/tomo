@@ -2,7 +2,8 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Snapshot, UsageBucket, UsageSnapshot } from "../../generated";
-import { applyFrame, applySnapshot, getState, setState, type State } from "../../store";
+import { applyFrame, applySnapshot } from "../../daemonSync";
+import { getState, setState, type State } from "../../store";
 import { headlineBucket, microBar, percentText, stripUsage, usageIssues, usageRows, usageTone } from "./model";
 
 const { refreshed } = vi.hoisted(() => ({

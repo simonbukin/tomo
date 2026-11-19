@@ -1,24 +1,27 @@
 /* Worktree row
  * Core navigation, the densest surface in Tomo. Plain CSS in the .wt- namespace.
- * Three columns: the 9px mark at x=14, the text at x=32, the links right-aligned 12px in.
- * A 20px name line, a 16px branch line, then groups of 20px lines with 4px between groups.
+ * Four columns: the lead column says who (the space avatar, the program icon of an agent), the one text edge,
+ * the links, and the trail column that holds every state mark. The trail column is as wide as the lead column.
+ * A 20px name line, a 16px branch line, then 20px lines, 4px apart; a subagent line follows its agent with no gap.
  * Text wraps; nothing is cut off. Every tone, typeface, and duration is a token, so [theme] restyles the row.
- * The hover card (previews.css) uses the same line classes.
+ * The hover card (previews.css) and the Home card use the .wt-line classes; the row uses the .wt-l classes.
  */
 
 .wt-row {
   position: relative;
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
+  grid-template-columns: 18px minmax(0, 1fr) auto 18px;
   column-gap: 9px;
-  padding: 8px 12px 8px var(--inset);
+  margin: calc(var(--row-gap) / 2) var(--row-inset);
+  padding: 8px calc(12px - var(--row-inset)) 8px calc(var(--inset) - var(--row-inset));
+  border-radius: var(--row-radius);
   font-size: var(--fs-2);
-  box-shadow: inset 0 -1px 0 var(--line);
+  box-shadow: var(--row-rule);
   cursor: pointer;
 }
 .wt-row > * { min-width: 0; }
 .wt-row:hover { background: var(--bg-2); }
-.wt-active, .wt-active:hover { background: var(--fg); color: var(--bg); box-shadow: inset 0 -1px 0 var(--fg); }
+.wt-active, .wt-active:hover { background: var(--select-bg); color: var(--select-fg); box-shadow: var(--row-rule-active); }
 .wt-selected, .wt-selected:hover { background: var(--surface-3); }
 .wt-archiving { opacity: 0.75; }
 .wt-archiving, .wt-archived { cursor: default; }
@@ -31,13 +34,38 @@
 .wt-links:empty { display: none; }
 .wt-link { display: inline-flex; align-items: center; gap: 4px; }
 .wt-link-icon { width: 12px; height: 12px; flex: none; }
-.wt-branch { grid-column: 2 / 4; font-family: var(--mono); font-weight: 400; font-size: var(--fs-1); line-height: 16px; color: var(--fg-2); overflow-wrap: anywhere; }
+.wt-branch { grid-column: 2 / 5; font-family: var(--font-meta); font-weight: 400; font-size: var(--fs-1); line-height: 16px; color: var(--fg-2); overflow-wrap: anywhere; }
 .wt-flag { margin-left: 6px; color: var(--fg-3); }
+.wt-where { font-family: var(--font-meta); font-weight: 400; font-size: var(--fs-1); color: var(--fg-3); }
+.wt-trail { grid-column: 4; display: flex; align-items: center; justify-content: center; height: 20px; }
+.wt-trail:has(> [data-mark="none"]) { visibility: hidden; }
+
+/* A line of the row sits on the row's own grid, so its icon is under the avatar and its mark under the name line's mark. */
+.wt-l { display: contents; }
+.wt-l > * { margin-top: 4px; }
+.wt-l-sub > * { margin-top: 0; }
+.wt-l-lead, .wt-l-trail { display: flex; align-items: center; justify-content: center; height: 20px; }
+.wt-l-lead { grid-column: 1; }
+.wt-l-trail { grid-column: 4; }
+.wt-l-text { grid-column: 2 / 4; min-width: 0; font-size: var(--fs-1); line-height: 20px; color: var(--fg-1); overflow-wrap: anywhere; }
+.wt-l-text[role="button"] { cursor: pointer; }
+.wt-l-icon { display: block; }
+.wt-l-label { font-weight: 600; color: var(--fg); margin-right: 6px; }
+.wt-l-fold { margin-left: 6px; font-family: var(--font-meta); color: var(--fg-3); white-space: nowrap; }
+.wt-l-fold::before { content: "· "; }
+.wt-l-label + .wt-l-fold { margin-left: 0; }
+/* A subagent's task is one step in from the text edge, behind a guide that hangs from the agent line above. */
+.wt-l-sub > .wt-l-text { color: var(--fg-2); }
+.wt-l-tree { position: relative; display: block; padding-left: 14px; }
+.wt-l-tree::before, .wt-l-tree::after { content: ""; position: absolute; left: 5px; border-left: 1px solid color-mix(in srgb, var(--fg) 22%, transparent); }
+.wt-l-tree::before { top: -6px; bottom: 0; }
+.wt-l-tree::after { top: -6px; width: 6px; height: 15px; border-bottom: 1px solid color-mix(in srgb, var(--fg) 22%, transparent); border-bottom-left-radius: 4px; }
+.wt-l-tree-last::before { content: none; }
 .wt-flag-bad { color: var(--danger); }
 
 .wt-row > .wt-more { position: absolute; top: 6px; right: 8px; width: 24px; height: 24px; visibility: hidden; background: var(--bg-2); }
 .wt-row:hover .wt-more, .wt-more:focus-visible, .wt-more[data-popup-open] { visibility: visible; }
-.wt-active .wt-more { background: var(--fg); color: var(--bg); }
+.wt-active .wt-more { background: var(--select-bg); color: var(--select-fg); }
 .wt-selected .wt-more { background: var(--surface-3); }
 
 /* A group spans the row and repeats its first two columns, so a line mark sits under the row mark. */
@@ -56,20 +84,20 @@
 .wt-line-sub .wt-line-text { display: grid; grid-template-columns: 6px minmax(0, 1fr); column-gap: 10px; }
 .wt-smc { display: flex; align-items: flex-start; padding-top: 7px; }
 
-.wt-active :is(.wt-name, .wt-branch, .wt-links, .wt-line-text, .wt-line-label, .wt-flag, .wt-main-star, .wt-pin) { color: var(--bg); }
-.wt-active :is(.wt-branch, .wt-line-text) { opacity: 0.78; }
+.wt-active :is(.wt-name, .wt-links, .wt-l-label, .wt-flag, .wt-main-star, .wt-pin) { color: var(--select-fg); }
+.wt-active :is(.wt-branch, .wt-l-text, .wt-where, .wt-l-fold) { color: var(--select-fg-2); opacity: var(--select-dim); }
+.wt-active .wt-l-icon { color: var(--select-fg); }
+.wt-active .wt-l-tree::before, .wt-active .wt-l-tree::after { border-color: color-mix(in srgb, var(--select-fg) 30%, transparent); }
 .wt-missing .wt-name-text { text-decoration: line-through; color: var(--fg-3); }
 .wt-archived :is(.wt-name, .wt-branch) { color: var(--fg-3); }
 
 /* The ticker: what a working agent does now. It changes with every tool call, so it is the one line that keeps
    to one line and clips: a line that wrapped would move the whole sidebar each time. The full text is its title. */
-.wt-row .wt-line-ticker .wt-line-text { white-space: nowrap; overflow: hidden; overflow-wrap: normal; text-overflow: ellipsis; }
+.wt-row .wt-line-ticker .wt-l-text { white-space: nowrap; overflow: hidden; overflow-wrap: normal; text-overflow: ellipsis; }
 .wt-ticker { color: var(--fg-2); }
-.wt-active .wt-ticker { color: var(--bg); }
+.wt-active .wt-ticker { color: var(--select-fg-2); }
 
 .space-avatar { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--fg-1); font-size: var(--fs-0); font-weight: 700; line-height: 1; }
-.wt-active .space-avatar { background: color-mix(in srgb, var(--bg) 22%, transparent); color: var(--bg); }
-.space-avatar-badge { position: absolute; right: -5px; bottom: -5px; display: inline-flex; padding: 2px; border-radius: var(--radius-sm); background: var(--bg); }
-.wt-row:hover .space-avatar-badge { background: var(--bg-2); }
-.wt-active .space-avatar-badge, .wt-active:hover .space-avatar-badge { background: var(--fg); }
+.wt-active .space-avatar { background: color-mix(in srgb, var(--select-fg) 22%, transparent); color: var(--select-fg); }
+.space-avatar-badge { position: absolute; right: -5px; bottom: -5px; display: inline-flex; padding: 2px; border-radius: var(--radius-sm); background: var(--chrome); }
 .space-avatar-badge:empty, .space-avatar-badge:has(> [data-mark="none"]) { display: none; }

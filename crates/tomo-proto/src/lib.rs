@@ -123,6 +123,20 @@ pub enum Call {
     MachineDial {
         name: String,
     },
+    /// Forwards a port of a space on another machine to this Mac, over the SSH connection of the line to that
+    /// machine, and gives the address here (`PortForwarded`). A space of this Mac gets its own address. See
+    /// docs/machines.md, "Ports".
+    PortForward {
+        worktree_id: Id,
+        port: u16,
+    },
+    /// Stops the forward of a port of a space on another machine.
+    PortUnforward {
+        worktree_id: Id,
+        port: u16,
+    },
+    /// The forwards of this daemon.
+    PortList,
     ConfigGet,
     ConfigCheck,
     /// Edits one dotted key in config.toml in place and keeps comments. A null `value` removes the key.
@@ -426,6 +440,23 @@ pub enum Call {
         #[serde(default)]
         limit: Option<usize>,
     },
+    /// The agent sessions that this machine keeps and that no pane of Tomo runs, newest first. See docs/machines.md,
+    /// "Import sessions".
+    SessionScan {
+        /// The most sessions. The default is 200, the most is 1000.
+        #[serde(default)]
+        limit: Option<usize>,
+        /// Only sessions with activity at or after this time.
+        #[serde(default)]
+        since_ms: Option<u64>,
+    },
+    /// Resumes an agent session in a new tab of the space at its folder. A worktree that holds the folder, or a loose
+    /// space at the folder, is the space; else a new loose space at the folder.
+    SpaceImport {
+        kind: AgentKind,
+        session_id: String,
+        folder: PathBuf,
+    },
     /// Starts a search and returns at once. Results arrive as `search_results` events with the same `query_id`,
     /// only on this connection. A new search on the connection cancels the one before it; an empty query only cancels.
     Search {
@@ -472,10 +503,6 @@ pub enum Call {
     ThemeList,
     /// Opens `<data dir>/themes` in the configured editor.
     ThemesOpen,
-    /// Every mod: the built-in examples, then the files in `<data dir>/mods`.
-    ModList,
-    /// Opens `<data dir>/mods` in the configured editor.
-    ModsOpen,
     CheckpointCreate(CheckpointSpec),
     CheckpointResolve {
         id: Id,
@@ -733,10 +760,6 @@ pub enum Event {
     ThemesChanged {
         themes: Vec<ThemeFile>,
     },
-    /// A mod file in `<data dir>/mods` changed. Carries every mod, built-in examples too.
-    ModsChanged {
-        mods: Vec<ModFile>,
-    },
     Diagnostic {
         diagnostic: Diagnostic,
     },
@@ -751,6 +774,10 @@ pub enum Event {
     },
     MachinesChanged {
         machines: Vec<Machine>,
+    },
+    /// All the forwards of this daemon, after a change of one.
+    PortsChanged {
+        forwards: Vec<PortForward>,
     },
     /// Hits of one source for one `search` call. Sent only to the client that searched. Each frame of a source
     /// holds all its hits so far, best first; `done` marks the last frame of that source.
@@ -857,6 +884,51 @@ pub struct Machine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub rtt_ms: Option<u32>,
+}
+
+/// A forward of a port of another machine to this Mac. See docs/machines.md, "Ports".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PortForward {
+    pub machine: String,
+    /// The space that asked for the forward, with the prefix of the machine.
+    pub worktree_id: Id,
+    pub remote_port: u16,
+    /// The port on this Mac: the remote port when it was free here, else the next free port. Absent before the first
+    /// start.
+    pub local_port: Option<u16>,
+    pub state: ForwardState,
+    /// How the forward goes: on the SSH connection of the line, or on an ssh of its own.
+    pub via: Option<ForwardVia>,
+    /// Why the forward is not on.
+    pub problem: Option<String>,
+    /// `http://localhost:<local_port>` while the forward is on.
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ForwardState {
+    Starting,
+    On,
+    /// The line is down. The forward starts again when the line is up.
+    Waiting,
+    Failed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ForwardVia {
+    /// `ssh -O forward` on the shared SSH connection of the line.
+    Line,
+    /// An `ssh -N -L` of its own, when the line shares no connection.
+    Ssh,
+}
+
+/// The answer to `port_forward`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PortForwarded {
+    pub url: String,
+    pub local_port: u16,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -1136,6 +1208,19 @@ pub struct Config {
     /// An idle agent sleeps after this many minutes. 0 turns sleeping off.
     #[serde(default = "default_sleep_after_minutes")]
     pub sleep_after_minutes: u32,
+    /// When a pane on another machine shows typed keys before their echo comes back.
+    #[serde(default)]
+    pub predictive_echo: PredictiveEcho,
+}
+
+/// `auto` predicts only when the round trip of the line is slow; `always` predicts on every remote pane.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum PredictiveEcho {
+    Off,
+    #[default]
+    Auto,
+    Always,
 }
 
 fn default_sleep_after_minutes() -> u32 {
@@ -1165,16 +1250,6 @@ pub struct ThemeFile {
     pub label: String,
     pub scheme: String,
     pub css: String,
-    pub builtin: bool,
-}
-
-/// A mod is an ES module that the app runs in a worker. `label` and `about` come from its header comment.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-pub struct ModFile {
-    pub name: String,
-    pub label: String,
-    pub about: String,
-    pub source: String,
     pub builtin: bool,
 }
 
@@ -1482,6 +1557,31 @@ pub struct AgentSession {
     pub path: PathBuf,
 }
 
+/// An agent session that `session_scan` found, with the folder that it ran in.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct ScannedSession {
+    pub kind: AgentKind,
+    /// The id of the agent, not of Tomo. It is not under the key `id`, so the id rewrite of a machine leaves it.
+    pub session_id: String,
+    pub folder: PathBuf,
+    pub folder_exists: bool,
+    pub title: Option<String>,
+    pub branch: Option<String>,
+    pub updated_at_ms: u64,
+    pub turns: u32,
+    /// The space that `space_import` uses: a worktree that holds the folder, or a loose space at the folder.
+    pub worktree_id: Option<Id>,
+}
+
+/// The reply of `space_import`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct SpaceImported {
+    pub worktree: Worktree,
+    /// The import made a new loose space.
+    pub created: bool,
+    pub spawn: SpawnResult,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentKind {
@@ -1760,6 +1860,10 @@ pub struct CoreSnapshot {
     #[serde(default)]
     #[ts(as = "Option<Vec<Machine>>", optional)]
     pub machines: Vec<Machine>,
+    /// Absent from a daemon older than port forwards.
+    #[serde(default)]
+    #[ts(as = "Option<Vec<PortForward>>", optional)]
+    pub forwards: Vec<PortForward>,
     #[ts(type = "unknown")]
     pub ui_state: Value,
 }
@@ -1934,8 +2038,12 @@ mod bindings {
         RpcError::export_all(&cfg).unwrap();
         Hello::export_all(&cfg).unwrap();
         Machine::export_all(&cfg).unwrap();
+        PortForward::export_all(&cfg).unwrap();
+        PortForwarded::export_all(&cfg).unwrap();
         ArchiveResult::export_all(&cfg).unwrap();
         AgentSession::export_all(&cfg).unwrap();
+        ScannedSession::export_all(&cfg).unwrap();
+        SpaceImported::export_all(&cfg).unwrap();
         DropPlace::export_all(&cfg).unwrap();
         NotificationSettings::export_all(&cfg).unwrap();
         ThemeConfig::export_all(&cfg).unwrap();
@@ -1945,7 +2053,6 @@ mod bindings {
         InsightEvent::export_all(&cfg).unwrap();
         InsightsTable::export_all(&cfg).unwrap();
         ThemeFile::export_all(&cfg).unwrap();
-        ModFile::export_all(&cfg).unwrap();
         CoreActivity::export_all(&cfg).unwrap();
         ActionActivity::export_all(&cfg).unwrap();
         RuntimeActivity::export_all(&cfg).unwrap();

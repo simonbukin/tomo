@@ -1,22 +1,14 @@
-import { closestCenter, DndContext, DragOverlay, KeyboardSensor, PointerSensor, pointerWithin, useDndContext, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragMoveEvent, type DragStartEvent, type Modifier } from "@dnd-kit/core";
+import { closestCenter, DndContext, DragOverlay, KeyboardSensor, PointerSensor, pointerWithin, useDndContext, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragMoveEvent, type DragStartEvent, type Modifier } from "@dnd-kit/core";
 import { restrictToHorizontalAxis } from "@dnd-kit/modifiers";
-import { sortableKeyboardCoordinates, useSortable, type SortingStrategy } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
-import { createContext, useCallback, useContext, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
+import { useCallback, useContext, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { movePane, moveTab, paneToNewTab, type PaneTarget } from "./commands/panes";
 import type { DropPlace } from "./generated";
-import { insertionSide, moveBoxes, stickyRegion, type Box, type Sticky } from "./layoutModel";
+import { moveBoxes, stickyRegion, type Box, type Sticky } from "./layoutModel";
 import type { Id, LayoutNode } from "./types";
+import { dragData, dropData, HoverContext, LayoutHidden, type DropData, type Hover } from "./layoutDrag";
 
-type DragData = { kind: "tab"; tabId: Id } | { kind: "pane"; paneId: Id; tabId: Id; title: string };
-type DropData = { kind: "tab"; tabId: Id } | { kind: "pane-drop"; paneId: Id } | { kind: "new-tab" };
-type Hover = { dragId: Id; paneId: Id; place: DropPlace } | null;
 type Anchor = { paneId: Id; at: Sticky } | null;
-
-const HoverContext = createContext<Hover>(null);
-
-const dragData = (d: { data: { current?: unknown } } | null | undefined) => d?.data.current as DragData | undefined;
-const dropData = (d: { data: { current?: unknown } } | null | undefined) => d?.data.current as DropData | undefined;
 
 const collision: CollisionDetection = (args) => {
   const tabDrag = dragData(args.active)?.kind === "tab";
@@ -28,9 +20,6 @@ const collision: CollisionDetection = (args) => {
 };
 
 const tabAxis: Modifier = (args) => (dragData(args.active)?.kind === "tab" ? restrictToHorizontalAxis(args) : args.transform);
-
-/** Tabs keep their place while one is dragged; the insertion line shows where it lands. */
-export const keepInPlace: SortingStrategy = () => null;
 
 function pointer(e: DragMoveEvent | DragEndEvent): { x: number; y: number } | null {
   const start = e.activatorEvent as Partial<PointerEvent>;
@@ -109,29 +98,6 @@ export function NewTabDrop() {
   );
 }
 
-export function useTabSortable(tabId: Id, disabled = false) {
-  const s = useSortable({ id: tabId, data: { kind: "tab", tabId } satisfies DragData, disabled });
-  const kind = dragData(s.active)?.kind;
-  const side = s.isOver && kind === "tab" ? insertionSide(s.activeIndex, s.index) : null;
-  return {
-    ref: s.setNodeRef,
-    props: { ...s.attributes, ...s.listeners },
-    style: { transform: CSS.Translate.toString(s.transform), transition: s.transition },
-    className: [s.isDragging && "tab-dragging", side && `tab-drop-${side}`, s.isOver && kind === "pane" && "tab-pane-over"].filter(Boolean).join(" "),
-    busy: !!s.active,
-  };
-}
-
-/** True inside a tab layout that stays mounted but hidden: its panes take no drags and no drops. */
-export const LayoutHidden = createContext(false);
-
-/** Spread on the pane chrome that starts a pane drag. Never on the terminal body: text selection must keep working. */
-export function usePaneDrag(paneId: Id, tabId: Id, title: string, enabled = true) {
-  const hidden = useContext(LayoutHidden);
-  const d = useDraggable({ id: `pane-drag:${paneId}`, disabled: !enabled || hidden, data: { kind: "pane", paneId, tabId, title } satisfies DragData });
-  return { ref: d.setNodeRef, props: { ...d.attributes, ...d.listeners } };
-}
-
 const PLACE_LABEL: Record<DropPlace, string> = { center: "swap", left: "split left", right: "split right", top: "split up", bottom: "split down" };
 
 /** Fills the pane so a drag can aim at it. The preview over the layout draws the result. */
@@ -140,9 +106,6 @@ export function PaneDropZone({ paneId }: { paneId: Id }) {
   const { setNodeRef } = useDroppable({ id: `pane-drop:${paneId}`, disabled: hidden, data: { kind: "pane-drop", paneId } satisfies DropData });
   return <div ref={setNodeRef} className="pane-drop" aria-hidden />;
 }
-
-/** The pane under the pointer and the region it shows, or `null` while no pane drags. */
-export const usePaneDropHover = () => useContext(HoverContext);
 
 const num = (style: CSSStyleDeclaration, prop: string) => parseFloat(style.getPropertyValue(prop)) || 0;
 

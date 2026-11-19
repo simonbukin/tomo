@@ -1,26 +1,19 @@
-import { appLines, worktreeLinks } from "./addons";
+import { Fragment } from "react";
+import { worktreeLinks } from "./addons";
 import { cx } from "./components/ui";
 import { GlyphText } from "./GlyphText";
+import { ProcessIcon } from "./ProcessIcon";
 import { linkGroups } from "./linkGroups";
-import { leadLine, rowGroups, type Line, type RowGroups, type RowInput } from "./rowModel";
+import { agentTrees, leadLine, rowGroups, type Line, type RowGroups, type RowInput } from "./rowModel";
 import { StateMark, WorktreeMark } from "./StateMark";
-import { agentsOf, setRowError, useStore } from "./store";
+import { setRowError, useStore } from "./store";
 import type { Worktree } from "./types";
-
-/** Everything a row reads from the store. Each part keeps the identity of its items, so a quiet store change draws nothing. */
-export function useRowInput(w: Worktree): RowInput {
-  const agents = useStore((s) => agentsOf(s, w.id));
-  const attention = useStore((s) => s.attention.filter((a) => a.worktree_id === w.id));
-  const exits = useStore((s) => agents.map((a) => s.panes[a.pane_id]?.exit_code ?? null));
-  const rowError = useStore((s) => s.rowErrors[w.id] ?? null);
-  const apps = useStore((s) => appLines(s, w.id));
-  const exitCodes = Object.fromEntries(agents.map((a, i) => [a.pane_id, exits[i] ?? null]));
-  return { worktree: w, agents, attention, exitCodes, rowError, apps };
-}
+import { useRowInput } from "./rowInput";
 
 function LineText({ line }: { line: Line }) {
   return (
     <>
+      {line.agent && <ProcessIcon agent={line.agent} size={11} className="wt-line-icon" />}
       {line.label && <b className="wt-line-label">{line.label}</b>}
       {line.kind && <span className="wt-line-kind">{line.kind}</span>}
       {line.text && line.ticker && (
@@ -74,6 +67,79 @@ export function LineGroups({ w, groups, only }: { w: Worktree; groups: RowGroups
       {groups[g].map((line) => <LineView key={line.key} line={line} dismiss={line.key === "row-error" ? () => setRowError(w.id, null) : undefined} />)}
     </span>
   ));
+}
+
+type RowLineKind = "problem" | "agent" | "sub" | "app";
+
+function RowWords({ line }: { line: Line }) {
+  return (
+    <>
+      {line.label && <b className="wt-l-label">{line.label}</b>}
+      {line.text && line.ticker && (
+        <span title={line.text}>
+          <GlyphText className="wt-ticker" text={line.text} />
+        </span>
+      )}
+      {line.text && !line.ticker && <span className={line.tone && `wt-tone-${line.tone}`}>{line.text}</span>}
+    </>
+  );
+}
+
+/**
+ * One line of a sidebar row on the row's own grid: who in the lead column (the program icon of an agent), the words on
+ * the one text edge, and the state mark in the trail column. A subagent's task sits behind a guide, one step in.
+ */
+function RowLine({ kind, line, folded = 0, last = false, dismiss }: { kind: RowLineKind; line: Line; folded?: number; last?: boolean; dismiss?: () => void }) {
+  const press = dismiss && {
+    role: "button",
+    tabIndex: 0,
+    title: "click to dismiss",
+    onClick: (e: React.MouseEvent) => {
+      e.stopPropagation();
+      dismiss();
+    },
+    onKeyDown: (e: React.KeyboardEvent) => e.key === "Enter" && dismiss(),
+  };
+  return (
+    <span className={cx("wt-l", `wt-l-${kind}`, line.ticker && "wt-line-ticker")} data-line={line.key}>
+      <span className="wt-l-lead">{kind === "agent" && line.agent && <ProcessIcon agent={line.agent} size={12} className="wt-l-icon" />}</span>
+      <span className="wt-l-text" {...press}>
+        {kind === "sub" ? (
+          <span className={cx("wt-l-tree", last && "wt-l-tree-last")}>
+            <span className={line.tone && `wt-tone-${line.tone}`}>{line.text}</span>
+          </span>
+        ) : (
+          <RowWords line={line} />
+        )}
+        {folded > 0 && <span className="wt-l-fold">{folded} {folded === 1 ? "subagent" : "subagents"}</span>}
+      </span>
+      <span className="wt-l-trail">
+        <StateMark mark={line.mark} title={line.title} small={kind === "sub"} />
+      </span>
+    </span>
+  );
+}
+
+/** The lines of a sidebar row: problems, agents with the subagents that the fold rule keeps, then apps. */
+export function RowLines({ w, groups, open }: { w: Worktree; groups: RowGroups; open: boolean }) {
+  return (
+    <>
+      {groups.problems.map((line) => (
+        <RowLine key={line.key} kind="problem" line={line} dismiss={line.key === "row-error" ? () => setRowError(w.id, null) : undefined} />
+      ))}
+      {agentTrees(groups.agents, open).map(({ head, subs, folded }) => (
+        <Fragment key={head.key}>
+          <RowLine kind="agent" line={head} folded={folded} />
+          {subs.map((line, i) => (
+            <RowLine key={line.key} kind="sub" line={line} last={i === subs.length - 1} />
+          ))}
+        </Fragment>
+      ))}
+      {groups.apps.map((line) => (
+        <RowLine key={line.key} kind="app" line={line} />
+      ))}
+    </>
+  );
 }
 
 /** The mark of a row: a problem first, then the lead agent, then an app. An archived row has none. */

@@ -17,7 +17,12 @@ status: number | null,
 /**
  * True while the port is not HTTP yet and the probe will try again, for example while a dev server compiles.
  */
-probing: boolean, host: string, port: number, label: string | null, discovered_at_ms: number, 
+probing: boolean, host: string, port: number, 
+/**
+ * True when the socket listens on all addresses (`*`, `0.0.0.0`, `::`), so another host can reach it. Absent
+ * from a daemon older than this field.
+ */
+all_interfaces?: boolean, label: string | null, discovered_at_ms: number, 
 /**
  * The source of the pane when the endpoint was found. A client finds the endpoints of one source by it.
  */

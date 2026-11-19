@@ -78,6 +78,8 @@ tomo space new --project <repo> --branch <branch> [--agent codex] [-- "first tas
 tomo space new [folder] --machine <name> [--name N] [--agent claude]
 tomo space open <space>
 tomo space close <space>
+tomo space import [--machine <name>] [--list] [--limit N] [--days D]
+tomo space import <session> [--machine <name>]
 ```
 
 A space is a place with tabs; a tab is one terminal. A worktree space is a
@@ -94,6 +96,19 @@ space stays, so `open` brings it back. A space argument is an id, a name in
 any case, or a path. Archive is for worktrees only. With `--machine`, `new`
 makes the space on that machine; the folder is a path there, and the default
 is the home folder there.
+
+`import` works with the agent sessions that a machine keeps and that no tab
+runs: Claude Code, Codex, Pi and OpenCode, in every folder. With no session,
+or with `--list`, it lists them, newest first: the age, the agent, the start
+of the id, the space, the folder and the title. The space column is `space`
+when a space holds the folder, `new` when the import makes a loose space,
+and `gone` when the folder no longer exists. `--limit` sets the most rows
+(default 50), and `--days` keeps the sessions with activity in the last D
+days. With a session id, or the start of one, `import` resumes that session
+in a new tab: in the worktree that holds the folder, or in a loose space at
+the folder. When no space has the folder, it makes a loose space there. With
+`--machine`, the sessions and the space are on that machine. See
+[machines.md](machines.md#import-sessions).
 
 ### machine
 
@@ -118,6 +133,24 @@ in the folder of `--from`, and restarts the daemon there; its terminals stay
 alive. `tomo connect` joins stdin and
 stdout to the daemon, and starts it when it does not run. The other machine
 runs it over SSH.
+
+### port
+
+```bash
+tomo port forward <port> [--space S]
+tomo port list
+tomo port stop <port> [--space S]
+```
+
+`forward` forwards a port of a space on another machine to this Mac over SSH,
+and prints the address here, such as `http://localhost:5173`. When that port is
+in use here, the forward takes the next free port and says so. A space of this
+Mac needs no forward: it prints its own address. `list` prints each forward:
+the machine and its port, the port here, the state (`starting`, `on`,
+`waiting`, `failed`), the space, and the address or the problem. `stop` ends
+the forward. `--space` takes an id, a name, or a path; the default is the space
+of `TOMO_WORKTREE_ID`, else the space of the current folder. See
+[machines.md](machines.md#ports).
 
 ### worktree
 
@@ -354,8 +387,9 @@ tomo reviews [--refresh]
 tomo review-open <repo> <number>
 ```
 
-`tomo reviews` lists the open pull requests of other people in the GitHub
-repositories of Tomo. The most urgent comes first. Each line shows the
+`tomo reviews` lists the open pull requests in the GitHub repositories of
+Tomo, and yours that merged in the last 7 days. Your own have the reason
+`mine` or `merged`. The most urgent comes first. Each line shows the
 reason, the number, the title, the author, the size, and the review decision.
 `--refresh` asks GitHub now. Without it, a list of the last minute answers.
 `tomo review-open` makes or updates the worktree of one pull request in that
@@ -469,10 +503,9 @@ older than 90 days.
   typing, focus, search, and resizes are not recorded.
 - The app records what never reaches the daemon: `view.opened {view}`,
   `ui.changed {key, value}`, `command.ran {command, via}` where `via` is
-  `key`, `palette`, `menu`, `button`, or `mod`, `menu.opened {menu}`,
+  `key`, `palette`, `menu`, or `button`, `menu.opened {menu}`,
   `menu.chose {menu, item}`, `palette.opened`, `settings.section {section}`,
-  `inspector.section {section, open}`, `theme.picked {theme}`, and
-  `mod.toggled {mod, on}`.
+  `inspector.section {section, open}`, and `theme.picked {theme}`.
 
 `tomo insights` prints each event with its count by source, then the app
 events and commands that did not happen in the period. `events` prints the

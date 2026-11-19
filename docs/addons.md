@@ -104,7 +104,7 @@ source code with a clean dependency boundary.
    - `crates/tomod/src/dispatch.rs`: the match that sends an addon `Call` to its addon, and the `Snapshot` that adds the addon fields to the `CoreSnapshot`
    - `crates/tomo-proto/src/lib.rs`: the `Call`, `Event`, `Snapshot`, and `HOOK_EVENTS` definitions, and the addon re-exports
    - `app/src/addons/index.ts`: the `builtins` list
-   - `app/src/addons/activity.ts`: the Activity row views of addon kinds
+   - `app/src/addons/activity.ts`: the views of the addon activity kinds: the status, and `since: true` for news on Home
    - one `@import` line for each addon in `app/src/styles/index.css`
    - `app/src-tauri/src/lib.rs`: the host composition root: the `mod` line of each host addon module, its managed state, and its command handlers; with `build.rs` and `capabilities/` for its command names
 5. **Deleting an addon must not damage Core.** If you remove the addon
@@ -300,10 +300,10 @@ GitHub, Usage, Actions, and Runtime need:
 
 | Slot | Who renders it | First user |
 |---|---|---|
-| `views` (global view: id, title, label, icon, lazy component, fallback) | `App.tsx` center area, `Sidebar.tsx` and `shell/LeftRail.tsx` buttons, `shell/TopStrip.tsx` title, the View menu in `appMenu.ts`, view checks in `uiState.ts` | towns |
+| `views` (global view: id, title, label, icon, lazy component, fallback) | `App.tsx` center area, `shell/TopStrip.tsx` title, the View menu in `appMenu.ts`, view checks in `uiState.ts`. The sidebar and the rail have no view buttons: a `commands` entry opens the view from the palette | towns |
 | `commands` | `allActions()` in `actions.ts` (palette, shortcuts, menus, shortcut reference) | towns |
 | `worktreeNameField` | `CreateWorktree` in `Dialogs.tsx`; it reports the `name_hint` | towns |
-| `inspectorSections` (id, label, icon, component, rail marker) | `RightSidebar.tsx` after the `git` section, the buttons and markers in `shell/RightRail.tsx`, the section ids for `sanitizeUi` in `store.ts` | github |
+| `inspectorSections` (id, label, icon, component, rail marker) | `RightSidebar.tsx` after the `git` section, the buttons and markers in `shell/RightRail.tsx`, the section ids for `sanitizeUi` in `daemonSync.ts` | github |
 | `worktreeLinks(s, w)` (a store selector that returns `WorktreeLink[]`: id, label, icon, color, text, title, facts) | `WorktreeLinks` in `WorktreeLines.tsx` on the name line of a sidebar row and a Home card, and the links section of `WorktreePreview.tsx` | github, linear |
 | `appLines(s, worktreeId)` (a store selector that returns `AppLine[]`: id, mark, label, detail, full, bad, upSinceMs, atMs) | the apps group of a row in `rowModel.ts` and the apps section of `WorktreePreview.tsx`; `appLines()` in `addons/index.ts` puts the running apps before the crashes | runtime, actions |
 | `repoAvatar` (the first addon that has one wins) | `RepoAvatar` in `Sidebar.tsx`, which the sidebar and Home render | github |
@@ -317,10 +317,12 @@ GitHub, Usage, Actions, and Runtime need:
 | `appUrl(s, worktreeId)` | `CheckpointBanner` in `WorktreeHeader.tsx` and `appUrl` in `activityKinds.ts` (the first addon that returns a URL wins) | runtime |
 | `paletteEntries(s, w, context)` | `Palette.tsx`: the context list of the worktree on screen and the worktree sub-list, before the endpoint entries | actions |
 | `searchSources` (`{ id, label, entries(s) }`) | `localGroups` in `Palette.tsx`: one group each in a palette search, after Commands and Worktrees; the palette ranks the entries (see [search.md](search.md)) | linear, github |
-| `shortcuts(s)` | `keyBindings` in `store.ts`, `runAction` in `actions.ts`, and `ShortcutReference.tsx` | actions |
+| `shortcuts(s)` | `keyBindings` in `bindings.ts`, `runAction` in `actions.ts`, and `ShortcutReference.tsx` | actions |
 | `paneSource { kind, restart }` | the crash toast in `attention.ts`: Restart calls the addon that owns the `kind` of the pane source | actions |
-| `onSnapshot(snapshot)` | `applySnapshot` in `store.ts`, with each `subscribe` snapshot | towns, usage, actions |
-| `onFrame` | `applyFrame` in `store.ts`, for each daemon event | towns, github, usage, actions |
+| `onSnapshot(snapshot)` | `applySnapshot` in `daemonSync.ts`, with each `subscribe` snapshot | towns, usage, actions |
+| `onFrame` | `applyFrame` in `daemonSync.ts`, for each daemon event | towns, github, usage, actions |
+| `homeSections` (id, lazy component) | `HomeOverview.tsx`, after the spaces and Reopen; a command scrolls to a section by its `id` | github |
+| `homeSince(s, sinceMs)` | the "since you left" summary in `HomeOverview.tsx` | github |
 
 The order of `builtins` is the render order of every slot. Each item gets
 the addon `id` as its React key. An addon keeps its own state in its own
@@ -337,7 +339,7 @@ opens `editor_command`. Addon `topbar.buttons` come before it. Addon
 `topbar.marks` (Actions: the `.tomo.toml` warning) come after it. That is the
 order from before the split.
 
-**Module load.** `store.ts` and `actions.ts` both load `addons/index.ts`. A
+**Module load.** `actions.ts` and `daemonSync.ts` load `addons/index.ts`. `store.ts` loads no addon. A
 module that `addons/index.ts` loads must not import `actions.ts`,
 `menus.ts`, `Palette.tsx`, or `activityKinds.ts`, because that cycle can run
 `commands/panes.ts` before `store.ts` exists (see "Activity kind seam
@@ -353,6 +355,52 @@ handlers in `run`, its command names in `build.rs`, and its permissions in
 
 `.bottom-items` always renders, also when it is empty, so that the status
 slot and the metrics keep their grid columns.
+
+## Make an addon and reload it while it runs
+
+Put the GUI part in `app/src/addons/<name>/`: `index.ts` exports the
+`Addon`, and each component goes in its own `.tsx` file. Add the addon to
+`builtins` in `app/src/addons/index.ts`. Start the app in development:
+
+```bash
+cargo build -p tomod -p tomo-cli
+TOMO_DATA_DIR=/tmp/tomo-dev pnpm --dir app tauri dev
+```
+
+`tauri dev` starts Vite (`pnpm dev`). Vite sends each saved file to the
+window, and React Fast Refresh swaps it in place:
+
+- A component file (`.tsx`) of an addon or of the shell, for example
+  `Sidebar.tsx`, `Tabs.tsx`, or `Dialogs.tsx`: the component changes, and
+  the window keeps its state.
+- A model file (`.ts`), for example `state.ts` or `model.ts` of an addon:
+  the modules that import it run again, and the store keeps its data.
+- A stylesheet: the styles change at once.
+
+Two rules keep this true. Obey them in addon code and in the shell:
+
+1. A `.tsx` file exports only components. Put a function, a hook, a
+   constant, or a context in a `.ts` file beside it. Fast Refresh cannot
+   swap a `.tsx` file that exports something else, so the window reloads.
+2. `app/src/store.ts` imports no addon, and no module that imports an
+   addon. The store holds the state. If an addon edit runs `store.ts` again,
+   the window loses its state. `daemonSync.ts` applies the snapshot and the
+   events, and `bindings.ts` adds the addon shortcuts, so that `store.ts`
+   stays out of the addon import chain.
+
+Vite prints `hmr invalidate ... Could not Fast Refresh` when a file breaks
+rule 1, and `page reload` when the window reloads.
+
+Some changes need more than a save:
+
+- An edit to `store.ts` or `main.tsx` reloads the window.
+- An addon reads the snapshot only when the window connects. After you add
+  an addon to `builtins`, restart `tauri dev`.
+- A change to the daemon part of an addon (`crates/tomod/src/addons/`) or to
+  the wire types needs a new daemon. Run `cargo build -p tomod`, then
+  `target/debug/tomo daemon stop` with the same `TOMO_DATA_DIR`. The app
+  starts the new daemon.
+- A change to the Tauri host (`app/src-tauri`) rebuilds and restarts the app.
 
 ## Performance law
 
@@ -2809,4 +2857,4 @@ compiler would enforce 2 of the 58 patterns of the dependency check. See
 3. **Decided in milestone 3.** `action_stopped` on pane close. `remove_pane` removes the pane before `hangup`, so `on_exit` returns early, and no activity or `action.exited` hook runs. The code stays as it is, and the docs describe it. See "Decisions" in "Milestone 3 result: Actions".
 4. **Fixed.** Stale docs. The Activity kind seam fixed one: `docs/architecture.md` gives the measured main bundle size. Milestone 5 fixed two more: `docs/usage.md` describes `scope`, and `README.md` puts usage in the bottom strip.
 5. **Open.** `scripts/perf.sh` sends `hello` with `protocol: 1` and subscribes before discovery ends.
-6. **Partly fixed in milestone 5.** Dead code. `usageSummary` and `percentOf` are removed. Still open: `townBySlug` (`app/src/addons/towns/Towns.tsx`) has no importer.
+6. **Fixed.** Dead code. Milestone 5 removed `usageSummary` and `percentOf`. The hot reload rule removed `townBySlug`, which had no importer.

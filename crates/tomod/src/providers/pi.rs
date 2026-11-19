@@ -1,4 +1,4 @@
-use super::{str_field, HookOutcome, Program, Provider};
+use super::{str_field, Found, HookOutcome, Program, Provider};
 use crate::subagents::SubagentEvent;
 use anyhow::Result;
 use serde_json::Value;
@@ -20,12 +20,14 @@ pub static PROVIDER: Provider = Provider {
     installed,
     gap: super::no_gap,
     sessions,
+    scan: super::Scan::Files { files: session_files, parse: found },
     transcript_text,
     transcript_messages: None,
     sleep_safe_children: &[],
     status_app: "pi",
     session_saved,
     argv_session: super::no_argv_session,
+    session_file,
 };
 
 fn detects(p: &Program) -> bool {
@@ -129,13 +131,18 @@ fn session_saved(home: &Path, session_ref: &str) -> bool {
     if is_session_file(session_ref) {
         return Path::new(session_ref).is_file();
     }
-    let suffix = format!("_{session_ref}.jsonl");
+    session_file(home, session_ref).is_some()
+}
+
+fn session_file(home: &Path, session_id: &str) -> Option<PathBuf> {
+    let suffix = format!("_{session_id}.jsonl");
     std::fs::read_dir(sessions_root(home))
         .into_iter()
         .flatten()
         .flatten()
         .flat_map(|dir| std::fs::read_dir(dir.path()).into_iter().flatten().flatten())
-        .any(|f| f.file_name().to_string_lossy().ends_with(&suffix))
+        .find(|f| f.file_name().to_string_lossy().ends_with(&suffix))
+        .map(|f| f.path())
 }
 
 /// The user or assistant text of one session line. Tool results and tool calls are left out.
@@ -167,9 +174,24 @@ fn transcript_text(line: &str) -> Option<String> {
     message_of(line).map(|(_, text)| text)
 }
 
+fn session_files(home: &Path) -> Vec<PathBuf> {
+    super::jsonl_files(&sessions_root(home), 1)
+}
+
+/// The header of a session file names its cwd.
+fn found(path: &Path) -> Option<Found> {
+    let (session, cwd) = read_session(path)?;
+    Some(Found { folder: cwd?, session })
+}
+
 fn parse_session(path: &Path) -> Option<AgentSession> {
+    read_session(path).map(|(session, _)| session)
+}
+
+fn read_session(path: &Path) -> Option<(AgentSession, Option<PathBuf>)> {
     let lines = super::read_head(path);
     let header: Value = serde_json::from_str(lines.first()?).ok()?;
+    let cwd = str_field(&header, "cwd").map(PathBuf::from);
     let id = str_field(&header, "id")?.to_string();
     let messages: Vec<(bool, String)> = lines.iter().skip(1).filter_map(|l| message_of(l)).collect();
     let named = lines.iter().rev().filter_map(|l| serde_json::from_str::<Value>(l).ok()).find(|v| v.get("type").and_then(Value::as_str) == Some("session_info"));
@@ -177,7 +199,7 @@ fn parse_session(path: &Path) -> Option<AgentSession> {
         .and_then(|v| str_field(&v, "name").map(str::to_string))
         .or_else(|| messages.iter().find(|(user, _)| *user).map(|(_, t)| t.clone()))
         .map(|t| super::clip(&t));
-    (!messages.is_empty()).then(|| AgentSession {
+    let session = AgentSession {
         kind: AgentKind::Pi,
         id,
         title,
@@ -185,7 +207,8 @@ fn parse_session(path: &Path) -> Option<AgentSession> {
         updated_at_ms: super::modified_at_ms(path).unwrap_or(0),
         turns: messages.iter().filter(|(user, _)| *user).count() as u32,
         path: path.to_path_buf(),
-    })
+    };
+    (!messages.is_empty()).then_some((session, cwd))
 }
 
 fn sessions(home: &Path, cwd: &Path) -> Vec<AgentSession> {

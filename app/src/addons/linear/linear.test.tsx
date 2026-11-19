@@ -5,7 +5,8 @@ import type { Frame, Snapshot, Worktree } from "../../types";
 
 vi.mock("../../api", async (importOriginal) => (await import("../../test-api")).mockApi(await importOriginal<typeof import("../../api")>(), vi.fn(() => Promise.resolve(null))));
 
-const { applyFrame, getState, setState } = await import("../../store");
+const { getState, setState } = await import("../../store");
+const { applyFrame } = await import("../../daemonSync");
 const { RightSidebar } = await import("../../RightSidebar");
 const { WorktreeLinks } = await import("../../WorktreeLines");
 const { WorktreePreview } = await import("../../WorktreePreview");

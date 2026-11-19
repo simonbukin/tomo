@@ -6,7 +6,8 @@ import { decodeBase64, rpcParsed } from "./api";
 import { focusPane, runAction, wakePane } from "./actions";
 import { findAction } from "./keys";
 import { paneSnapshotSchema } from "./schemas";
-import { failQuietly, getState, keyBindings, useStore } from "./store";
+import { failQuietly, getState, useStore } from "./store";
+import { keyBindings } from "./bindings";
 import { registerTerminal } from "./terminals";
 import { useResolvedTheme, xtermTheme } from "./theme";
 import type { Id } from "./types";
@@ -16,12 +17,12 @@ const HIDE_CURSOR = "\x1b[?25l";
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn"]);
 
 /** A key press wakes the agent, and is not sent. A modifier alone, a Cmd chord, and an app shortcut do not wake it. */
-export function wakesOnKey(e: Pick<KeyboardEvent, "key" | "metaKey">): boolean {
+function wakesOnKey(e: Pick<KeyboardEvent, "key" | "metaKey">): boolean {
   return !MODIFIERS.has(e.key) && !e.metaKey;
 }
 
 /** A click wakes the agent; a drag that selects text does not. */
-export const CLICK_SLOP_PX = 4;
+const CLICK_SLOP_PX = 4;
 
 /**
  * The pane of a sleeping agent: its terminal as it was, in a read-only xterm that you can scroll, select, copy,

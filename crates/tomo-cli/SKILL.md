@@ -41,6 +41,7 @@ Your pane has these variables:
 | Tabs | `tomo tab list`, `tomo tab create` |
 | Pull requests | `tomo pr [W]`, `tomo reviews`, `tomo review-open <repo> <number>` |
 | Other machines | `tomo machine list`, `tomo machine add <name> <ssh target>`, `tomo space new [folder] --machine M`, `tomo machine update M`. An id such as `studio/83e9…` is on machine `studio`; a call with it goes there. `tomo connect` is what the other machine runs over SSH |
+| Ports of another machine | `tomo port forward <port> [--space S]` prints an address on this Mac for a server in a space on another machine, `tomo port list`, `tomo port stop <port> [--space S]` |
 | What gets used | `tomo insights` (summary), `tomo insights events --name 'menu.*'`, `tomo insights sql "SELECT …"` (table `events`: at_ms, name, source, props JSON) |
 | Other | `tomo repo list`, `tomo sessions`, `tomo kill <pid>`, `tomo hook`, `tomo hooks log`, `tomo integrations status`, `tomo config check`, `tomo daemon status`, `tomo checkpoint resolve <id>`, `tomo skill` |
 

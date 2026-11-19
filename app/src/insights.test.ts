@@ -7,7 +7,7 @@ describe("insight events", () => {
   it("keep short words as props and drop a path or a long text", () => {
     const e = insightEvent("command.ran", { command: "new_tab", via: "/Users/me/code" }, 5);
     expect(e).toEqual({ at_ms: 5, name: "command.ran", source: "app", props: { command: "new_tab" } });
-    expect(insightEvent("mod.toggled", { mod: "clock", on: false }, 1).props).toEqual({ mod: "clock", on: false });
+    expect(insightEvent("inspector.section", { section: "git", open: false }, 1).props).toEqual({ section: "git", open: false });
   });
 
   it("name a view change and each setting change, never an id", () => {

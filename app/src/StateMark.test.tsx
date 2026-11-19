@@ -1,6 +1,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { cellsPath, LIT, StateMark } from "./StateMark";
+import { StateMark } from "./StateMark";
+import { cellsPath, LIT } from "./stateMarkCells";
 
 afterEach(cleanup);
 

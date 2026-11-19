@@ -31,15 +31,52 @@ describe("the amber edge of a worktree card", () => {
   });
 });
 
-describe("the repository list on Home", () => {
-  it("keeps every cell in its column when a repository has no avatar", async () => {
+describe("Home with no search", () => {
+  const open = { ...wt, tab_count: 1, last_active_ms: 1 } as Worktree;
+  const shut = { ...wt, id: "w2", name: "attic", tab_count: 0, last_active_ms: 1 } as Worktree;
+
+  it("shows what needs you, the open spaces, and the closed ones, in that order", async () => {
     const { Home } = await import("./Home");
-    setState({ repos: [{ id: "r1", path: "/src/acme", name: "acme", exists: true, remote_url: null }] as never });
+    setState({ repos: [{ id: "r1", path: "/src/acme", name: "acme", exists: true, remote_url: null }] as never, worktrees: [open, shut], agents: { p1: asking }, attention: [] });
     render(<Home />);
-    const head = document.querySelector(".repo-list-head");
-    const rows = [...document.querySelectorAll(".repo-list-row")];
-    expect(rows.length).toBeGreaterThan(0);
-    rows.forEach((row) => expect(row.children.length).toBe(head?.children.length));
-    expect(rows[0].querySelector(".name")?.textContent).toContain("acme");
+    const sections = [...document.querySelectorAll(".home-sec")].map((el) => el.id);
+    expect(sections.slice(0, 3)).toEqual(["home-since", "home-spaces", "home-reopen"]);
+    expect(document.querySelector("#home-since .since-text")?.textContent).toBe("Claude needs you");
+    expect([...document.querySelectorAll("#home-spaces .space-line-name")].map((n) => n.textContent)).toEqual(["storybook"]);
+    expect([...document.querySelectorAll("#home-reopen .reopen-chip-name")].map((n) => n.textContent)).toEqual(["attic"]);
+  });
+
+  it("shows the overview to a person with loose spaces and no repository", async () => {
+    const { Home } = await import("./Home");
+    setState({ repos: [], worktrees: [{ ...open, repo_id: "loose" } as Worktree], agents: {}, attention: [] });
+    render(<Home />);
+    expect(document.querySelector("#home-spaces .space-line-name")?.textContent).toBe("storybook");
+    expect(document.body.textContent).not.toContain("No repositories yet.");
+  });
+
+  it("keeps the mark of the summary while the person searches, and sets it when the person leaves Home", async () => {
+    const { Home } = await import("./Home");
+    const { act, fireEvent } = await import("@testing-library/react");
+    const { setUi } = await import("./store");
+    setState({ repos: [{ id: "r1", path: "/src/acme", name: "acme", exists: true, remote_url: null }] as never, worktrees: [open, shut], agents: {}, attention: [], ui: { ...getState().ui, view: "home", homeSeenMs: 5 } });
+    render(<Home />);
+    fireEvent.change(document.querySelector<HTMLInputElement>(".home-search input")!, { target: { value: "story" } });
+    expect(document.querySelector("#home-since")).toBeNull();
+    expect(getState().ui.homeSeenMs).toBe(5);
+    act(() => setUi({ view: "worktree", activeWorktreeId: "w1" }));
+    expect(getState().ui.homeSeenMs).toBeGreaterThan(5);
+  });
+
+  it("moves the focus down the rows with the arrow keys", async () => {
+    const { Home } = await import("./Home");
+    const { fireEvent } = await import("@testing-library/react");
+    setState({ repos: [{ id: "r1", path: "/src/acme", name: "acme", exists: true, remote_url: null }] as never, worktrees: [open, shut], agents: {}, attention: [] });
+    render(<Home />);
+    const search = document.querySelector<HTMLInputElement>(".home-search input")!;
+    search.focus();
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    expect(document.activeElement?.classList.contains("space-line")).toBe(true);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(document.activeElement?.classList.contains("reopen-chip")).toBe(true);
   });
 });

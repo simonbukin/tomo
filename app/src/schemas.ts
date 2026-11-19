@@ -128,6 +128,8 @@ export const notificationSettingsSchema = z.object({
     sounds: z.boolean()
 });
 
+export const predictiveEchoSchema = z.union([z.literal("off"), z.literal("auto"), z.literal("always")]);
+
 export const issueLevelSchema = z.union([z.literal("warning"), z.literal("error")]);
 
 export const coreActivitySchema = z.union([z.literal("agent_started"), z.literal("agent_waiting"), z.literal("agent_exited"), z.literal("checkpoint_created"), z.literal("checkpoint_resolved"), z.literal("state_changed"), z.literal("tags_changed"), z.literal("archived"), z.literal("restored"), z.literal("hook_failed")]);
@@ -255,14 +257,6 @@ export const themeFileSchema = z.object({
     builtin: z.boolean()
 });
 
-export const modFileSchema = z.object({
-    name: z.string(),
-    label: z.string(),
-    about: z.string(),
-    source: z.string(),
-    builtin: z.boolean()
-});
-
 export const diagnosticSchema = z.object({
     at_ms: z.number(),
     level: diagnosticLevelSchema,
@@ -295,6 +289,10 @@ export const fileWrittenSchema = z.object({
     version: z.string(),
     mtime_ms: z.number()
 });
+
+export const forwardStateSchema = z.union([z.literal("starting"), z.literal("on"), z.literal("waiting"), z.literal("failed")]);
+
+export const forwardViaSchema = z.union([z.literal("line"), z.literal("ssh")]);
 
 export const fsEntrySchema = z.object({
     name: z.string(),
@@ -522,6 +520,22 @@ export const paneSnapshotSchema = z.object({
     data_base64: z.string()
 });
 
+export const portForwardSchema = z.object({
+    machine: z.string(),
+    worktree_id: z.string(),
+    remote_port: z.number(),
+    local_port: z.number().nullable(),
+    state: forwardStateSchema,
+    via: forwardViaSchema.nullable(),
+    problem: z.string().nullable(),
+    url: z.string().nullable()
+});
+
+export const portForwardedSchema = z.object({
+    url: z.string(),
+    local_port: z.number()
+});
+
 export const prStatusResultSchema = z.object({
     available: z.boolean(),
     reason: z.string().nullable(),
@@ -551,7 +565,7 @@ export const reviewOpenedSchema = z.object({
     created: z.boolean()
 });
 
-export const reviewWhySchema = z.union([z.literal("requested"), z.literal("new_commits"), z.literal("team_requested"), z.literal("approved"), z.literal("reviewed"), z.literal("other")]);
+export const reviewWhySchema = z.union([z.literal("requested"), z.literal("new_commits"), z.literal("team_requested"), z.literal("approved"), z.literal("reviewed"), z.literal("other"), z.literal("mine"), z.literal("merged")]);
 
 export const rpcErrorSchema = z.object({
     code: errorCodeSchema,
@@ -561,6 +575,18 @@ export const rpcErrorSchema = z.object({
 export const runtimeActivitySchema = z.literal("endpoint_discovered");
 
 export const runtimeProtocolSchema = z.union([z.literal("http"), z.literal("https"), z.literal("tcp")]);
+
+export const scannedSessionSchema = z.object({
+    kind: agentKindSchema,
+    session_id: z.string(),
+    folder: z.string(),
+    folder_exists: z.boolean(),
+    title: z.string().nullable(),
+    branch: z.string().nullable(),
+    updated_at_ms: z.number(),
+    turns: z.number(),
+    worktree_id: z.string().nullable()
+});
 
 export const searchTargetSchema = z.union([z.object({
         "kind": z.literal("file"),
@@ -594,6 +620,7 @@ export const runtimeEndpointSchema = z.object({
     probing: z.boolean(),
     host: z.string(),
     port: z.number(),
+    all_interfaces: z.boolean().optional(),
     label: z.string().nullable(),
     discovered_at_ms: z.number(),
     source: paneSourceSchema.nullable()
@@ -634,13 +661,13 @@ export const machineSchema = z.object({
     rtt_ms: z.number().optional()
 });
 
-export const spaceKindSchema = z.union([z.literal("worktree"), z.literal("loose")]);
-
 export const spawnResultSchema = z.object({
     pane: paneSchema,
     tab: tabSchema,
     agent: agentPresenceSchema.nullable()
 });
+
+export const spaceKindSchema = z.union([z.literal("worktree"), z.literal("loose")]);
 
 export const townSchema = z.object({
     slug: z.string(),
@@ -751,7 +778,8 @@ export const configSchema = z.object({
     agents: z.any(),
     hooks: z.array(hookDefSchema),
     notifications: notificationSettingsSchema,
-    sleep_after_minutes: z.number()
+    sleep_after_minutes: z.number(),
+    predictive_echo: predictiveEchoSchema
 });
 
 export const searchHitSchema = z.object({
@@ -794,7 +822,12 @@ export const reviewPrSchema = z.object({
     additions: z.number(),
     deletions: z.number(),
     activity_ms: z.number(),
-    tickets: z.array(z.string())
+    tickets: z.array(z.string()),
+    approvals: z.number(),
+    comments: z.number(),
+    conflicts: z.boolean(),
+    created_ms: z.number(),
+    merged_ms: z.number().nullable()
 });
 
 export const snapshotSchema = z.object({
@@ -812,7 +845,14 @@ export const snapshotSchema = z.object({
     attention: z.array(attentionItemSchema),
     resources: z.array(worktreeResourcesSchema),
     machines: z.array(machineSchema).optional(),
+    forwards: z.array(portForwardSchema).optional(),
     ui_state: z.unknown()
+});
+
+export const spaceImportedSchema = z.object({
+    worktree: worktreeSchema,
+    created: z.boolean(),
+    spawn: spawnResultSchema
 });
 
 export const townHistorySchema = z.object({
@@ -988,11 +1028,6 @@ export const eventSchema = z.union([z.object({
             themes: z.array(themeFileSchema)
         })
     }), z.object({
-        "event": z.literal("mods_changed"),
-        "data": z.object({
-            mods: z.array(modFileSchema)
-        })
-    }), z.object({
         "event": z.literal("diagnostic"),
         "data": z.object({
             diagnostic: diagnosticSchema
@@ -1012,6 +1047,11 @@ export const eventSchema = z.union([z.object({
         "event": z.literal("machines_changed"),
         "data": z.object({
             machines: z.array(machineSchema)
+        })
+    }), z.object({
+        "event": z.literal("ports_changed"),
+        "data": z.object({
+            forwards: z.array(portForwardSchema)
         })
     }), z.object({
         "event": z.literal("search_results"),

@@ -2,6 +2,7 @@ import { Menu } from "@base-ui/react/menu";
 import { Check, ChevronRight } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { cx, type WithClassName } from "./cx";
+import { tidySeparators } from "./menuItems";
 
 /** Declarative menu description. Rendering always goes through the Base UI menu parts. */
 export type MenuItem =
@@ -102,15 +103,6 @@ export function DropdownMenuSub({ label, icon, disabled, children }: { label: Re
       </Menu.Portal>
     </Menu.SubmenuRoot>
   );
-}
-
-/** Drops separators at the ends and runs of separators, so a list can leave out items without fixing its dividers. */
-export function tidySeparators(items: MenuItem[]): MenuItem[] {
-  const isSep = (it: MenuItem | undefined) => !!it && "separator" in it;
-  const kept = items.filter((it, i) => !isSep(it) || !isSep(items[i + 1]));
-  const start = kept.findIndex((it) => !isSep(it));
-  const end = kept.length - [...kept].reverse().findIndex((it) => !isSep(it));
-  return start < 0 ? [] : kept.slice(start, end);
 }
 
 /** Renders a declarative item list with the menu parts above. Accepts a function so items are computed when the menu opens. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL, greeting, repoSummaries, sameScope, scopeTitle, scopeWorktrees, statusLine, tally, type Tally } from "./homeScope";
+import { ALL, machineSpaces, sameScope, scopeTitle, scopeWorktrees, statusLine, tally, type Tally } from "./homeScope";
 import type { AppRow } from "./appsModel";
 import type { QueryContext } from "./homeQuery";
 import type { AgentPresence, AgentState, HomeScope, Repo, Worktree } from "./types";
@@ -100,39 +100,6 @@ describe("tally", () => {
   });
 });
 
-describe("repoSummaries", () => {
-  const repos = [repo("r1", { name: "tomo" }), repo("r2", { name: "labor" }), repo("r3", { name: "quiet" })];
-  const list = [wt({ id: "a", repo_id: "r1", last_active_ms: 100 }), wt({ id: "b", repo_id: "r2", last_active_ms: 900 })];
-
-  it("orders repositories by most recent activity", () => {
-    expect(repoSummaries(list, repos, ctx()).map((r) => r.repo.name)).toEqual(["labor", "tomo", "quiet"]);
-  });
-
-  it("keeps a repository that has no worktrees", () => {
-    const quiet = repoSummaries(list, repos, ctx()).find((r) => r.repo.name === "quiet");
-    expect(quiet).toMatchObject({ worktrees: 0, agents: 0, lastActiveMs: null });
-  });
-
-  it("counts each repository separately", () => {
-    const summaries = repoSummaries(list, repos, ctx({ agents: [agent("a", "working")] }));
-    expect(summaries.find((r) => r.repo.name === "tomo")).toMatchObject({ worktrees: 1, agents: 1 });
-    expect(summaries.find((r) => r.repo.name === "labor")).toMatchObject({ worktrees: 1, agents: 0 });
-  });
-});
-
-describe("greeting", () => {
-  it("changes with the hour", () => {
-    expect(greeting(2)).toBe("Still up.");
-    expect(greeting(9)).toBe("Good morning.");
-    expect(greeting(14)).toBe("Good afternoon.");
-    expect(greeting(21)).toBe("Good evening.");
-  });
-
-  it("covers every hour of the day", () => {
-    for (let h = 0; h < 24; h++) expect(greeting(h)).toMatch(/\.$/);
-  });
-});
-
 describe("statusLine", () => {
   const t = (over: Partial<Tally> = {}): Tally => ({ worktrees: 0, agents: 0, apps: 0, attention: 0, lastActiveMs: null, ...over });
 
@@ -159,5 +126,29 @@ describe("scopeTitle", () => {
     expect(scopeTitle(ALL, repos)).toBe("all work");
     expect(scopeTitle({ kind: "repo", repoId: "r1" }, repos)).toBe("tomo");
     expect(scopeTitle({ kind: "tag", tag: "design" }, repos)).toBe("#design");
+  });
+});
+
+describe("machineSpaces", () => {
+  const studio = { name: "studio", target: "you@studio", state: "connected", problem: null, host_name: null, version: null } as never;
+
+  it("puts this Mac first, then each machine, with only the open spaces of each", () => {
+    const list = [wt({ id: "a", tab_count: 1 }), wt({ id: "shut" }), wt({ id: "studio/b", tab_count: 2 }), wt({ id: "gone", tab_count: 1, archived_at_ms: 5 })];
+    const groups = machineSpaces(list, [studio], ctx());
+    expect(groups.map((g) => [g.machine?.name ?? null, g.open.map((w) => w.id)])).toEqual([[null, ["a"]], ["studio", ["studio/b"]]]);
+  });
+
+  it("keeps a machine with no open space, so its state still shows", () => {
+    expect(machineSpaces([], [studio], ctx()).map((g) => g.open.length)).toEqual([0, 0]);
+  });
+
+  it("puts a space that needs you first, then a failed one, a working one, a finished one, then the most recent", () => {
+    const list = ["quiet", "done", "busy", "dead", "asks"].map((id, i) => wt({ id, tab_count: 1, last_active_ms: i }));
+    const agents = [agent("done", "done"), agent("busy", "working"), agent("dead", "dead"), agent("asks", "waiting")];
+    expect(machineSpaces(list, [], ctx({ agents }))[0].open.map((w) => w.id)).toEqual(["asks", "dead", "busy", "done", "quiet"]);
+  });
+
+  it("counts the space on screen as open while its first tab starts", () => {
+    expect(machineSpaces([wt({ id: "new" })], [], ctx(), "new")[0].open.map((w) => w.id)).toEqual(["new"]);
   });
 });

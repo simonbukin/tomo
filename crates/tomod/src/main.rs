@@ -15,6 +15,7 @@ mod login_env;
 mod machines;
 mod monitor;
 mod moves;
+mod ports;
 mod procs;
 mod program_status;
 mod providers;
@@ -29,7 +30,6 @@ mod subagents;
 mod sync;
 mod system;
 mod term_modes;
-mod mods;
 mod themes;
 mod user_files;
 mod trail;
@@ -154,7 +154,6 @@ async fn run(args: Args) -> Result<()> {
     tokio::spawn(features::editor_pane::watch(daemon.clone()));
     tokio::spawn(settings::watch(daemon.clone()));
     tokio::spawn(themes::watch(daemon.clone()));
-    tokio::spawn(mods::watch(daemon.clone()));
 
     let mut sigterm = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     tokio::select! {
@@ -162,6 +161,7 @@ async fn run(args: Args) -> Result<()> {
         _ = tokio::signal::ctrl_c() => tracing::info!("interrupted"),
         _ = sigterm.recv() => tracing::info!("terminated"),
     }
+    ports::stop_all(&daemon).await;
     match daemon.kill_panes_on_stop.load(std::sync::atomic::Ordering::SeqCst) {
         true => daemon.shutdown(),
         false => daemon.detach_panes(),

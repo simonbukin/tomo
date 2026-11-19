@@ -156,7 +156,12 @@ impl Mirror {
                 self.panes.retain(|p| p.worktree_id != worktree_id || kept.contains(&p.id));
                 self.tabs.retain(|t| t.worktree_id != worktree_id);
                 self.tabs.extend(tabs.iter().cloned());
-                vec![Forward(Event::TabsChanged { worktree_id, tabs })]
+                // The daemon there sends no `worktrees_changed` for a tab change, but a space here shows its count.
+                let counts = (tabs.len(), kept.len());
+                let space = self.worktrees.iter_mut().find(|w| w.id == worktree_id).filter(|w| (w.tab_count, w.pane_count) != counts);
+                let recount = space.map(|w| (w.tab_count, w.pane_count) = counts).is_some();
+                let tabs_event = Forward(Event::TabsChanged { worktree_id, tabs });
+                if recount { vec![tabs_event, Effect::Worktrees] } else { vec![tabs_event] }
             }
             Event::PaneChanged { pane } => {
                 upsert(&mut self.panes, pane.clone(), |a, b| a.id == b.id);
@@ -203,11 +208,11 @@ impl Mirror {
             | Event::Notice { .. }) => vec![Forward(e)],
             Event::ConfigChanged { .. }
             | Event::ThemesChanged { .. }
-            | Event::ModsChanged { .. }
             | Event::SystemStats { .. }
             | Event::Diagnostic { .. }
             | Event::SearchResults { .. }
-            | Event::MachinesChanged { .. } => vec![],
+            | Event::MachinesChanged { .. }
+            | Event::PortsChanged { .. } => vec![],
             other => match addon(&mut self.addons, &other) {
                 Relay::Forward => vec![Forward(other)],
                 Relay::Drop => vec![],
@@ -281,6 +286,32 @@ mod tests {
         assert_eq!(forged["pane_id"], "studio/attic/0123456789ab", "an id that names a third machine still goes back to studio");
     }
 
+    #[test]
+    fn a_scanned_session_keeps_its_session_id_and_its_space_gets_the_machine() {
+        let scanned = |session_id: &str, worktree_id: Option<&str>| ScannedSession {
+            kind: AgentKind::Claude,
+            session_id: session_id.into(),
+            folder: "/srv/app".into(),
+            folder_exists: true,
+            title: None,
+            branch: None,
+            updated_at_ms: 1,
+            turns: 1,
+            worktree_id: worktree_id.map(str::to_string),
+        };
+        let list = vec![scanned("3b61d147-77c7-4d71-9108-80a0ee8d8b42", Some("0123456789ab")), scanned("0123456789ab", None), scanned("ses_0123456789abAbCdEfGhIjKlMn", None)];
+        let mut v = serde_json::to_value(&list).unwrap();
+        prefix_ids(&mut v, "studio");
+        let back: Vec<ScannedSession> = serde_json::from_value(v).unwrap();
+        assert_eq!(back[0].worktree_id.as_deref(), Some("studio/0123456789ab"));
+        let ids: Vec<&str> = back.iter().map(|s| s.session_id.as_str()).collect();
+        assert_eq!(ids, ["3b61d147-77c7-4d71-9108-80a0ee8d8b42", "0123456789ab", "ses_0123456789abAbCdEfGhIjKlMn"], "even a session id with the shape of a Tomo id");
+        let mut call = json!({ "method": "space_import", "params": { "kind": "claude", "session_id": "0123456789ab", "folder": "/srv/app" } });
+        let before = call.clone();
+        strip_ids(&mut call, "studio");
+        assert_eq!(call, before);
+    }
+
     fn pane(id: &str, wid: &str) -> Pane {
         serde_json::from_value(json!({
             "id": id, "tab_id": "t", "worktree_id": wid, "title": "", "user_title": null, "cwd": "/", "cols": 80, "rows": 24,
@@ -320,6 +351,27 @@ mod tests {
         m.apply(Event::TabsChanged { worktree_id: "studio/w1".into(), tabs: vec![tab] }, 0, |_, _| Relay::Forward);
         let ids: Vec<&str> = m.panes.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, ["studio/p2", "studio/p3"], "p1 left its tab; p3 is in another space");
+    }
+
+    #[test]
+    fn a_tab_change_updates_the_tab_count_of_the_space() {
+        let space: Worktree = serde_json::from_value(json!({
+            "id": "studio/w1", "repo_id": "", "kind": "loose", "path": "/x", "name": "x", "branch": null, "head": "",
+            "detached": false, "is_main": false, "exists": true, "git": null, "metadata": { "display_name": null, "tags": [] },
+            "last_active_ms": null, "first_seen_ms": 1, "archived_at_ms": null, "archiving": false, "tab_count": 0, "pane_count": 0
+        }))
+        .unwrap_or_else(|e| panic!("worktree fixture: {e}"));
+        let mut m = Mirror { worktrees: vec![space], ..Mirror::default() };
+        let tab: Tab = serde_json::from_value(json!({
+            "id": "studio/t1", "worktree_id": "studio/w1", "title": "", "position": 0, "active_pane_id": null, "is_active": true, "pinned": false,
+            "layout": { "type": "leaf", "pane_id": "studio/p1" }
+        }))
+        .unwrap_or_else(|e| panic!("tab fixture: {e}"));
+        let effects = m.apply(Event::TabsChanged { worktree_id: "studio/w1".into(), tabs: vec![tab.clone()] }, 0, |_, _| Relay::Forward);
+        assert!(matches!(effects.as_slice(), [Effect::Forward(_), Effect::Worktrees]));
+        assert_eq!((m.worktrees[0].tab_count, m.worktrees[0].pane_count), (1, 1));
+        let again = m.apply(Event::TabsChanged { worktree_id: "studio/w1".into(), tabs: vec![tab] }, 0, |_, _| Relay::Forward);
+        assert_eq!(again.len(), 1, "no new list when the count is the same");
     }
 
     #[test]

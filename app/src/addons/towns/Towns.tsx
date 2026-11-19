@@ -296,7 +296,3 @@ function TownCard({ hover, style, onEnter, onLeave, worktreeName, openWorktree }
     </div>
   );
 }
-
-export function townBySlug(slug: string): Town | undefined {
-  return ALL.find((t) => t.slug === slug);
-}

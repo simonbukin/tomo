@@ -33,8 +33,15 @@ ticker of a working agent, which keeps to one line (see "Glyph motion"). The hov
 shows everything. Both use the rules in `app/src/rowModel.ts` (pure
 functions) and the line components in `app/src/WorktreeLines.tsx`.
 
-The row has three columns: the 9px mark at x=14, the text at x=32, and the
-links, right-aligned 12px in. Every height is a multiple of 4:
+The row says who at the left and the state at the right ("option E"). It has
+four columns: the lead column (the space avatar on the name line, the program
+icon of each agent on its agent line), one text edge for every name, branch
+and line, the links, and a trail column as wide as the lead column that holds
+every state mark: of the space, of each agent, and of each subagent. So the
+state of the whole sidebar reads down one column at the right. The avatar has
+no badge. The look sets the measures (herdr: lead centre 25px, text 44px,
+trail centre 26px from the right; slab: 23, 41 and 22). Every height is a
+multiple of 4:
 
 1. The name line (20px): the row mark, the name, the main star, and at the
    right the links that addons give, such as pull requests and Linear
@@ -51,8 +58,11 @@ links, right-aligned 12px in. Every height is a multiple of 4:
    - problems: an archive in progress, an operation that failed (archive,
      restore, rename; a click dismisses it), a checkpoint that asks for a
      review, and a folder that is not on disk.
-   - agents: one line for each agent that has something to say, then every
-     subagent of it one level in (its 6px mark at x=32, its task at x=48).
+   - agents: one line for each agent that has something to say, then its
+     subagents one level in, behind a thin guide, with their marks in the
+     trail column. A closed space folds its subagents into `· N subagents`,
+     but a subagent that needs you or crashed stays visible. The open space
+     shows every subagent.
      An idle or sleeping agent has no line, because the row mark says it.
      The line shows the kind (`claude`) and only the words that the mark
      cannot say: what a working agent does now (the ticker), the question
@@ -86,22 +96,83 @@ and app lines are the same line groups as the sidebar row
 board card shows the name, the repo, the lines, then `+12 −4` when the diff
 is not empty.
 
-## Activity view
+## The sidebar is the inbox
 
-`app/src/Activity.tsx` is the fourth view (`home`, `worktree`, `towns`,
-`activity`). The sidebar `History` button and the palette command
-`Activity` open it. The header holds `activity`, the filter
-(`All | Needs me | This worktree`). Usage lives in the bottom strip, not
-here. The list groups events by day (`today`, `yesterday`, `Mon 14 Sep`) with
-`.section-label` headings and 30 px rows: time, who (agent with process
-icon, action label, `You`, or the worktree), title, detail, and text-button
-actions derived from the event kind (`Open App`, `Go to Claude`, `Logs`,
-`Restart`, `Resolve`, `Restore`).
+The sidebar has one destination, Home, and then the spaces. There is no
+Activity, Agents, Apps, or Reviews page: Home and this group take their
+place (see "Home" below).
 
-The store loads 200 events with `activity_list` when the view opens,
-prepends `activity_added` events, and keeps at most 500 in memory. `load
-more` pages with `before_ms`. Every daemon call fails soft: an empty list,
-no toast.
+- **Needs you.** A group at the top of the space list, above the pinned
+  spaces, this Mac, and the other machines, holds each space that needs the
+  person: an agent or subagent that waits, a dead agent that nobody saw, a
+  crash that nobody viewed, or an open checkpoint. Waiting comes first, then
+  crashes, then reviews; in each kind the longest wait comes first, so a new
+  item does not push the others down. A waiting agent waits from the time of
+  its open `waiting` item, also after the person viewed it, because each
+  report of the agent changes `updated_at_ms`. A space of another machine shows
+  `on <machine>`. A space in the group is not repeated below. The group hides
+  when it is empty.
+- **Jump.** `next_needs_you` (`mod+j`) opens the next space of the group and
+  focuses the agent that waits, else the dead agent that nobody saw. The
+  focus marks that agent as seen, so its space leaves the group. After the
+  last space, the jump goes back to the first.
+  The palette has it as "Next space that needs you".
+- **Dock badge.** The app shows the count of the group on its dock icon, and
+  clears it at 0.
+
+## Home
+
+Home answers "where was I". The global views are `home`, `worktree`, and
+`settings`, and the views of addons. Activity, Agents, and Apps are not
+views: their data shows on Home, on the rows, and in the palette. A saved
+`view` that is not a view now opens Home.
+
+With no search, no filter, and no scope, Home shows these sections, in this
+order (`app/src/HomeOverview.tsx`). Loose spaces are enough: Home shows
+`No repositories yet.` only when there is no repository and no active space.
+
+1. **Since you left.** `now` lists what needs you and what ended without
+   you: waiting agents, open checkpoints, crashes, finished turns, and agents
+   that died unseen. The worst comes first: needs you, failed, finished. Then
+   come the news after the mark, the newest first: the events whose kind view
+   has `since: true` (`hook_failed`, `action_crashed`, `pr_merged`), and the
+   lines of the `homeSince` addon slot. The head shows the counts. Six lines
+   show, then `show N more`. With nothing to show, one line says
+   `Nothing new since 14:02.` A click goes to the pane, the space, the
+   address, or a section of Home.
+2. **Spaces.** The open spaces of this Mac, then of each machine, with the
+   state of each machine. A machine with no open space still has its head.
+   In a machine, a space that needs you comes first, then failed, working,
+   finished, then the most recently used. A row is one line: the avatar with
+   the lead mark, the name, the repo and the branch, what the lead agent
+   does (`Claude needs you`), the links, and the age.
+3. **Reopen.** The six most recently used closed spaces, and `all N closed`,
+   which opens the Reopen mode of ⌘N. `import a session` opens the Import
+   mode, with the number of sessions that `session_scan` finds on this Mac.
+4. **The sections of addons** (`homeSections`), such as the pull requests of
+   the GitHub addon. See [features/github.md](features/github.md#reviews).
+
+The mark of the summary is `homeSeenMs` in UI state. Tomo sets it when the
+person leaves Home (`setUi` changes `view` from `home`) and when the window
+loses focus. A search or a scope inside Home hides the overview and does not
+move the mark. While Home shows, the mark stays the same, so a line does not
+leave while a person reads it. When the window gets focus back after 60 s or
+more, the summary starts from the moment that it lost focus. With no mark yet, the summary looks back 12 h. The
+pure rules are in `app/src/sinceYouLeft.ts` with unit tests.
+
+A search, a filter, or a scope (a repo or a tag) shows the list or the board
+of worktrees as before. Up and Down move the focus between the rows of Home,
+Home and End go to the first and the last row, and Down in the search field
+goes to the first row (`app/src/listKeys.ts`). Enter opens the row.
+
+The palette keeps `Since you left` (the command `activity`) and
+`Pull requests to review` (`reviews`). Each opens Home at its section.
+`tomo activity` prints the events, and the palette search finds an activity
+detail.
+
+The store loads 200 events with `activity_list` when Home opens, prepends
+`activity_added` events, and keeps at most 500 in memory. Every daemon call
+fails soft: an empty list, no toast.
 
 ## New worktree dialog
 
@@ -287,8 +358,8 @@ with no count of the rest.
 `agentStatus` maps agent states onto it. `activityStatus` in
 `app/src/activityKinds.ts` maps activity kinds onto it through the kind
 registry (see [activity.md](activity.md)). Dense rows (sidebar, Home, tabs, checkpoint banner) draw the
-square `.state` mark from `StateMark` or `dotClass(status)`. Text surfaces (Activity rows,
-palette hints) print `GLYPH[status]`. Do not add a glyph
+square `.state` mark from `StateMark` or `dotClass(status)`. Text surfaces (palette hints) print
+`GLYPH[status]`. Do not add a glyph
 or a status color for one feature.
 
 ## Hover previews
@@ -316,7 +387,7 @@ to a toast and not to Activity. A dismissed toast never resolves attention.
 
 A new attention item goes through `attentionDelivery` in
 `app/src/notifyRoute.ts`. The in-app indicators (sidebar dot or rail `◉`,
-tab dot, Activity count) always render from state:
+tab dot, the Home count in the rail) always render from state:
 
 | Tomo window | Crash | Waiting agent | Human checkpoint |
 |-------------|-------|---------------|------------------|
@@ -408,8 +479,8 @@ provider and the Tauri drop listener are in `terminalHooks.ts`.
 `MenuItems` renders the declarative `MenuItem[]` shape that `menus.ts`
 builds. Pass a function so the items are computed when the menu opens.
 `AnchoredMenu` opens a menu at a point or next to an element; `MenuHost.tsx`
-uses it for every `openMenu(e, items)` call and puts focus back where it was,
-a terminal included. It renders a zero-size hidden `Menu.Trigger` at the
+uses it for every `openMenu(e, items)` call from `contextMenu.ts` and puts
+focus back where it was, a terminal included. It renders a zero-size hidden `Menu.Trigger` at the
 anchor on purpose: Base UI registers a root menu's floating node through its
 trigger, and a root without one closes itself (reason `sibling-open`) as soon
 as a submenu opens.
@@ -418,16 +489,20 @@ as a submenu opens.
 
 `app/src/styles/tokens.css` holds every token, in the groups `DESIGN.md`
 names: surfaces, text, borders, identity, semantic state, floating, type,
-space, shape, and motion. Sofia Sans is the interface font, Sofia Sans Extra
-Condensed is the display face, and Red Hat Mono is for terminal-adjacent
-text: branches, paths, ids, commands, process rows, and shortcuts. Tomo
-bundles all three. Selection is inversion: `--accent` is the text color.
+space, shape, look, and motion. Sofia Sans is the interface font of slab,
+Geist the interface font of herdr, Sofia Sans Extra Condensed is the
+display face, and Red Hat Mono is for terminal-adjacent text: branches,
+paths, ids, commands, process rows, and shortcuts. Tomo bundles all four.
+The look group holds the shape of the chrome: grounds, selection, heights,
+rules, radii, and pane cards. The selection colors are `--select-bg` and
+`--select-fg`. See "Looks" in [theming.md](theming.md#looks).
 Semantic colors (`--working`, `--waiting`, `--danger`, `--success`) keep their
 meaning everywhere.
 
 Rows and cells are one unit, `--u` (28 px), or two, `--u2`. Text sits
-`--inset` (14 px) in. Spacing inside a cell uses 4, 8, 12, 16, 24. Every
-radius is 0. Motion is 120 or 240 ms on one curve. `--traffic-inset` lives
+`--inset` (14 px) in. Spacing inside a cell uses 4, 8, 12, 16, 24. A
+radius is a token: 0 in slab, 5 to 10 px in herdr. Motion is 120 or
+240 ms on one curve. `--traffic-inset` lives
 in `layout.css`, not in `tokens.css`. Do not add a component token such as
 `--sidebar-row-active-hover-background`. Write local CSS instead.
 
@@ -546,9 +621,10 @@ reduce` no cover is drawn and text changes at once.
   while it refreshes.
 - **Empty.** Use `EmptyState` from `app/src/states.tsx`: one short sentence,
   an optional detail, at most one action. Home shows `No repositories yet.`,
-  `No active worktrees.`, or `No worktrees match.`; Activity shows
-  `No activity yet.` or `Nothing needs you.`; Towns shows
-  `0 / 1681 municipalities unlocked.` The copy lives in `emptyStates.ts`.
+  `No active worktrees.`, or `No worktrees match.` A Home section with
+  nothing in it shows one quiet line, such as `No closed spaces.` Towns shows
+  `0 / 1681 municipalities unlocked.` The copy of the empty states lives in
+  `emptyStates.ts`.
 - **Error.** Show the error on the object that failed. A dialog shows
   `InlineError` above its buttons. A failed archive, restore, or Action run
   puts an `archive failed` problem line with the message on the worktree row
@@ -593,8 +669,9 @@ bottom strip (three sections on the same columns)
   left; `topbar` Actions, the editor button (`Zed` from `editor_command`),
   the Finder button (`reveal_finder`), runtime, and the overflow menu on
   the right). The `+` menu sits after the
-  last tab. For Home, Activity, and Towns, a short view title. Nothing
-  else: usage, metrics, daemon health, and Settings live in the bottom
+  last tab. For Home and the other global views, such as the Towns map, a
+  short view title. Nothing else: usage, metrics, daemon health, and Settings
+  live in the bottom
   strip. The checkpoint banner stays at the top of the middle column.
 - Top-right: only the inspector control.
 - Zoom (Cmd `+`, `-`, `0`) shows `Zoom 110%` in the bottom status slot.
@@ -666,7 +743,7 @@ Each sidebar has three modes (`leftMode`, `rightMode` in UI state):
 | Mode | Left | Right |
 |------|------|-------|
 | open | full tree, 180 to 480 px | inspector sections |
-| minimal | 48 px rail: Home, Activity with the attention count, Towns, one mark per worktree | one icon per inspector section |
+| minimal | 48 px rail: Home with the attention count in its name, one mark per worktree | one icon per inspector section |
 | closed | column width 0 | column width 0 |
 
 - The sidebar control, the shortcut, the View menu, and the palette run
@@ -698,7 +775,7 @@ Each sidebar has three modes (`leftMode`, `rightMode` in UI state):
   file menu: open in pane, open in editor, reveal in finder, copy path, copy
   relative path (`fileMenu` in `menus.ts`).
 - The rail and the open inspector read one table of id, label, and icon in
-  `app/src/sections.tsx`. `SectionLabel` draws each inspector heading: the
+  `app/src/rail.ts`. `SectionLabel` draws each inspector heading: the
   icon, the lowercase label, then the control of the section (`refresh`,
   `show`, or a count). An addon section calls `SectionLabel` with its own
   id, so it gets the icon of its `inspectorSections` entry.
@@ -741,13 +818,12 @@ styles/
   ui.css        primitives, form controls, key caps
   layout.css    shell grid and geometry, top strip, worktree header, tabs, inspector, resize handles
   sidebar.css   left navigation and the minimal rails
-  home.css      list rows and board
+  home.css      the Home sections, list rows, and board
   terminal.css  splits and panes
   ../WorktreeRow.css      the worktree row and its lines, beside Sidebar.tsx and WorktreeLines.tsx
   ../editor/editor.css    editor pane notice bar, compare view, error body
   palette.css   command palette
-  towns.css     Japan map
-  activity.css  activity feed
+  towns.css     Japan map (in addons/towns)
   bottom.css    bottom strip, its previews and popovers, diagnostics
   interaction.css  motion, focus, hit targets, scroll, skeleton, empty and error states
 ```
@@ -760,7 +836,7 @@ styles/
   uses.
 - **Feature** (a plain `.css` file beside the component): the layout and the
   local states that one surface owns. Class names carry a feature namespace:
-  `.wt-*`, `.towns-*`, `.editor-*`, `.activity-*`, `.rail-*`.
+  `.wt-*`, `.towns-*`, `.editor-*`, `.since-*`, `.rail-*`.
 - **The rule:** if a change must reach the whole app, it is a token or a
   shared class. If a change reaches one surface, it is local CSS.
 

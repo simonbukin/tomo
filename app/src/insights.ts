@@ -15,14 +15,13 @@ export const EVENTS = {
   "settings.section": ["section"],
   "inspector.section": ["section", "open"],
   "theme.picked": ["theme"],
-  "mod.toggled": ["mod", "on"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type EventName = keyof typeof EVENTS;
 export type EventProps<N extends EventName> = Partial<Record<(typeof EVENTS)[N][number], string | boolean>>;
 
-/** How a person started something: a key, the palette, a menu, a button, or a mod. */
-export type Via = "key" | "palette" | "menu" | "button" | "mod" | "other";
+/** How a person started something: a key, the palette, a menu, or a button. */
+export type Via = "key" | "palette" | "menu" | "button" | "other";
 
 /** Settings that say how the person works. Ids, widths, orders, and free text are left out. */
 const UI_KEYS: readonly (keyof UiState)[] = ["leftMode", "rightMode", "rightSection", "sidebarSort", "lens", "showMain", "showArchivedInSidebar", "showHiddenRepos"];

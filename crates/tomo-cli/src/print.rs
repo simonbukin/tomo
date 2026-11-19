@@ -266,6 +266,29 @@ pub fn machines(machines: &[Machine], json: bool) {
     });
 }
 
+pub fn port_forwarded(f: &PortForwarded, port: u16, json: bool) {
+    match (json, f.local_port == port) {
+        (true, _) => emit_json(f),
+        (false, true) => println!("{}", f.url),
+        (false, false) => println!("{}  (port {port} is in use here)", f.url),
+    }
+}
+
+pub fn ports(forwards: &[PortForward], json: bool) {
+    if json {
+        return emit_json(&forwards);
+    }
+    if forwards.is_empty() {
+        println!("no forwards");
+    }
+    forwards.iter().for_each(|f| {
+        let state = serde_json::to_value(f.state).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
+        let here = f.local_port.map_or("-".to_string(), |p| format!(":{p}"));
+        let about = f.url.iter().chain(&f.problem).cloned().collect::<Vec<_>>().join("  ");
+        println!("{}:{:<6} {:<7} {:<9} {:<14} {}", f.machine, f.remote_port, here, state, f.worktree_id, about);
+    });
+}
+
 pub fn machine_updated(name: &str, version: &str, json: bool) {
     match json {
         true => emit_json(&serde_json::json!({ "machine": name, "version": version })),
@@ -574,6 +597,35 @@ pub fn sessions(list: &[AgentSession], json: bool) {
         let age = age(s.updated_at_ms);
         println!("{:<8} {:<38} {:>3} turns  {:<8} {}", s.kind.label().to_lowercase(), s.id, s.turns, age, s.title.as_deref().unwrap_or("-"));
     }
+}
+
+const SHORT_SESSION: usize = 10;
+
+pub fn scanned_sessions(list: &[&ScannedSession], json: bool) {
+    if json {
+        return emit_json(&list);
+    }
+    if list.is_empty() {
+        println!("no agent sessions that Tomo can import");
+    }
+    list.iter().for_each(|s| {
+        let place = match (&s.worktree_id, s.folder_exists) {
+            (_, false) => "gone",
+            (Some(_), true) => "space",
+            (None, true) => "new",
+        };
+        let id: String = s.session_id.chars().take(SHORT_SESSION).collect();
+        println!("{:<8} {:<8} {:<10} {:<5}  {}  {}", age(s.updated_at_ms), s.kind.label().to_lowercase(), id, place, s.folder.display(), s.title.as_deref().unwrap_or("-"));
+    });
+}
+
+pub fn imported(done: &SpaceImported, json: bool) {
+    if json {
+        return emit_json(done);
+    }
+    let agent = done.spawn.agent.as_ref().map_or("The agent", |a| a.kind.label());
+    let space = if done.created { "a new space" } else { "the space" };
+    println!("{agent} resumes in {space} {} ({}), tab {}", done.worktree.name, done.worktree.path.display(), done.spawn.tab.id);
 }
 
 fn age(at_ms: u64) -> String {

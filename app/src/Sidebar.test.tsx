@@ -56,26 +56,56 @@ const initial = getState();
 beforeEach(() => setState({ ...initial, loaded: true }));
 afterEach(cleanup);
 
-function renderRow(w: Worktree, agents: AgentPresence[] = []) {
+function renderRow(w: Worktree, agents: AgentPresence[] = [], active = false) {
   setState({ worktrees: [w], agents: Object.fromEntries(agents.map((a) => [a.pane_id, a])) });
   return render(
     <DndContext>
       <SortableContext items={[w.id]}>
-        <WorktreeRow w={w} active={false} />
+        <WorktreeRow w={w} active={active} />
       </SortableContext>
     </DndContext>,
   ).container;
 }
 
-const lineTexts = (c: HTMLElement, group: string) => [...c.querySelectorAll(`.wt-group-${group} .wt-line-text`)].map((l) => l.textContent);
+const lineTexts = (c: HTMLElement, kind: string) => [...c.querySelectorAll(`.wt-l-${kind} > .wt-l-text`)].map((l) => l.textContent);
 
 describe("the worktree row", () => {
-  it("draws a quiet row as the name line and the branch line, with the mark first", () => {
+  it("draws a quiet row as the name line and the branch line, with the avatar first and no badge on it", () => {
     const row = renderRow(worktree()).querySelector(".wt-row")!;
-    expect(row.firstElementChild?.querySelector(".state")).not.toBeNull();
+    expect(row.firstElementChild?.querySelector(".space-avatar")).not.toBeNull();
+    expect(row.querySelector(".space-avatar-badge")).toBeNull();
     expect(row.querySelector(".wt-name")).toHaveTextContent("kobe");
     expect(row.querySelector(".wt-branch")).toHaveTextContent("feat/kobe");
-    expect(row.querySelectorAll(".wt-group")).toHaveLength(0);
+    expect(row.querySelectorAll(".wt-l")).toHaveLength(0);
+  });
+
+  it("puts the program icon of an agent in the lead column and its mark in the trail column", () => {
+    const row = renderRow(worktree(), [agent("p1", "working")]);
+    const line = row.querySelector(".wt-l-agent")!;
+    expect(line.querySelector(".wt-l-lead .proc-icon, .wt-l-lead svg")).not.toBeNull();
+    expect(line.querySelector(".wt-l-trail .state")).toHaveAttribute("data-mark", "working");
+    expect(row.querySelector(".wt-trail .state")).toBeNull();
+  });
+
+  it("puts the mark of an idle agent on the name line, where it has no line of its own", () => {
+    const row = renderRow(worktree(), [agent("p1", "idle")]);
+    expect(row.querySelectorAll(".wt-l")).toHaveLength(0);
+    expect(row.querySelector(".wt-trail .state")).toHaveAttribute("data-mark", "idle");
+  });
+
+  it("folds the quiet subagents of a closed space and shows them all in the open space", () => {
+    const subs = [
+      { id: "a", label: "Explore", description: "watch the build", state: "working" as const, started_at_ms: 0, updated_at_ms: 0 },
+      { id: "b", label: "Plan", description: "plan the fix", state: "exited" as const, started_at_ms: 0, updated_at_ms: 0 },
+      { id: "c", label: "general-purpose", description: "asks to run the e2e tests", state: "waiting" as const, started_at_ms: 0, updated_at_ms: 0 },
+    ];
+    const closed = renderRow(worktree(), [{ ...agent("p1", "working"), subagents: subs }]);
+    expect(lineTexts(closed, "agent")).toEqual(["claude2 subagents"]);
+    expect(lineTexts(closed, "sub")).toEqual(["asks to run the e2e tests"]);
+    cleanup();
+    const open = renderRow(worktree(), [{ ...agent("p1", "working"), subagents: subs }], true);
+    expect(lineTexts(open, "agent")).toEqual(["claude"]);
+    expect(lineTexts(open, "sub")).toEqual(["watch the build", "plan the fix", "asks to run the e2e tests"]);
   });
 
   it("puts * and a red !2 after the branch, and no ahead or behind", () => {
@@ -88,37 +118,38 @@ describe("the worktree row", () => {
 
   it("draws a line for a working agent but none for an idle one, and no state words", () => {
     const row = renderRow(worktree(), [agent("p1", "working"), { ...agent("p2", "idle"), kind: "codex" }]);
-    expect(lineTexts(row, "agents")).toEqual(["claude"]);
+    expect(lineTexts(row, "agent")).toEqual(["claude"]);
     expect(row).not.toHaveTextContent(/working|idle|done, not seen/);
   });
 
-  it("orders the groups problems, agents, apps", () => {
+  it("orders the lines problems, agents, apps", () => {
     setState({ rowErrors: { w1: { op: "rename", message: "the name is taken" } } });
     const row = renderRow(worktree({ exists: false }), [agent("p1", "dead")]);
-    expect([...row.querySelectorAll(".wt-group")].map((g) => g.className)).toEqual(["wt-group wt-group-problems", "wt-group wt-group-agents"]);
-    expect(lineTexts(row, "problems")).toEqual(["rename failedthe name is taken", "folder missingnot found on disk"]);
-    expect(lineTexts(row, "agents")).toEqual(["claudeexited"]);
+    expect([...row.querySelectorAll(".wt-l")].map((g) => g.className)).toEqual(["wt-l wt-l-problem", "wt-l wt-l-problem", "wt-l wt-l-agent"]);
+    expect(lineTexts(row, "problem")).toEqual(["rename failedthe name is taken", "folder missingnot found on disk"]);
+    expect(lineTexts(row, "agent")).toEqual(["claudeexited"]);
   });
 
   it("dismisses a failed operation on a click, and does not open the worktree", () => {
     setState({ rowErrors: { w1: { op: "archive", message: "a pane still writes to the folder" } } });
     const row = renderRow(worktree());
-    fireEvent.click(row.querySelector('.wt-group-problems [role="button"]')!);
+    fireEvent.click(row.querySelector('.wt-l-problem [role="button"]')!);
     expect(getState().rowErrors.w1).toBeUndefined();
     expect(getState().ui.activeWorktreeId).toBeNull();
   });
 
   it("draws an archived row with no mark, no lines, and archived before the branch", () => {
     const row = renderRow(worktree({ archived_at_ms: 1 }), [agent("p1", "working")]);
-    expect(row.querySelector(".wt-mcell .state")).toBeNull();
-    expect(row.querySelectorAll(".wt-group")).toHaveLength(0);
+    expect(row.querySelector(".wt-row .state")).toBeNull();
+    expect(row.querySelectorAll(".wt-l")).toHaveLength(0);
     expect(row.querySelector(".wt-branch")).toHaveTextContent("archived · feat/kobe");
   });
 
   it("draws the archive in progress as a line with the gray twinkle", () => {
     const row = renderRow(worktree({ archiving: true }));
-    expect(lineTexts(row, "problems")).toEqual(["archiving"]);
-    expect(row.querySelector(".wt-group-problems .state")).toHaveAttribute("data-mark", "archiving");
+    expect(lineTexts(row, "problem")).toEqual(["archiving"]);
+    expect(row.querySelector(".wt-l-problem .state")).toHaveAttribute("data-mark", "archiving");
+    expect(row.querySelector(".wt-trail .state")).toBeNull();
   });
 });
 
@@ -127,6 +158,7 @@ describe("nothing on the row is cut off", () => {
     expect(rowCss.replace(/\.wt-line-ticker[^{]*\{[^}]*\}/g, "")).not.toMatch(/text-overflow/);
     expect(rowCss).toMatch(/\.wt-branch \{[^}]*overflow-wrap: anywhere/);
     expect(rowCss).toMatch(/\.wt-line-text \{[^}]*overflow-wrap: anywhere/);
+    expect(rowCss).toMatch(/\.wt-l-text \{[^}]*overflow-wrap: anywhere/);
     expect(rowCss).toMatch(/\.wt-name \{[^}]*overflow-wrap: anywhere/);
   });
 
@@ -136,7 +168,7 @@ describe("nothing on the row is cut off", () => {
     setState({ attention: [{ id: "a1", worktree_id: "w1", pane_id: "p1", level: "attention", message: question, created_at_ms: 1, viewed_at_ms: null, kind: "waiting", url: null, agent_kind: "claude", resolved_at_ms: null }] });
     const row = renderRow(worktree({ branch }), [agent("p1", "waiting")]);
     expect(row.querySelector(".wt-branch")!.textContent).toBe(branch);
-    expect(lineTexts(row, "agents")).toEqual([`claude${question}`]);
+    expect(lineTexts(row, "agent")).toEqual([`claude${question}`]);
   });
 });
 
@@ -174,6 +206,26 @@ describe("pinned worktrees in the sidebar", () => {
     expect(container.querySelectorAll(".wt-pin")).toHaveLength(2);
     act(() => setPinned("w2", false));
     expect(groups()).toEqual([["src", "akita", "zama"]]);
+  });
+});
+
+describe("the needs-you group", () => {
+  const repo = { id: "r1", path: "/src", name: "src", exists: true, remote_url: null };
+  const names = (c: HTMLElement) => [...c.querySelectorAll(".repo-group")].map((g) => [g.querySelector(".repo-name, .needs-name")!.textContent, ...[...g.querySelectorAll(".wt-name-text")].map((n) => n.textContent)]);
+
+  it("shows a space that needs you at the top and not again below, and goes away when nothing needs you", () => {
+    setState({ repos: [repo], worktrees: [worktree({ id: "w1", name: "akita" }), worktree({ id: "w2", name: "zama" })], agents: { p1: { ...agent("p1", "waiting"), worktree_id: "w2" } } });
+    const { container } = render(<Sidebar />);
+    expect(names(container)).toEqual([["needs you", "zama"], ["src", "akita"]]);
+    act(() => setState({ agents: { p1: { ...agent("p1", "working"), worktree_id: "w2" } } }));
+    expect(names(container)).toEqual([["src", "akita", "zama"]]);
+    expect(container.querySelector(".needs-group")).toBeNull();
+  });
+
+  it("names the machine of a space from another machine", () => {
+    setState({ repos: [repo], worktrees: [worktree({ id: "studio/w9", name: "remote", repo_id: "", kind: "loose" })], agents: { p1: { ...agent("p1", "waiting"), worktree_id: "studio/w9" } } });
+    const { container } = render(<Sidebar />);
+    expect(container.querySelector(".needs-group .wt-where")).toHaveTextContent("on studio");
   });
 });
 

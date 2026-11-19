@@ -15,7 +15,7 @@ use crate::daemon::{ok, Daemon, Inner};
 use crate::events;
 use crate::monitor;
 use crate::procs;
-use model::{is_shell, next_probe, normalise_host, probe, reconcile, script_label, Listener, Probe, Reconciled};
+use model::{is_all_interfaces, is_shell, next_probe, normalise_host, probe, reconcile, script_label, Listener, Probe, Reconciled};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
@@ -95,6 +95,7 @@ fn observe(inner: &Inner, listeners: &[Listener], now: u64) -> Vec<RuntimeEndpoi
                 probing: true,
                 host: normalise_host(&l.host),
                 port: l.port,
+                all_interfaces: is_all_interfaces(&l.host),
                 label: source.as_ref().map(|s| s.label.clone()).or(named),
                 discovered_at_ms: now,
                 source,

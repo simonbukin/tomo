@@ -1,4 +1,4 @@
-//! Folders of a person's own files that change the app: themes and mods. Each holds built-in files compiled into
+//! Folders of a person's own files that change the app, such as themes. Each holds built-in files compiled into
 //! the daemon and the person's own, and the daemon tells the clients when one changes.
 
 use crate::daemon::Daemon;
@@ -17,7 +17,7 @@ pub fn valid_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 40 && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-/// A theme or a mod is a short text file. A larger file, or a pipe or a device with the right name, is left out, so
+/// A theme is a short text file. A larger file, or a pipe or a device with the right name, is left out, so
 /// the list never blocks the daemon.
 const MAX_FILE_BYTES: u64 = 256 * 1024;
 

@@ -1,10 +1,15 @@
 import { Dialogs } from "../Dialogs";
 import { DndContext } from "@dnd-kit/core";
 import { SortableContext } from "@dnd-kit/sortable";
-import { useEffect, useState } from "react";
-import { applyFrame, getState, setState, setUi } from "../store";
+import { useEffect, useState, type ReactNode } from "react";
+import { getState, setState, setUi, toast, useStore } from "../store";
+import { applyFrame } from "../daemonSync";
 import { defaultUi } from "../uiState";
 import { Home, WorktreeCard } from "../Home";
+import { Settings } from "../Settings";
+import { addonViews } from "../addons";
+import { Palette } from "../Palette";
+import { ToastDock } from "../shell/ToastDock";
 import { RightSidebar } from "../RightSidebar";
 import { Sidebar, WorktreeRow } from "../Sidebar";
 import { WorktreePreview } from "../WorktreePreview";
@@ -13,7 +18,15 @@ import { LeftRail } from "../shell/LeftRail";
 import { BottomStrip } from "../shell/BottomStrip";
 import { aPane } from "../test-fixtures";
 import { WorktreeHeader } from "../WorktreeHeader";
-import type { AgentPresence, AgentState, Frame, GitSummary, HomeOptions, Repo, Subagent, Worktree } from "../types";
+import { CenterHead } from "../shell/TopStrip";
+import { TabBar } from "../Tabs";
+import { LayoutStack } from "../Layout";
+import { LayoutDnd } from "../LayoutDnd";
+import { getTerminal } from "../terminals";
+import { applyTheme, resolveTheme } from "../theme";
+import type { Config, Pane, Tab, ThemeFile } from "../types";
+import type { ReviewList, ReviewPr } from "../generated";
+import type { ActivityEvent, AgentPresence, AgentState, Frame, GitSummary, HomeOptions, Repo, Subagent, Worktree } from "../types";
 
 const REPO: Repo = { id: "r1", path: "/Users/you/Projects/tomo", name: "tomo", exists: true, remote_url: "git@github.com:you/tomo.git" };
 
@@ -134,6 +147,45 @@ const SCENES: Scene[] = [
  */
 const CRASH = { id: "crash-storybook", worktree_id: "storybook", pane_id: "storybook-action", level: "attention", message: "storybook exited with code 1", created_at_ms: Date.now(), viewed_at_ms: null, kind: "crash", url: null, agent_kind: null, resolved_at_ms: null } as const;
 
+const MIN = 60_000;
+const CLOSED_SPACES = [
+  wt("old-spike", { name: "old-spike", branch: "you/old-spike", tab_count: 0, last_active_ms: Date.now() - 3 * 60 * MIN }),
+  wt("docs-pass", { name: "docs-pass", branch: "you/docs-pass", tab_count: 0, last_active_ms: Date.now() - 26 * 60 * MIN }),
+  wt("scratch-notes", { repo_id: "", kind: "loose", name: "notes", path: "/Users/you/notes", git: null, branch: null, tab_count: 0, last_active_ms: Date.now() - 50 * MIN }),
+];
+
+/** The events that the "since you left" summary reads: news after the mark, one event before it, and one that is not news. */
+const event = (id: string, kind: string, minutesAgo: number, patch: Partial<ActivityEvent>): ActivityEvent => ({ id, kind, occurred_at_ms: Date.now() - minutesAgo * MIN, worktree_id: null, pane_id: null, agent_kind: null, title: kind, detail: null, payload: {}, attention_id: null, ...patch });
+const ACTIVITY: ActivityEvent[] = [
+  event("e-merged", "pr_merged", 38, { worktree_id: "pr-merged", title: "PR #15 merged", detail: "Shipped the thing", payload: { number: 15, url: "https://github.com/you/tomo/pull/15" } }),
+  event("e-crash", "action_crashed", 22, { worktree_id: "storybook", pane_id: "storybook-action", title: "storybook crashed", detail: "exit code 1", attention_id: "crash-storybook" }),
+  event("e-hook", "hook_failed", 64, { worktree_id: "tagged", title: "hook post-create failed", detail: "pnpm install exited 1" }),
+  event("e-start", "agent_started", 12, { worktree_id: "working", agent_kind: "claude", title: "claude started" }),
+  event("e-old", "pr_merged", 300, { worktree_id: "pr-open", title: "PR #9 merged", payload: { number: 9, url: "https://github.com/you/tomo/pull/9" } }),
+];
+
+/** Pull requests of every group and state, for the section on Home. */
+const pr = (number: number, title: string, patch: Partial<ReviewPr>): ReviewPr => ({
+  repo_id: "r1", number, title, url: `https://github.com/you/tomo/pull/${number}`, author: "ana", draft: false, why: "other", cross_repo: false, branch: `pr-${number}`, head_oid: "abc",
+  review_decision: null, checks: "success", additions: 40, deletions: 8, activity_ms: Date.now() - 30 * MIN, tickets: [], approvals: 0, comments: 0, conflicts: false, created_ms: Date.now() - 2 * 24 * 60 * MIN, merged_ms: null, ...patch,
+});
+const REVIEWS: ReviewList = {
+  available: true,
+  reason: null,
+  fetched_at_ms: Date.now() - 2 * MIN,
+  prs: [
+    pr(431, "Sessions: resume a Codex thread from its rollout file", { why: "requested", author: "mei", activity_ms: Date.now() - 18 * MIN, comments: 3, checks: "pending", additions: 212, deletions: 31 }),
+    pr(428, "Daemon: keep the review cache across a restart", { why: "new_commits", author: "jonas", activity_ms: Date.now() - 70 * MIN, approvals: 1, comments: 6, conflicts: true }),
+    pr(425, "Docs: the herdr grid in DESIGN.md", { why: "team_requested", author: "ana", draft: true, activity_ms: Date.now() - 5 * 60 * MIN, checks: null, additions: 18, deletions: 2 }),
+    pr(433, "Home: since you left and the spaces of each machine", { why: "mine", author: "you", review_decision: "approved", approvals: 2, comments: 4, activity_ms: Date.now() - 9 * MIN, created_ms: Date.now() - 40 * MIN, additions: 640, deletions: 410 }),
+    pr(429, "Machines: forward a port of a remote dev server", { why: "mine", author: "you", review_decision: "changes_requested", checks: "failure", comments: 9, activity_ms: Date.now() - 3 * 60 * MIN }),
+    pr(420, "Tabs: a closed active tab gives its place to the last tab", { why: "merged", author: "you", merged_ms: Date.now() - 50 * MIN, activity_ms: Date.now() - 50 * MIN }),
+    pr(417, "Sidebar: pin a worktree", { why: "merged", author: "you", merged_ms: Date.now() - 26 * 60 * MIN }),
+    pr(399, "Bump the xterm addons", { why: "other", author: "renovate", activity_ms: Date.now() - 4 * 24 * 60 * MIN }),
+    pr(402, "Editor: soft wrap in Markdown", { why: "approved", author: "kai", review_decision: "approved", approvals: 2 }),
+  ],
+};
+
 const STUDIO_REPO: Repo = { id: "studio/r1", path: "/Users/you/code/api", name: "api", exists: true, remote_url: null };
 const REMOTE_SPACES = [
   wt("studio/api-auth", { repo_id: STUDIO_REPO.id, name: "auth-rework", branch: "you/auth-rework", tab_count: 2 }),
@@ -146,24 +198,121 @@ const MACHINES = [
   { name: "nas", target: "you@nas", state: "connected", problem: null, host_name: "nas", version: "0.1.0" },
 ] as const;
 
+/** The tabs and panes of the workspace scene: one pane in each tab, as in the app. */
+const WORKSPACE_ID = "crowd";
+const WORKSPACE_CWD = "/Users/you/tomo/worktrees/tomo/crowd";
+const WORKSPACE_PANES: Pane[] = [
+  aPane({ id: "crowd-p0", tab_id: "ws-1", worktree_id: WORKSPACE_ID, title: "claude", cwd: WORKSPACE_CWD }),
+  aPane({ id: "ws-shell", tab_id: "ws-1", worktree_id: WORKSPACE_ID, title: "zsh", cwd: WORKSPACE_CWD }),
+  aPane({ id: "crowd-p1", tab_id: "ws-2", worktree_id: WORKSPACE_ID, title: "codex", cwd: WORKSPACE_CWD }),
+  aPane({ id: "crowd-p2", tab_id: "ws-3", worktree_id: WORKSPACE_ID, title: "pi", cwd: WORKSPACE_CWD }),
+  aPane({ id: "ws-dev", tab_id: "ws-4", worktree_id: WORKSPACE_ID, title: "pnpm dev", process_cmd: "pnpm", cwd: `${WORKSPACE_CWD}/app` }),
+];
+const leaf = (pane_id: string) => ({ type: "leaf", pane_id }) as const;
+const WORKSPACE_TABS: Tab[] = [
+  { id: "ws-1", worktree_id: WORKSPACE_ID, title: "claude", position: 0, layout: leaf("crowd-p0"), active_pane_id: "crowd-p0", is_active: true, pinned: false },
+  { id: "ws-2", worktree_id: WORKSPACE_ID, title: "codex", position: 1, layout: leaf("crowd-p1"), active_pane_id: "crowd-p1", is_active: false, pinned: false },
+  { id: "ws-3", worktree_id: WORKSPACE_ID, title: "pi", position: 2, layout: leaf("crowd-p2"), active_pane_id: "crowd-p2", is_active: false, pinned: false },
+  { id: "ws-4", worktree_id: WORKSPACE_ID, title: "pnpm dev", position: 3, layout: leaf("ws-dev"), active_pane_id: "ws-dev", is_active: false, pinned: false },
+  { id: "ws-5", worktree_id: WORKSPACE_ID, title: "zsh", position: 4, layout: leaf("ws-shell"), active_pane_id: "ws-shell", is_active: false, pinned: false },
+];
+const WORKSPACE_TEXT: Record<string, string> = {
+  "crowd-p0": "\x1b[90m> \x1b[0mfind the hook table and check the reduced-motion guard\r\n\r\n\x1b[35m*\x1b[0m Read app/src/styles/tokens.css\r\n\x1b[35m*\x1b[0m Read app/src/theme.ts\r\n\x1b[33m*\x1b[0m Thinking...\r\n",
+  "ws-shell": "\x1b[32m~/tomo/crowd\x1b[0m \x1b[34mfeat/thing\x1b[0m $ git status --short\r\n \x1b[31mM\x1b[0m app/src/styles/tokens.css\r\n \x1b[31mM\x1b[0m app/src/theme.ts\r\n\x1b[32m~/tomo/crowd\x1b[0m \x1b[34mfeat/thing\x1b[0m $ ",
+};
+
+const GALLERY_AGENTS = { claude: { command: "claude", args: [] }, codex: { command: "codex", args: [] }, pi: { command: "pi", args: [] } };
+const GALLERY_CONFIG = { shell: "/bin/zsh", font_family: "Menlo, monospace", font_size: 12, scrollback_lines: 1000, editor_command: [], branch_prefix: "you/", keybindings: {}, agents: GALLERY_AGENTS, hooks: [], notifications: { desktop: true, sounds: false }, sleep_after_minutes: 30, predictive_echo: "auto", theme: { name: "slab-dark", light: "slab-light", dark: "slab-dark", colors: {} } } as unknown as Config;
+
+declare global {
+  interface Window {
+    gallery?: { theme: (file: ThemeFile) => void };
+  }
+}
+
+/** Applies a theme file the way the app does, so a screenshot shows the theme on every surface and in the terminals. */
+function useGalleryTheme(): void {
+  useEffect(() => {
+    window.gallery = {
+      theme: (file) => {
+        const config = { ...(getState().config ?? GALLERY_CONFIG), theme: { name: file.name, light: "slab-light", dark: "slab-dark", colors: {} } } as Config;
+        const themes = [...getState().themes.filter((t) => t.name !== file.name), file];
+        setState({ config, themes });
+        applyTheme(document.documentElement, resolveTheme(config.theme, file.scheme === "dark", themes));
+      },
+    };
+    return () => {
+      delete window.gallery;
+    };
+  }, []);
+}
+
+const CENTER_VIEWS: Record<string, () => ReactNode> = {
+  home: () => <Home />,
+  settings: () => <Settings />,
+};
+
+/** The centre of a global view, the way the app picks it: a core view, an addon view, or Home. */
+function ViewCenter({ view }: { view: string }) {
+  const addon = addonViews().find((v) => v.id === view);
+  if (addon) return <addon.component />;
+  return <>{(CENTER_VIEWS[view] ?? CENTER_VIEWS.home)()}</>;
+}
+
+/** The whole window: sidebar, head, the tab bar and the pane of the active tab or a global view, and the bottom strip. */
+function Workspace() {
+  const worktree = getState().worktrees.find((w) => w.id === WORKSPACE_ID)!;
+  const view = useStore((s) => s.ui.view);
+  const active = useStore((s) => s.tabs[WORKSPACE_ID]?.find((t) => t.is_active)) ?? WORKSPACE_TABS[0];
+  useEffect(() => {
+    const timer = window.setTimeout(() => Object.entries(WORKSPACE_TEXT).forEach(([id, text]) => getTerminal(id)?.term?.write(text)), 600);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <div className="app gallery-workspace" data-left="open" data-right="closed">
+      <div className="shell-keep">
+        <Sidebar />
+      </div>
+      <main className="center">
+        <CenterHead worktree={view === "worktree" ? worktree : null} layout={{ left: "open", right: "closed", leftCol: 268, rightCol: 0 }} />
+        {view === "worktree" ? (
+          <LayoutDnd>
+            <TabBar worktreeId={WORKSPACE_ID} />
+            <LayoutStack active={active} />
+          </LayoutDnd>
+        ) : (
+          <ViewCenter view={view} />
+        )}
+      </main>
+      <BottomStrip left="open" />
+      <Palette />
+      <ToastDock />
+    </div>
+  );
+}
+
 function seed(): void {
   const board = rowBoard(Date.now());
   const worktrees = SCENES.map((s) => s.worktree);
-  const agents = [...SCENES.flatMap((s) => s.agents ?? []), ...board.agents];
+  const agents = [...SCENES.flatMap((s) => s.agents ?? []), ...board.agents, agent("studio/api-auth", "codex", "waiting")];
   const panes = [aPane({ id: CRASH.pane_id, worktree_id: "storybook", live: false, exit_code: 1, source: { kind: "action", id: "storybook", label: "storybook" } }), ...board.panes];
   setState({
     ...getState(),
     loaded: true,
     connected: true,
     repos: [REPO, BOARD_REPO, STUDIO_REPO],
-    worktrees: [...worktrees, ...board.worktrees, ...REMOTE_SPACES],
+    worktrees: [...worktrees, ...board.worktrees, ...REMOTE_SPACES, ...CLOSED_SPACES],
+    activity: ACTIVITY,
+    reviews: REVIEWS,
     machines: MACHINES.map((m) => ({ ...m })),
     agents: Object.fromEntries(agents.map((a) => [a.pane_id, a])),
     attention: [CRASH, ...board.attention],
-    panes: Object.fromEntries(panes.map((p) => [p.id, p])),
+    config: getState().config ?? GALLERY_CONFIG,
+    tabs: { [WORKSPACE_ID]: WORKSPACE_TABS },
+    panes: Object.fromEntries([...panes, ...WORKSPACE_PANES.map((p) => ({ ...p, agent: agents.find((a) => a.pane_id === p.id) ?? null }))].map((p) => [p.id, p])),
     rowErrors: board.rowErrors,
     resources: Object.fromEntries(Object.entries(board.rssBytes).map(([id, rss]) => [id, { worktree_id: id, rss_bytes: rss, cpu_percent: 0, process_count: 1 }])),
-    ui: { ...defaultUi, view: "home", activeWorktreeId: worktrees[0].id, collapsedRepos: [BOARD_REPO.id] },
+    ui: { ...defaultUi, view: "worktree", activeWorktreeId: WORKSPACE_ID, collapsedRepos: [BOARD_REPO.id], homeSeenMs: Date.now() - 2 * 60 * MIN },
   });
   SCENES.forEach((s) => s.frame && applyFrame(s.frame));
   board.frames.forEach(applyFrame);
@@ -181,6 +330,10 @@ function RowBoard() {
       <SortableContext items={[]}>
         <h2 className="gallery-head">worktree rows</h2>
         <div className="gallery-rows" data-board="rows">{board.worktrees.map((w) => row(w.id))}</div>
+        <h2 className="gallery-head">the open space shows every subagent</h2>
+        <div className="gallery-rows" data-board="open">
+          <WorktreeRow w={byId("board-isahaya")} active />
+        </div>
         <h2 className="gallery-head">worktree hover cards</h2>
         <div className="gallery-pairs" data-board="hovers">
           {board.hovers.map((id) => (
@@ -198,6 +351,12 @@ function RowBoard() {
 }
 
 const nowMs = Date.now();
+
+const SAMPLE_TOASTS = [
+  { level: "info", title: "Copied the branch name", sticky: true },
+  { level: "warning", title: "studio is slow to answer", detail: "The last reply took 4 s.", sticky: true },
+  { level: "error", title: "Could not start pi", detail: "spawn pi ENOENT", sticky: true },
+] as const;
 
 /** Store changes that the daemon would send, so the motion of the sidebar can be seen and filmed. */
 const MOTION: { label: string; run: () => void }[] = [
@@ -237,6 +396,7 @@ const HOME_VIEWS: { label: string; home: Partial<HomeOptions> }[] = [
 export function Gallery() {
   const [ready, setReady] = useState(false);
   const [inspector, setInspector] = useState(SCENES[1].worktree.id);
+  useGalleryTheme();
   useEffect(() => {
     seed();
     setReady(true);
@@ -259,6 +419,21 @@ export function Gallery() {
       <div className="app gallery-header">
         <WorktreeHeader worktree={SCENES.find((sc) => sc.worktree.id === "storybook")!.worktree} />
       </div>
+      <h2 className="gallery-head">workspace</h2>
+      <div className="gallery-picker">
+        {["worktree", "home", "settings"].map((view) => (
+          <button key={view} type="button" className="seg" data-view={view} onClick={() => setUi({ view })}>
+            {view}
+          </button>
+        ))}
+        <button type="button" className="seg" data-open="palette" onClick={() => setState({ paletteOpen: true })}>
+          palette
+        </button>
+        <button type="button" className="seg" data-open="toasts" onClick={() => SAMPLE_TOASTS.forEach(toast)}>
+          toasts
+        </button>
+      </div>
+      <Workspace />
       <h2 className="gallery-head">sidebar</h2>
       <div className="gallery-picker">
         {MOTION.map((m) => (

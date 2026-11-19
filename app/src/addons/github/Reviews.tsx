@@ -1,140 +1,159 @@
-import { ChevronDown, ChevronRight, RotateCw } from "lucide-react";
+import { ChevronDown, ChevronRight, ExternalLink, GitMerge, GitPullRequest, GitPullRequestDraft, Play, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { CheckState, ReviewPr } from "../../generated";
+import type { ReviewPr } from "../../generated";
 import { copyText, openExternalUrl, openWorktree } from "../../actions";
 import { rpcParsed } from "../../api";
-import { IconButton } from "../../components/ui";
-import { useGlide } from "../../glide";
-import { openMenu } from "../../MenuHost";
-import { durationLabel } from "../../previewModel";
-import { reviewOpenedSchema } from "../../schemas";
-import { EmptyState } from "../../states";
-import { failToast, repoName, useStore } from "../../store";
-import { decisionLabel, loadReviews, needsYou, reviewGroups, reviewWorktree, WHY_LABEL, type ReviewGroup } from "./reviewModel";
-import { ReviewsLoading } from "./ReviewsLoading";
+import { IconButton, SkeletonRows } from "../../components/ui";
+import { openMenu } from "../../contextMenu";
+import { ago } from "../../previewModel";
+import { reviewOpenedSchema, spawnResultSchema } from "../../schemas";
+import { failToast, getState, repoName, useStore } from "../../store";
+import { loadReviews, needsYou, prFacts, prTime, prTone, reviewGroups, reviewPrompt, reviewWorktree, WHY_LABEL, type ReviewGroup } from "./reviewModel";
 import "./reviews.css";
 
-type Filter = "all" | "ready";
+const liveAgentIn = (worktreeId: string): boolean => Object.values(getState().agents).some((a) => a.worktree_id === worktreeId && a.state !== "exited" && a.state !== "dead");
 
-const FILTERS: readonly { id: Filter; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "ready", label: "No drafts" },
-];
-
-async function openReview(pr: ReviewPr): Promise<void> {
+/**
+ * A space on the branch of the pull request, then an agent in it with a review prompt. `review_open` makes or finds
+ * the worktree and brings its branch up to date; it starts no agent. A space where an agent runs already only opens.
+ */
+async function startReview(pr: ReviewPr): Promise<void> {
   try {
     const opened = await rpcParsed("review_open", reviewOpenedSchema, { repo_id: pr.repo_id, number: pr.number });
-    await openWorktree(opened.worktree_id);
+    if (!opened.created && liveAgentIn(opened.worktree_id)) return openWorktree(opened.worktree_id);
+    const spawned = await rpcParsed("agent_spawn", spawnResultSchema, { kind: "claude", worktree_id: opened.worktree_id, cwd: null, tab_id: null, split_from: null, resume: null, new_tab: true, extra_args: [reviewPrompt(pr)] });
+    await openWorktree(opened.worktree_id, spawned.pane.id);
   } catch (e) {
-    failToast(`Could not check out #${pr.number}`)(e);
+    failToast(`Could not start a review of #${pr.number}`)(e);
   }
 }
 
-const CHECKS_LABEL: Record<CheckState, { text: string; bad: boolean }> = {
-  success: { text: "", bad: false },
-  failure: { text: "checks failed", bad: true },
-  error: { text: "checks failed", bad: true },
-  pending: { text: "checks pending", bad: false },
-  expected: { text: "checks pending", bad: false },
-};
+const ICON = { open: GitPullRequest, draft: GitPullRequestDraft, merged: GitMerge };
 
 function ReviewRow({ pr, multiRepo }: { pr: ReviewPr; multiRepo: boolean }) {
   const [busy, setBusy] = useState(false);
   const checkedOut = useStore((s) => !!reviewWorktree(s.worktrees, pr));
   const repo = useStore((s) => repoName(s, pr.repo_id));
-  const open = () => {
-    if (busy) return;
+  const merged = pr.why === "merged";
+  const mine = pr.why === "mine";
+  const Icon = merged ? ICON.merged : pr.draft ? ICON.draft : ICON.open;
+  const browse = () => openExternalUrl(pr.url);
+  const review = () => {
+    if (busy || merged) return;
     setBusy(true);
-    openReview(pr).finally(() => setBusy(false));
+    void startReview(pr).finally(() => setBusy(false));
   };
+  const action = checkedOut ? "go to space" : mine ? "fix in a space" : "review in a space";
   const menu = (e: React.MouseEvent) =>
-    openMenu(e, [
-      { label: checkedOut ? "go to worktree" : "check out in a worktree", run: open },
-      { label: "open on GitHub", run: () => openExternalUrl(pr.url) },
-      { label: "copy URL", run: () => copyText(pr.url, "URL") },
-    ], "review");
-  const checks = pr.checks ? CHECKS_LABEL[pr.checks] : CHECKS_LABEL.success;
-  const decision = decisionLabel(pr.review_decision);
+    openMenu(e, [{ label: "open on GitHub", run: browse }, ...(merged ? [] : [{ label: action, run: review }]), { label: "copy link", run: () => copyText(pr.url, "link") }], "review");
+  const why = WHY_LABEL[pr.why];
   return (
-    <div className="reviews-row" data-draft={pr.draft || undefined} onClick={open} onContextMenu={menu} title={pr.url}>
-      <span className="reviews-why" data-you={needsYou(pr.why) || undefined}>{WHY_LABEL[pr.why]}</span>
-      <span className="reviews-title">
-        <span className="reviews-number">{multiRepo ? `${repo} ` : ""}#{pr.number}</span> {pr.title}
-        {pr.draft && <span className="faint"> · draft</span>}
+    <div
+      className="review-row"
+      role="button"
+      tabIndex={0}
+      data-nav
+      data-tone={prTone(pr)}
+      data-draft={pr.draft || undefined}
+      title={`${pr.title}\n${pr.url}\n↵ open on GitHub${merged ? "" : ` · r ${action}`}`}
+      onClick={browse}
+      onContextMenu={menu}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return;
+        if (e.key === "Enter") browse();
+        else if (e.key === "r") review();
+        else return;
+        e.preventDefault();
+      }}
+    >
+      <Icon className="icon review-icon" aria-hidden />
+      <span className="review-main">
+        <span className="review-title">{pr.title}</span>
+        <span className="review-meta">
+          {multiRepo && <span>{repo}</span>}
+          <span className="review-number">#{pr.number}</span>
+          {!mine && !merged && <span>{pr.author}</span>}
+          {why && <span className="review-why" data-you={needsYou(pr.why) || undefined}>{why}</span>}
+          <span className="review-size">
+            <span className="review-add">+{pr.additions}</span> <span className="review-del">−{pr.deletions}</span>
+          </span>
+        </span>
       </span>
-      <span className="reviews-author">{pr.author}</span>
-      <span className="reviews-size">
-        <span className="reviews-add">+{pr.additions}</span> <span className="reviews-del">−{pr.deletions}</span>
+      <span className="review-facts">
+        {prFacts(pr).map((f) => (
+          <span key={f.text} className="review-fact" data-tone={f.tone}>
+            {f.text}
+          </span>
+        ))}
       </span>
-      <span className="reviews-state">
-        {decision && <span data-decision={pr.review_decision}>{decision}</span>}
-        {decision && checks.text && " · "}
-        {checks.text && <span data-bad={checks.bad || undefined}>{checks.text}</span>}
+      <span className="review-age">{ago(prTime(pr))}</span>
+      <span className="review-actions">
+        <IconButton label="Open on GitHub" tabIndex={-1} onClick={(e) => { e.stopPropagation(); browse(); }}>
+          <ExternalLink className="icon" />
+        </IconButton>
+        {!merged && (
+          <IconButton label={busy ? "Starting…" : `${action[0].toUpperCase()}${action.slice(1)}`} tabIndex={-1} disabled={busy} className="review-start" onClick={(e) => { e.stopPropagation(); review(); }}>
+            <Play className="icon" />
+          </IconButton>
+        )}
       </span>
-      <span className="reviews-age">{pr.activity_ms > 0 ? durationLabel(pr.activity_ms) : ""}</span>
-      <span className="reviews-open">{busy ? "…" : checkedOut ? "go to" : "check out"}</span>
     </div>
   );
 }
 
 function Group({ group, multiRepo }: { group: ReviewGroup; multiRepo: boolean }) {
-  const [open, setOpen] = useState(group.id !== "other");
+  const [open, setOpen] = useState(!group.closed);
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
-    <section className="reviews-group">
-      <button type="button" className="section-label reviews-group-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <div className="review-group" data-group={group.id}>
+      <button type="button" className="review-group-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Chevron className="icon" />
         {group.label}
-        <span className="right">{group.prs.length}</span>
+        <span className="review-group-count">{group.prs.length}</span>
       </button>
       {open && group.prs.map((pr) => <ReviewRow key={`${pr.repo_id}#${pr.number}`} pr={pr} multiRepo={multiRepo} />)}
-    </section>
+    </div>
   );
 }
 
+/** The pull requests on Home: the ones that need your review, yours, yours that merged, and the others, closed. */
 export function Reviews() {
   const list = useStore((s) => s.reviews);
-  const [filter, setFilter] = useState<Filter>("all");
   const [refreshing, setRefreshing] = useState(false);
-  const segments = useGlide<HTMLSpanElement>(".seg-active");
   useEffect(() => {
-    loadReviews(false);
+    void loadReviews(false);
   }, []);
   const refresh = () => {
+    if (refreshing) return;
     setRefreshing(true);
-    loadReviews(true).finally(() => setRefreshing(false));
+    void loadReviews(true).finally(() => setRefreshing(false));
   };
   const prs = list?.prs ?? [];
-  const groups = reviewGroups(prs, filter === "all");
+  const groups = reviewGroups(prs);
   const multiRepo = new Set(prs.map((p) => p.repo_id)).size > 1;
-  const waiting = prs.filter((p) => needsYou(p.why)).length;
   return (
-    <div className="reviews">
-      <div className="reviews-bar">
-        <span className="segmented" ref={segments}>
-          <span className="glide" aria-hidden />
-          {FILTERS.map((f) => (
-            <button key={f.id} className={`seg${filter === f.id ? " seg-active" : ""}`} onClick={() => setFilter(f.id)}>{f.label}</button>
-          ))}
-        </span>
-        <span className="faint">{waiting > 0 ? `${waiting} need you` : ""}</span>
-        {list?.available && list.reason && <span className="reviews-warning" title={list.reason}>{list.reason}</span>}
-        <span className="reviews-bar-end">
-          {list && <span className="faint">updated {durationLabel(list.fetched_at_ms)} ago</span>}
-          <IconButton label="Refresh" onClick={refresh} disabled={refreshing}>
+    <>
+      <div className="section-label home-sec-head">
+        <span className="home-sec-label">pull requests</span>
+        <span className="right home-sec-aside">
+          {list?.available && list.reason && <span className="review-warning" title={list.reason}>{list.reason}</span>}
+          {groups.length > 0 && <span className="review-keys">↵ open · r review</span>}
+          {list && <span className="review-updated">{refreshing ? "updating" : `updated ${ago(list.fetched_at_ms)}`}</span>}
+          <IconButton label="Refresh pull requests" onClick={refresh} disabled={refreshing} className="review-refresh" data-busy={refreshing || undefined}>
             <RotateCw className="icon" />
           </IconButton>
         </span>
       </div>
       {!list ? (
-        <ReviewsLoading />
+        <SkeletonRows count={3} label="loading pull requests" />
       ) : !list.available ? (
-        <EmptyState title="GitHub is not available." detail={list.reason ?? undefined} />
+        <p className="home-quiet">GitHub is not available{list.reason ? `: ${list.reason}` : "."}</p>
       ) : groups.length === 0 ? (
-        <EmptyState title="Nothing to review." detail="Tomo lists the open pull requests of other people in your GitHub repositories." />
+        <p className="home-quiet">No pull requests need you.</p>
       ) : (
         groups.map((g) => <Group key={g.id} group={g} multiRepo={multiRepo} />)
       )}
-    </div>
+    </>
   );
 }
+

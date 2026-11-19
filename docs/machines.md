@@ -33,7 +33,7 @@ A machine name has 1 to 32 lowercase letters, digits or dashes.
   so the app does not wait.
 - A machine answers a peer (`tomo-peer` in the hello) with its own things only. Two Macs that add each other do not
   echo.
-- The settings, themes, mods, insights, reviews and system stats of a machine stay on that machine.
+- The settings, themes, insights, reviews and system stats of a machine stay on that machine.
 - The addon part of the mirror is JSON that the addons keep through the `mirror_event` seam. Core does not read it.
 - Under the bare key `id`, only a value with the shape of a Tomo id (12 hex digits) gets the prefix. Agent
   session ids, subagent ids and action ids keep their values.
@@ -85,6 +85,90 @@ that address. Remove the machine and add it again if the change is correct.
 - A master that died leaves a socket that refuses. ssh then deletes it and dials as before. A line that goes quiet
   (no hello, or no answer for 45 s) deletes the socket before the redial, so a master that hangs on a dead network
   cannot hold the next dial. That master ends on its own.
+
+## Ports
+
+A dev server in a space on another machine listens on that machine. The address `http://localhost:5173` on this
+Mac reaches this Mac, where nothing listens. A forward brings the port to this Mac over SSH (`ports.rs`).
+
+- `port_forward {worktree_id, port}` starts a forward and gives `{url, local_port}`. The call stays on this daemon:
+  the forward listens here. A space of this Mac needs no forward, and the answer is its own address. Port 0 gives
+  `bad_request`, from the daemon and from `tomo port forward 0`.
+- The forward goes on the shared SSH connection of the line: `ssh -S <socket> -O forward -L
+  localhost:<here>:<host>:<port> <target>`. That needs no new login. The bind address `localhost` keeps the forward
+  on the loopback of this Mac (IPv4 and IPv6). Without a bind address, `GatewayPorts yes` in the ssh config of the
+  person opens the forward on all addresses. `<host>` is `localhost`, which reaches a server on `127.0.0.1` and one
+  on `::1`. When each socket on the port listens on the same address of another interface, such as
+  `192.168.1.20`, `<host>` is that address.
+- When the line shares no connection (the data folder has a long path), the forward starts its own
+  `ssh -N -L`, with the options of the line and `ExitOnForwardFailure=yes`. When that ssh ends, the forward waits
+  3 s and starts again.
+- The port here is the same port when it is free. Else it is the next free port, and the forward says so in
+  `problem`. A port is free when a bind of `127.0.0.1` works and nothing answers on `127.0.0.1` or `::1`. On macOS,
+  a server on all addresses does not stop the bind, so the bind alone is not enough. Cookies and OAuth redirects
+  that name the port do not work on another port.
+- `port_unforward {worktree_id, port}` stops the forward: `ssh -O cancel`, or the end of its own ssh.
+  `port_list` gives the forwards. The snapshot has `forwards`, and `ports_changed` gives the whole list after a
+  change. A peer does not mirror the forwards of a machine: each daemon has its own.
+- When the line drops, each forward of the machine waits, its own ssh ends, and a shared forward gets a cancel. A
+  shared master can stay for `ControlPersist`, and its forward would hold the port. After the redial, each forward
+  starts again on its last port when that port is free.
+- The store keeps the forwards (`port_forwards`), with the pid and the `-L` value of an own ssh. After a restart of
+  the daemon, they wait for the line of their machine and then start again. A stop of the daemon ends all of them
+  first. After a crash, an own ssh can stay and hold its port. At the next start, the daemon ends that pid, but only
+  when its command line is still `ssh ... -N ... -L <the same value>`. A pid that another process has now stays.
+  `tomo machine remove` ends the forwards of the machine and forgets them.
+- A forward ends when its machine shows no endpoint on its port for 10 minutes while the line is up. The daemon
+  checks at each heartbeat of the line (15 s), and a drop of the line starts the 10 minutes again. The store forgets
+  the forward, so it does not bind its port again at each redial or at each start of the daemon. A machine without
+  `lsof` shows no endpoints, so a forward there (from `tomo port forward`) ends after 10 minutes.
+- States: `starting`, `on`, `waiting` (the line is down), `failed` (with `problem`).
+- In the app, a port of another machine has "open on this Mac" (forward, then open) as its main action, the state
+  of its forward, and "stop forward". The Ports section of the inspector also lists each forward of the space whose
+  port has no endpoint now, with "stop forward". The app never links to `localhost` of this Mac before the forward is on. A
+  server that listens on all addresses (`all_interfaces`) also has "copy > direct address", such as
+  `http://studio:5173`. That address is not a secure context (no service worker, no `crypto.subtle`), OAuth refuses
+  a raw IP, and Vite refuses a host name that is not in `server.allowedHosts`. So it is never the main link.
+- `TOMO_SSH` names the ssh binary of the forward too, so a test can use a fake ssh.
+
+## Import sessions
+
+Agent sessions that you started outside Tomo stay on the machine where they ran. Import resumes one of them in a
+space on that machine. In the app, open ⌘N, choose the machine, and choose Import. On the command line, use
+`tomo space import --machine <name>`.
+
+- `session_scan {limit, since_ms}` lists the sessions of this machine that no pane runs, newest first. It reads
+  the stores of Claude Code (`~/.claude/projects`), Codex (`~/.codex/sessions`), Pi (`~/.pi/agent/sessions`)
+  and OpenCode (its SQLite file). Each session has its folder, agent, id, title (or first prompt), last activity,
+  and `worktree_id` of the space that holds the folder. The default limit is 200, and the most is 1000.
+- The scan stats every session file, and then parses only the newest files until it has the limit. A parse reads
+  the first 400 lines of a file. The daemon keeps each parse until the time or the size of the file changes, so a
+  second scan reads almost nothing. A large `~/.claude` costs one stat for each file.
+- `space_import {kind, session_id, folder}` finds the space and resumes the session in one call. The space is the
+  deepest worktree that holds the folder, else a loose space at the folder. When there is none, it makes a loose
+  space at the folder. The agent starts in the folder of the session, in a new tab. A session that a pane runs
+  already gives a conflict. A folder that is gone gives an error.
+- A loose space at a parent folder does not hold a session. If it did, a loose space at the home folder would
+  hold every session.
+- Both calls go to a machine through `on_machine` with no extra code. The agent id is under `session_id`, not
+  under `id`, so the id rewrite keeps it. `worktree_id` gets the prefix of the machine.
+- A machine with an older Tomo does not know these calls, and the list shows its error.
+
+## Predictive echo
+
+A terminal of another machine can show a typed key before its echo comes back, as mosh does. The app does this
+(`predictiveEcho.ts` is the model, `echoLayer.ts` draws it). The keys that go to the program do not change.
+
+- `[terminal] predictive_echo`: `off`, `auto` (the default) or `always`. With `auto`, the app predicts only when
+  `rtt_ms` of the machine is above 60 ms. A pane of this Mac never predicts.
+- Only on the normal screen. On the alternate screen of a full-screen program, the app does not predict.
+- A printable key shows at the cursor, underlined. Backspace and the left and right arrows move the guessed cursor.
+  The echo from the program confirms a guess, and the overlay goes away.
+- Enter, a control key, a paste and every other key end the epoch. The keys of a new epoch show only after the
+  program echoed one of them. So a password prompt after Enter never shows a typed key.
+- A guess that has no echo after 2 round trips (250 ms or more) stops prediction for the pane until the next Enter.
+- A wrong echo, or output that moves the cursor to another row, removes all guesses.
+- `#echo-lab` on the Vite dev server shows a fake machine with a round trip of 150 ms.
 
 ## Files, Finder and editors
 

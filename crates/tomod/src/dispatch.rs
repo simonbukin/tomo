@@ -78,6 +78,9 @@ async fn route_here(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<
         Call::MachineAdd { name, target } => machines::add(daemon, name, target),
         Call::MachineRemove { name } => machines::remove(daemon, &name),
         Call::MachineDial { name } => machines::dial(daemon, &name),
+        Call::PortForward { worktree_id, port } => crate::ports::forward(daemon, worktree_id, port).await,
+        Call::PortUnforward { worktree_id, port } => crate::ports::unforward(daemon, worktree_id, port).await,
+        Call::PortList => ok(crate::ports::views(&daemon.lock())),
         call @ (Call::RepoList | Call::WorktreeList | Call::AgentList { worktree_id: None } | Call::PaneList { worktree_id: None }) => {
             let local = daemon.handle(client_id, call.clone()).await?;
             let inner = daemon.lock();

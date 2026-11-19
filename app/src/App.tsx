@@ -3,18 +3,13 @@ import { lazy, Suspense, useEffect, type ComponentType } from "react";
 import { addonViews, builtins } from "./addons";
 import { onConnection, onFrame, rpc, rpcParsed, startEventPump } from "./api";
 import { snapshotSchema } from "./schemas";
-import { allActions, applyZoom, runAction } from "./actions";
+import { allActions, applyZoom, markSeen, runAction } from "./actions";
 import { setCatalog, startInsights } from "./insights";
-import { fetchMods } from "./mods/state";
-import { useModCounts } from "./mods/slots";
 import { zoomKey } from "./appearance";
 import { applyTheme, useResolvedTheme } from "./theme";
 import type { ThemeFile } from "./types";
 import { openSplash } from "./splash";
 import { TooltipProvider } from "./components/ui";
-import { Activity } from "./Activity";
-import { Agents } from "./Agents";
-import { Apps } from "./Apps";
 import { Dialogs } from "./Dialogs";
 import { Home } from "./Home";
 import { findAction } from "./keys";
@@ -25,10 +20,13 @@ import { Palette } from "./Palette";
 import { RightSidebar } from "./RightSidebar";
 import { Settings } from "./Settings";
 import { useAppMenu } from "./appMenu";
+import { useDockBadge } from "./dockBadge";
 import { ShortcutReference } from "./ShortcutReference";
 import { opensShortcutHelp } from "./shortcuts";
 import { Sidebar } from "./Sidebar";
-import {activeTab, applyFrame, applySnapshot, failQuietly, getState, keyBindings, setState, useStore} from "./store";
+import { activeTab, failQuietly, getState, setState, useStore } from "./store";
+import { applyFrame, applySnapshot } from "./daemonSync";
+import { keyBindings } from "./bindings";
 import { TabBar } from "./Tabs";
 import { MachineBanner } from "./MachineHead";
 import { LayoutDnd } from "./LayoutDnd";
@@ -53,14 +51,14 @@ const DEV_ROUTES: Record<string, () => Promise<{ default: ComponentType }>> = {
   "#ui-gallery": () => import("./dev/Gallery").then((m) => ({ default: m.Gallery })),
   "#terminal-lab": () => import("./dev/TerminalLab").then((m) => ({ default: m.TerminalLab })),
   "#editor-lab": () => import("./dev/EditorLab").then((m) => ({ default: m.EditorLab })),
-  "#mod-lab": () => import("./dev/ModLab").then((m) => ({ default: m.ModLab })),
+  "#echo-lab": () => import("./dev/EchoLab").then((m) => ({ default: m.EchoLab })),
 };
 
 const devRoute = import.meta.env.DEV ? DEV_ROUTES[window.location.hash] : undefined;
 const DevHarness = devRoute ? lazy(devRoute) : () => null;
 
 /** The core views that fill the centre instead of Home. Home renders when no entry and no addon claims the view. */
-const CORE_CENTER: Record<string, ComponentType> = { activity: Activity, agents: Agents, apps: Apps, settings: Settings };
+const CORE_CENTER: Record<string, ComponentType> = { settings: Settings };
 
 export function App() {
   useEffect(() => {
@@ -94,7 +92,7 @@ function Shell() {
   useCovers();
   const windowWidth = useWindowWidth();
   useAppMenu();
-  useModCounts();
+  useDockBadge();
   const theme = useResolvedTheme();
 
   useEffect(() => {
@@ -104,7 +102,6 @@ function Shell() {
       if (up) {
         rpcParsed("subscribe", snapshotSchema).then(applySnapshot).catch(failQuietly("subscribe"));
         rpc<ThemeFile[]>("theme_list").then((themes) => setState({ themes })).catch(failQuietly("theme_list"));
-        fetchMods();
       }
     });
     startEventPump();
@@ -115,6 +112,11 @@ function Shell() {
       offConn();
       stopInsights();
     };
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener("blur", markSeen);
+    return () => window.removeEventListener("blur", markSeen);
   }, []);
 
   useEffect(() => {
@@ -141,7 +143,7 @@ function Shell() {
       const action = findAction(e, keyBindings(getState()));
       if (!action) return;
       const typing = target && (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA");
-      if (typing && !["palette", "home", "toggle_left_sidebar", "toggle_right_sidebar", "next_attention"].includes(action)) return;
+      if (typing && !["palette", "home", "toggle_left_sidebar", "toggle_right_sidebar", "next_attention", "next_needs_you"].includes(action)) return;
       e.preventDefault();
       runAction(action, "key");
     };
