@@ -6,6 +6,8 @@ question. Do not use one concept for the job of another.
 | Concept | Question | Where it shows | Lifetime |
 |---------|----------|----------------|----------|
 | Status message | "Is it done?" | the bottom strip | about 2.5 s |
+| Row error | "Why did this space's action fail?" | the space's row, under its name | until Retry, Escape, or the next success |
+| Pane bar | "What is this pane's state?" | the foot of the pane | while the state lasts |
 | Toast | "Must I look at this now?" | the toast dock, bottom right | 4 to 12 s, or until dismissed |
 | Attention | "What still needs me?" | Home, the sidebar, the rail | until resolved |
 | Activity | "What happened?" | Home "since you left", `tomo activity`, the palette search | persistent |
@@ -22,7 +24,8 @@ The store in `app/src/store.ts` has one function for each channel:
 | Function | Use it for | Examples |
 |----------|-----------|----------|
 | `showStatus(text)` | a small, explicit operation that succeeded | `Copied path`, `Theme changed`, `Archived aogashima`, `Sent 3 notes to Claude`, `Hooks installed` |
-| `toast({ level, title, detail?, actions?, key?, sticky? })` | a failure or an exceptional event | `Split failed`, `Storybook crashed`, `Config problem` |
+| `setRowError(id, { op, message, retry? })` | a failed action of one space | archive, restore |
+| `toast({ level, title, detail?, actions?, key?, sticky? })` | a failure of the app or an exceptional event | `Could not save Sidebar.tsx`, `Storybook crashed`, `Config problem` |
 | `failToast(title)` | a `catch` handler for a failed explicit operation | `rpc(...).catch(failToast("Kill failed"))` |
 | `recordDiagnostic(level, source, message)` | Tomo internals on the client | a menu bar install failure, a reconnect |
 | `dismissToastKey(key)` | remove a keyed toast when its cause is gone | the daemon comes back; an attention item is resolved |
@@ -33,8 +36,22 @@ Rules:
   crash.
 - Do not show a toast for a success that the UI already shows.
 - Do not put Tomo internals in Activity. Put them in Diagnostics.
+- One place per kind of news. A failure of one space goes to its row and
+  never also to a toast.
 - A toast title is short. The detail is one muted line. A toast has at most
   two actions.
+
+## Copy
+
+- Success: past tense and the name. `Archived Nanae`, `Copied branch name`.
+- Failure: what failed, then why, in plain words. `Could not save
+  Sidebar.tsx`, `The disk is full.` No error codes in a title.
+- Needs you: the agent, then the ask. `claude asks for a review`, `codex has
+  a question`.
+- Never: dot separators (` · `), "Oops", exclamation marks, or a toast that
+  only says something worked.
+- Actions: at most two. The one that fixes it is on the right. `×`
+  dismisses.
 
 ## Routing
 
@@ -47,13 +64,18 @@ focused on its pane, or on its worktree when the event has no pane.
 | Event | Tomo focused, looks at it | Tomo focused, elsewhere | Tomo not focused |
 |-------|---------------------------|-------------------------|------------------|
 | small success (copy, theme, reopen) | status | status | status |
+| a space action failed (archive, restore) | row | row | row |
 | Action started, Action completed normally | nothing | nothing | nothing |
-| Action crashed | nothing | toast | toast + desktop |
+| crash | pane | pane + toast | pane + toast + desktop |
 | agent waiting | nothing (marked seen) | nothing | desktop |
-| human checkpoint | chime | chime + toast | chime + toast + desktop |
-| config warning, failure | toast | toast | toast |
+| human checkpoint | chime + pane | chime + pane + toast | chime + pane + toast + desktop |
+| config warning, app failure | toast | toast | toast |
 | daemon reconnected quickly | nothing | nothing | nothing |
-| daemon disconnected for longer than the grace period | toast | toast | toast |
+| daemon lost for longer than the grace period | status | status | status |
+
+`row` and `pane` render from state: the row error and the pane bar. The
+Inbox and the dock badge also render from state, for every item that needs
+you.
 
 "Nothing" means that only state changes. The sidebar, the rail, the tab
 dots, and Home always render attention from state. Desktop
@@ -63,10 +85,14 @@ plays only when `[notifications] sounds` is on.
 `attentionDelivery` applies the table to an `attention_added` item and
 builds the toast:
 
-- A crash toast is an error: `Storybook crashed`, `exit code 1 · aogashima`,
-  with `Logs` (focus the pane) and `Restart` (restart the Action).
-- A checkpoint toast is a warning: `Review requested`, the message and the
-  worktree, with `Open` and `Resolve`.
+- A crash toast is an error: `Storybook crashed`, `exit code 1 in
+  aogashima`, with `Logs` (focus the pane) and `Restart` (restart the
+  Action).
+- A checkpoint toast is a warning: `claude asks for a review in aogashima`,
+  the message, with `Open` and `Resolve`.
+- A desktop notification has the space as its title. The line says what
+  happened (`claude asks for a review`), and the agent's own words follow on
+  the next line. Clicking it opens that tab.
 - The toast key is `attention:<id>`. When the item is resolved or all
   attention is cleared, the toast goes away.
 
@@ -81,24 +107,46 @@ that stays mounted, so a screen reader reads each message once.
 ## Toast dock
 
 `ToastDock` in `app/src/shell/ToastDock.tsx` sits 12 px from the right and
-12 px above the bottom strip. It shows at most three toasts. The newest toast
-is nearest the bottom. When a fourth toast arrives, the oldest one goes.
+12 px above the bottom strip. The newest toast is nearest the bottom. Three
+show at most; a quiet `2 more` above them shows the rest. The store keeps
+the 12 newest.
 
-| Level | Glyph | Lifetime |
-|-------|-------|----------|
-| info | `○` | 4 s |
-| warning | `◉` | 7 s |
-| error | `×` | 12 s |
+| Level | Icon | Lifetime |
+|-------|------|----------|
+| info | `Info`, grey | 4 s |
+| warning | `TriangleAlert`, yellow | 7 s |
+| error | `CircleAlert`, red | 12 s |
 
+- The icon says the level. There is no coloured edge and no tint.
 - The timer stops while the pointer is on the toast or the focus is in it.
 - A `sticky` toast stays until the user or its owner dismisses it.
 - A toast with the same `key` replaces the older one.
-- The actions and the dismiss button are normal buttons, so Tab reaches
-  them. Escape dismisses the toast that has the focus. An action also
+- Two actions at most (`toastActions` in `shell/toastStack.ts`). The last one
+  is the fix: a tinted button on the right. The first is quiet text. `×`
+  dismisses. Escape dismisses the toast that has the focus. An action also
   dismisses its toast.
 - The dock is a polite live region named `Notifications`.
-- Styles are in `app/src/styles/toast.css`: dense, small radius, a colored
-  left edge for warning and error, a 6 px rise and fade on entry, no springs.
+- The config-problem toast names the first bad setting and offers
+  `Open config` and `Copy prompt`. The prompt names the setting, the bad
+  value, the path of config.toml, and the config docs
+  (`configProblemToast` in `notifyRoute.ts`).
+- Styles are in `app/src/styles/toast.css`: a popover card, a 6 px rise and
+  fade on entry, and the iris from its corner.
+
+## Row errors
+
+`RowErrorLine` in `app/src/RowError.tsx` shows the reason under the space's
+name, where the branch line was: `Archive failed: uncommitted changes`
+(`rowErrorText`), in red, with `Retry` when the action can run again. Its
+props are the worktree id, the op, the message, and `retry`. `RowError`
+reads the same from the store. Retry or Escape clears it.
+
+## Pane bar
+
+Each pane has at most one bar, at its foot. See the "Tabs and panes"
+section of [ui.md](ui.md) and [state-and-recovery.md](state-and-recovery.md).
+A crash and a review request always show there, also when a toast is not
+due.
 
 ## Daemon health
 
@@ -110,7 +158,7 @@ is nearest the bottom. When a fourth toast arrives, the oldest one goes.
 |------|-------|----|---------|
 | healthy | connection lost | reconnecting | none |
 | reconnecting | connection back | healthy | diagnostic `reconnected after 1.2 s` |
-| reconnecting | grace period (4 s) ends | disconnected | diagnostic `daemon disconnected`, sticky error toast `Daemon disconnected` |
+| reconnecting | grace period (4 s) ends | disconnected | diagnostic `daemon disconnected`, sticky error toast `Daemon disconnected`, and every pane dims and takes no keys |
 | disconnected | connection back | healthy | diagnostic `reconnected after …`, dismiss the toast |
 
 At start, the state is `reconnecting`. If the daemon is not there after the
@@ -144,8 +192,10 @@ config error, a malformed `.tomo.toml`, and an editor fallback. Archive success 
 
 ## Tests
 
-- `app/src/notifyRoute.test.ts`: every row of the routing table, and
-  scenarios D, E, and F.
+- `app/src/notifyRoute.test.ts`: every row of the routing table, scenarios
+  D, E, and F, the desktop copy, and the config-problem prompt.
+- `app/src/paneBarModel.test.ts`: the pane bar, the tab marks, the row
+  error text, and the toast stack.
 - `app/src/shell/daemonHealth.test.ts`: scenario G.
 - `app/src/notify.test.ts`: scenario C (copy shows a status and no toast)
   and scenario D (a dismissed crash toast leaves the attention item).

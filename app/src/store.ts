@@ -66,7 +66,8 @@ export interface State {
   rowErrors: Record<Id, RowError>;
 }
 
-export type RowError = { op: string; message: string };
+/** A failed action of one space, shown on its row. `retry` runs the action again. */
+export type RowError = { op: string; message: string; retry?: () => void };
 
 export type Dialog =
   | { kind: "add-repo" }
@@ -227,7 +228,8 @@ export interface Toast {
   createdAt: number;
 }
 
-export const MAX_TOASTS = 3;
+/** The toasts the store keeps. The dock shows the newest three and counts the rest. */
+export const MAX_TOASTS = 12;
 
 export type DaemonHealth = "healthy" | "reconnecting" | "disconnected";
 

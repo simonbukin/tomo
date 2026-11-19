@@ -1,23 +1,34 @@
-import { X } from "lucide-react";
+import { CircleAlert, Info, TriangleAlert, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { playMask } from "../glyphMaskPlay";
 import { GlyphText } from "../GlyphText";
 import { Button, IconButton } from "../components/ui";
-import { GLYPH, type Status } from "../glyphs";
 import { dismissToast, useStore, type Toast, type ToastLevel } from "../store";
+import { toastActions, toastStack } from "./toastStack";
 import { useDaemonHealth } from "./useDaemonHealth";
 
 const LIFETIME_MS: Record<ToastLevel, number> = { info: 4000, warning: 7000, error: 12000 };
 const EXIT_MS = 100;
-const LEVEL_STATUS: Record<ToastLevel, Status> = { info: "idle", warning: "needs", error: "failed" };
+const LEVEL_ICON = { info: Info, warning: TriangleAlert, error: CircleAlert } as const;
+const LEVEL_NAME: Record<ToastLevel, string> = { info: "Note", warning: "Warning", error: "Error" };
 
-/** Exceptional events, stacked upward above the bottom strip, newest at the bottom. */
+/** App warnings and errors, bottom right, newest at the bottom. Three show; the rest wait behind "N more". */
 export function ToastDock() {
   useDaemonHealth();
   const toasts = useStore((s) => s.toasts);
+  const [open, setOpen] = useState(false);
+  const { shown, more } = toastStack(toasts, open);
+  useEffect(() => {
+    if (toasts.length === 0) setOpen(false);
+  }, [toasts.length]);
   return (
     <section className="toast-dock" aria-label="Notifications" aria-live="polite">
-      {toasts.map((t) => (
+      {more > 0 && (
+        <Button variant="ghost" size="sm" className="toast-more" onClick={() => setOpen(true)}>
+          {more} more
+        </Button>
+      )}
+      {shown.map((t) => (
         <ToastCard key={t.id} toast={t} />
       ))}
     </section>
@@ -61,8 +72,8 @@ function ToastCard({ toast: t }: { toast: Toast }) {
     e.stopPropagation();
     close();
   };
-  const status = LEVEL_STATUS[t.level];
-  const actions = (t.actions ?? []).slice(0, 2);
+  const Icon = LEVEL_ICON[t.level];
+  const actions = toastActions(t.actions);
 
   return (
     <div
@@ -75,9 +86,7 @@ function ToastCard({ toast: t }: { toast: Toast }) {
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setFocused(false)}
       onKeyDown={onKeyDown}
     >
-      <span className={`glyph glyph-${status}`} aria-hidden="true">
-        {GLYPH[status]}
-      </span>
+      <Icon className="toast-icon" role="img" aria-label={LEVEL_NAME[t.level]} />
       <div className="toast-body">
         <GlyphText className="toast-title" text={t.title} effect="hitsujun" enter />
         {t.detail && (
@@ -87,16 +96,18 @@ function ToastCard({ toast: t }: { toast: Toast }) {
         )}
         {actions.length > 0 && (
           <div className="toast-actions">
-            {actions.map((a) => (
+            {actions.map(({ action, fix }) => (
               <Button
-                key={a.label}
-                variant="link"
+                key={action.label}
+                size="sm"
+                variant={fix ? "subtle" : "ghost"}
+                className="toast-action"
                 onClick={() => {
-                  a.run();
+                  action.run();
                   close();
                 }}
               >
-                {a.label}
+                {action.label}
               </Button>
             ))}
           </div>

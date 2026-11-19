@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { agoLabel, barTone, barWords, checkpointFor, orderedActions, paneLife, paneLook, signalOf, tabExtra, type PaneFacts } from "./paneBarModel";
+import { rowErrorText } from "./rowErrorModel";
+import { toastActions, toastStack } from "./shell/toastStack";
 import type { AttentionItem, Pane } from "./types";
+import type { Toast } from "./store";
 
 const NOW = 10 * 60 * 60_000;
 const MIN = 60_000;
@@ -134,5 +137,29 @@ describe("tabExtra", () => {
     expect(tabExtra(pane({ keep_awake: true }), { ...idle, state: "working" }, false, NOW)).toBeNull();
     expect(tabExtra(pane({ keep_awake: true }), { ...idle, state: "done", seen: false }, false, NOW)).toBeNull();
     expect(tabExtra(pane(), idle, false, NOW)).toBeNull();
+  });
+});
+
+describe("rowErrorText", () => {
+  it("says what failed, then why", () => {
+    expect(rowErrorText("archive", "uncommitted changes.")).toBe("Archive failed: uncommitted changes");
+    expect(rowErrorText("restore", "")).toBe("Restore failed");
+  });
+});
+
+describe("toast stack", () => {
+  const toast = (id: number): Toast => ({ id, level: "warning", title: `t${id}`, createdAt: id });
+
+  it("shows the three newest, oldest first, and counts the rest", () => {
+    const list = [1, 2, 3, 4, 5].map(toast);
+    expect(toastStack(list, false)).toEqual({ shown: list.slice(2), more: 2 });
+    expect(toastStack(list, true)).toEqual({ shown: list, more: 0 });
+    expect(toastStack(list.slice(0, 2), false).more).toBe(0);
+  });
+
+  it("keeps two actions and marks the last one as the fix", () => {
+    const run = () => {};
+    expect(toastActions([{ label: "Open config", run }, { label: "Copy prompt", run }, { label: "extra", run }]).map((a) => [a.action.label, a.fix])).toEqual([["Open config", false], ["Copy prompt", true]]);
+    expect(toastActions(undefined)).toEqual([]);
   });
 });

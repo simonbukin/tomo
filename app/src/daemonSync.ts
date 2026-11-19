@@ -3,7 +3,9 @@ import { rpcParsed } from "./api";
 import { configIssueSchema } from "./schemas";
 import { mergeActivity } from "./activityModel";
 import { announceAttention } from "./attention";
-import { attentionToastKey } from "./notifyRoute";
+import { attentionToastKey, configPath, configProblemToast } from "./notifyRoute";
+import { openConfigFile } from "./commands/settings";
+import { copyText } from "./actions";
 import { addonViews, builtins, inspectorSections } from "./addons";
 import { sanitizeUi } from "./uiState";
 import type { Diagnostic, ActivityEvent, AgentPresence, AttentionItem, Config, ThemeFile, Frame, Id, Machine, Pane, Repo, Snapshot, SystemStats, Tab, Worktree, WorktreeResources } from "./types";
@@ -42,7 +44,8 @@ function checkHealthOnce(): void {
   rpcParsed("config_check", z.array(configIssueSchema))
     .then((issues) => {
       const errors = issues.filter((i) => i.level === "error");
-      if (errors.length) toast({ key: "config", level: "warning", title: "Config problem", detail: `${errors[0].key}: ${errors[0].message}${errors.length > 1 ? ` (+${errors.length - 1} more)` : ""}`, actions: [{ label: "Check", run: () => setState({ dialog: { kind: "config-check" } }) }] });
+      const problem = configProblemToast(errors, configPath(getState().daemonStatus?.data_dir), { open: openConfigFile, copy: (prompt) => copyText(prompt, "Prompt") });
+      if (problem) toast(problem);
     })
     .catch(failQuietly("config_check"));
 }

@@ -317,11 +317,7 @@ const ARCHIVE_BODY = "tomo commits a checkpoint of uncommitted changes to the br
 const DISCARD_LABEL = "discard uncommitted changes";
 const checkpointMode = (discard: boolean): CheckpointMode => (discard ? "discard" : "checkpoint");
 
-const failOn = (worktreeId: Id, op: string) => (e: unknown) => {
-  const message = (e as Error).message;
-  setRowError(worktreeId, { op, message });
-  toast({ level: "error", title: `${op} failed`, detail: message });
-};
+const failOn = (worktreeId: Id, op: string, retry: () => void) => (e: unknown) => setRowError(worktreeId, { op, message: errorText(e), retry });
 
 /** A warning for an archive that drops unsaved editor buffers, or an empty string. */
 function unsavedIn(worktreeIds: Id[]): string {
@@ -346,7 +342,7 @@ export function archiveWorktree(worktreeId: Id): void {
         rpc("worktree_archive", { worktree_id: worktreeId, checkpoint: checkpointMode(discard) }).then(() => {
           setRowError(worktreeId, null);
           showStatus(`Archived ${w.name}`);
-        }, failOn(worktreeId, "archive"));
+        }, failOn(worktreeId, "archive", () => archiveWorktree(worktreeId)));
       },
     },
   });
@@ -363,7 +359,7 @@ export function restoreWorktree(worktreeId: Id): void {
     .then((w) => {
       setRowError(worktreeId, null);
       openWorktree(w.id);
-    }, failOn(worktreeId, "restore"));
+    }, failOn(worktreeId, "restore", () => restoreWorktree(worktreeId)));
 }
 
 export function parseTags(text: string): string[] {

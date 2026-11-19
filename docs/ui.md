@@ -688,11 +688,11 @@ reduce` no cover is drawn and text changes at once.
   the empty states lives in `emptyStates.ts`.
 - **Error.** Show the error on the object that failed. A dialog shows
   `InlineError` above its buttons. A failed archive, restore, or Action run
-  puts an `archive failed` problem line with the message on the worktree row
-  in the sidebar and on Home, and `× archive failed` in the worktree header
-  (`RowError`, `setRowError` in the store). A click dismisses it, and the
-  next success clears it. A toast
-  can also show, but never alone.
+  puts the reason on the worktree row in the sidebar and on Home, under the
+  name: `Archive failed: uncommitted changes` in red, with `Retry`
+  (`RowErrorLine` in `RowError.tsx`, `rowErrorText`, `setRowError` in the
+  store). Retry or Escape clears it, and the next success clears it. A
+  failed archive or restore never also shows a toast.
 
 ## Focus, hit targets, and scroll
 
