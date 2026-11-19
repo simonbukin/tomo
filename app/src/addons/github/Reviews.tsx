@@ -1,14 +1,15 @@
-import { ChevronDown, ChevronRight, ExternalLink, GitMerge, GitPullRequest, GitPullRequestDraft, Play, RotateCw } from "lucide-react";
+import { RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReviewPr } from "../../generated";
 import { copyText, openExternalUrl, openWorktree } from "../../actions";
 import { rpcParsed } from "../../api";
-import { IconButton, SkeletonRows } from "../../components/ui";
+import { Button, IconButton, SkeletonRows } from "../../components/ui";
 import { openMenu } from "../../contextMenu";
 import { ago } from "../../previewModel";
 import { reviewOpenedSchema, spawnResultSchema } from "../../schemas";
+import { avatarHue } from "../../spaces";
 import { failToast, getState, repoName, useStore } from "../../store";
-import { loadReviews, needsYou, prFacts, prTime, prTone, reviewGroups, reviewPrompt, reviewWorktree, WHY_LABEL, type ReviewGroup } from "./reviewModel";
+import { forYou, initials, loadReviews, notForYou, prFacts, prTime, prTone, reviewAction, reviewBlock, reviewPrompt, reviewWorktree, WHY_LABEL, type ReviewBlock } from "./reviewModel";
 import "./reviews.css";
 
 const liveAgentIn = (worktreeId: string): boolean => Object.values(getState().agents).some((a) => a.worktree_id === worktreeId && a.state !== "exited" && a.state !== "dead");
@@ -28,24 +29,20 @@ async function startReview(pr: ReviewPr): Promise<void> {
   }
 }
 
-const ICON = { open: GitPullRequest, draft: GitPullRequestDraft, merged: GitMerge };
-
-function ReviewRow({ pr, multiRepo }: { pr: ReviewPr; multiRepo: boolean }) {
+function ReviewRow({ pr }: { pr: ReviewPr }) {
   const [busy, setBusy] = useState(false);
   const checkedOut = useStore((s) => !!reviewWorktree(s.worktrees, pr));
   const repo = useStore((s) => repoName(s, pr.repo_id));
-  const merged = pr.why === "merged";
-  const mine = pr.why === "mine";
-  const Icon = merged ? ICON.merged : pr.draft ? ICON.draft : ICON.open;
+  const action = reviewAction(pr, checkedOut);
   const browse = () => openExternalUrl(pr.url);
   const review = () => {
-    if (busy || merged) return;
+    if (busy || !action) return;
     setBusy(true);
     void startReview(pr).finally(() => setBusy(false));
   };
-  const action = checkedOut ? "go to space" : mine ? "fix in a space" : "review in a space";
   const menu = (e: React.MouseEvent) =>
-    openMenu(e, [{ label: "open on GitHub", run: browse }, ...(merged ? [] : [{ label: action, run: review }]), { label: "copy link", run: () => copyText(pr.url, "link") }], "review");
+    openMenu(e, [{ label: "Open on GitHub ↗", run: browse }, ...(action ? [{ label: action, run: review }] : []), { label: "Copy link", run: () => copyText(pr.url, "link") }], "review");
+  const facts = prFacts(pr).map((f) => f.text);
   const why = WHY_LABEL[pr.why];
   return (
     <div
@@ -55,7 +52,7 @@ function ReviewRow({ pr, multiRepo }: { pr: ReviewPr; multiRepo: boolean }) {
       data-nav
       data-tone={prTone(pr)}
       data-draft={pr.draft || undefined}
-      title={`${pr.title}\n${pr.url}\n↵ open on GitHub${merged ? "" : ` · r ${action}`}`}
+      title={[pr.title, `by ${pr.author}`, why, ...facts].filter(Boolean).join("\n")}
       onClick={browse}
       onContextMenu={menu}
       onKeyDown={(e) => {
@@ -66,60 +63,49 @@ function ReviewRow({ pr, multiRepo }: { pr: ReviewPr; multiRepo: boolean }) {
         e.preventDefault();
       }}
     >
-      <Icon className="icon review-icon" aria-hidden />
+      <span className="space-avatar review-avatar" data-hue={avatarHue(pr.author)} aria-hidden>
+        {initials(pr.author)}
+      </span>
       <span className="review-main">
         <span className="review-title">{pr.title}</span>
         <span className="review-meta">
-          {multiRepo && <span>{repo}</span>}
           <span className="review-number">#{pr.number}</span>
-          {!mine && !merged && <span>{pr.author}</span>}
-          {why && <span className="review-why" data-you={needsYou(pr.why) || undefined}>{why}</span>}
-          <span className="review-size">
-            <span className="review-add">+{pr.additions}</span> <span className="review-del">−{pr.deletions}</span>
-          </span>
+          <span>{repo}</span>
+          <span>{ago(prTime(pr))}</span>
         </span>
       </span>
-      <span className="review-facts">
-        {prFacts(pr).map((f) => (
-          <span key={f.text} className="review-fact" data-tone={f.tone}>
-            {f.text}
-          </span>
-        ))}
-      </span>
-      <span className="review-age">{ago(prTime(pr))}</span>
-      <span className="review-actions">
-        <IconButton label="Open on GitHub" tabIndex={-1} onClick={(e) => { e.stopPropagation(); browse(); }}>
-          <ExternalLink className="icon" />
-        </IconButton>
-        {!merged && (
-          <IconButton label={busy ? "Starting…" : `${action[0].toUpperCase()}${action.slice(1)}`} tabIndex={-1} disabled={busy} className="review-start" onClick={(e) => { e.stopPropagation(); review(); }}>
-            <Play className="icon" />
-          </IconButton>
-        )}
-      </span>
+      {action && (
+        <Button size="sm" className="review-start" tabIndex={-1} disabled={busy} onClick={(e) => (e.stopPropagation(), review())}>
+          {busy ? "Starting…" : action}
+        </Button>
+      )}
     </div>
   );
 }
 
-function Group({ group, multiRepo }: { group: ReviewGroup; multiRepo: boolean }) {
-  const [open, setOpen] = useState(!group.closed);
-  const Chevron = open ? ChevronDown : ChevronRight;
+const COMMAND: Record<"login" | "missing", { text: string; command: string }> = {
+  login: { text: "Log in to GitHub to see reviews", command: "gh auth login" },
+  missing: { text: "Install gh to see reviews", command: "brew install gh" },
+};
+
+function Blocked({ block }: { block: ReviewBlock }) {
+  if (block.kind === "other") return <p className="home-quiet">GitHub is not available{block.reason ? `: ${block.reason}` : "."}</p>;
+  const { text, command } = COMMAND[block.kind];
   return (
-    <div className="review-group" data-group={group.id}>
-      <button type="button" className="review-group-head" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Chevron className="icon" />
-        {group.label}
-        <span className="review-group-count">{group.prs.length}</span>
+    <p className="home-quiet review-blocked">
+      {text}
+      <button type="button" className="review-command" title="Copy the command" onClick={() => copyText(command, "command")}>
+        {command}
       </button>
-      {open && group.prs.map((pr) => <ReviewRow key={`${pr.repo_id}#${pr.number}`} pr={pr} multiRepo={multiRepo} />)}
-    </div>
+    </p>
   );
 }
 
-/** The pull requests on Home: the ones that need your review, yours, yours that merged, and the others, closed. */
+/** The pull requests on Home: the ones for you first, then yours that merged and the others, behind "Show N more". */
 export function Reviews() {
   const list = useStore((s) => s.reviews);
   const [refreshing, setRefreshing] = useState(false);
+  const [more, setMore] = useState(false);
   useEffect(() => {
     void loadReviews(false);
   }, []);
@@ -129,31 +115,40 @@ export function Reviews() {
     void loadReviews(true).finally(() => setRefreshing(false));
   };
   const prs = list?.prs ?? [];
-  const groups = reviewGroups(prs);
-  const multiRepo = new Set(prs.map((p) => p.repo_id)).size > 1;
+  const mine = forYou(prs);
+  const rest = notForYou(prs);
+  const block = list ? reviewBlock(list) : null;
   return (
     <>
-      <div className="section-label home-sec-head">
-        <span className="home-sec-label">pull requests</span>
-        <span className="right home-sec-aside">
+      <div className="home-sec-head">
+        <span className="home-sec-label">
+          Pull requests for you
+          {list && !block && <span className="home-sec-n">{mine.length}</span>}
+        </span>
+        <span className="home-sec-aside">
           {list?.available && list.reason && <span className="review-warning" title={list.reason}>{list.reason}</span>}
-          {groups.length > 0 && <span className="review-keys">↵ open · r review</span>}
-          {list && <span className="review-updated">{refreshing ? "updating" : `updated ${ago(list.fetched_at_ms)}`}</span>}
+          {list && !block && <span className="review-updated">{refreshing ? "Updating" : `updated ${ago(list.fetched_at_ms)}`}</span>}
           <IconButton label="Refresh pull requests" onClick={refresh} disabled={refreshing} className="review-refresh" data-busy={refreshing || undefined}>
             <RotateCw className="icon" />
           </IconButton>
         </span>
       </div>
       {!list ? (
-        <SkeletonRows count={3} label="loading pull requests" />
-      ) : !list.available ? (
-        <p className="home-quiet">GitHub is not available{list.reason ? `: ${list.reason}` : "."}</p>
-      ) : groups.length === 0 ? (
-        <p className="home-quiet">No pull requests need you.</p>
+        <SkeletonRows count={3} label="Loading pull requests" className="review-skeleton" />
+      ) : block ? (
+        <Blocked block={block} />
       ) : (
-        groups.map((g) => <Group key={g.id} group={g} multiRepo={multiRepo} />)
+        <>
+          {mine.length === 0 && <p className="home-quiet">No pull requests need you.</p>}
+          {mine.map((pr) => <ReviewRow key={`${pr.repo_id}#${pr.number}`} pr={pr} />)}
+          {more && rest.map((pr) => <ReviewRow key={`${pr.repo_id}#${pr.number}`} pr={pr} />)}
+          {rest.length > 0 && (
+            <button type="button" className="home-more" aria-expanded={more} onClick={() => setMore(!more)}>
+              {more ? "Show less" : `Show ${rest.length} more`}
+            </button>
+          )}
+        </>
       )}
     </>
   );
 }
-
