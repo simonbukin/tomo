@@ -88,10 +88,11 @@ describe("the worktree row", () => {
     expect(row.querySelector(".wt-trail .state")).toBeNull();
   });
 
-  it("puts the mark of an idle agent on the name line, where it has no line of its own", () => {
+  it("keeps the line of an idle agent, with its mark in the trail column and none on the name line", () => {
     const row = renderRow(worktree(), [agent("p1", "idle")]);
-    expect(row.querySelectorAll(".wt-l")).toHaveLength(0);
-    expect(row.querySelector(".wt-trail .state")).toHaveAttribute("data-mark", "idle");
+    expect(row.querySelectorAll(".wt-l-agent")).toHaveLength(1);
+    expect(row.querySelector(".wt-l-agent .wt-l-trail .state")).toHaveAttribute("data-mark", "idle");
+    expect(row.querySelector(".wt-trail .state")).toBeNull();
   });
 
   it("folds the quiet subagents of a closed space and shows them all in the open space", () => {
@@ -117,9 +118,9 @@ describe("the worktree row", () => {
     expect(branch.textContent).not.toMatch(/[↑↓]/);
   });
 
-  it("draws a line for a working agent but none for an idle one, and no state words", () => {
+  it("draws a line for a working agent and for an idle one, and no state words", () => {
     const row = renderRow(worktree(), [agent("p1", "working"), { ...agent("p2", "idle"), kind: "codex" }]);
-    expect(lineTexts(row, "agent")).toEqual(["claude"]);
+    expect(lineTexts(row, "agent")).toEqual(["claude", "codex"]);
     expect(row).not.toHaveTextContent(/working|idle|done, not seen/);
   });
 

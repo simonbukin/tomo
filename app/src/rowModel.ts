@@ -89,22 +89,19 @@ function agentWords(agent: AgentPresence, input: RowInput): Pick<Line, "text" | 
   return {};
 }
 
-const QUIET: readonly Mark[] = ["idle", "sleeping", "sleeping-done", "complete"];
-
 const subTone = (s: Subagent): Tone | undefined => (s.state === "waiting" ? "warn" : s.state === "dead" ? "bad" : undefined);
 
 const agentMarkOf = (agent: AgentPresence): Pick<Line, "mark" | "title"> => (agent.sleep === "waking" ? { mark: "archiving", title: "waking" } : { mark: agentMark(agent) });
 
 /**
- * One line per agent that has something to say, then every subagent of it one level in. An idle or sleeping agent
- * has no line of its own, because the row mark says it; it keeps one when it has subagents to hold.
+ * One line per live agent, then every subagent of it one level in. An idle or sleeping agent keeps its line, so a
+ * turn that starts or ends changes a mark and some words, and never the height of the row.
  */
 export function agentLines(input: RowInput): Line[] {
   if (input.worktree.archived_at_ms) return [];
   return input.agents.flatMap((a) => {
     const subs = a.subagents ?? [];
     const mark = agentMarkOf(a);
-    if (QUIET.includes(mark.mark) && subs.length === 0) return [];
     const head: Line = { key: a.pane_id, ...mark, label: a.kind, agent: a.kind, ...agentWords(a, input) };
     const lines = subs.map((s, i): Line => ({ key: `${a.pane_id}:${s.id ?? `launch-${i}`}`, mark: subagentStatus(s.state), sub: true, text: s.description ?? s.label, tone: subTone(s) }));
     return [head, ...lines];

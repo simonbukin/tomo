@@ -85,6 +85,8 @@ const agent = (worktreeId: string, state: AgentState, patch: Partial<AgentPresen
 const AGENTS: AgentPresence[] = [
   agent("h3", "waiting"),
   agent("h24", "idle", { seen: true }),
+  agent("h17", "idle", { seen: true }),
+  agent("h9", "dead", { updated_at_ms: NOW - 40 * MIN }),
   agent("h5", "working", { activity: "Read app/src/Sidebar.tsx" }),
   agent("h7", "done"),
   agent("stale-yokosuka", "dead", { updated_at_ms: NOW - 9 * DAY }),
@@ -149,13 +151,8 @@ const STEPS: Record<string, () => void> = {
     patchAgent("h24-p", TURN[(at + 1) % TURN.length]);
   },
   ticker: () => patchAgent("h5-p", { activity: `Edit app/src/styles/sidebar.css line ${Math.round(Math.random() * 400)}` }),
-  wait: () => {
-    const a = getState().agents["h17-p"];
-    if (a) {
-      const { [a.pane_id]: _, ...rest } = getState().agents;
-      setState({ agents: rest });
-    } else setState({ agents: { ...getState().agents, "h17-p": agent("h17", "waiting", { updated_at_ms: Date.now() }) } });
-  },
+  wait: () => patchAgent("h17-p", getState().agents["h17-p"].state === "waiting" ? { state: "idle", seen: true } : { state: "waiting", updated_at_ms: Date.now() }),
+  asks: () => patchAgent("h3-p", getState().agents["h3-p"].state === "waiting" ? { state: "idle", seen: true } : { state: "waiting", updated_at_ms: Date.now() }),
   dirty: () => setState({ worktrees: getState().worktrees.map((w) => (w.id === "h18" && w.git ? { ...w, git: { ...w.git, dirty: !w.git.dirty } } : w)) }),
   reset: seed,
 };

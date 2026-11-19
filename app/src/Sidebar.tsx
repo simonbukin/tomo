@@ -24,7 +24,8 @@ import { RowLines, WorktreeLinks } from "./WorktreeLines";
 import { WorktreeMark } from "./StateMark";
 import { useRowInput } from "./rowInput";
 import { branchFlags, branchText, rowGroups } from "./rowModel";
-import { flatSpaces, orderKey, PINNED_KEY, showMachineHeads, type SidebarList } from "./sidebarList";
+import { flatSpaces, heldList, orderKey, PINNED_KEY, showMachineHeads, type SidebarList } from "./sidebarList";
+import { usePointerHold } from "./pointerHold";
 
 const SORTS: SidebarSort[] = ["name", "recent", "created", "attention", "manual"];
 
@@ -47,18 +48,28 @@ function dropSpace(list: SidebarList, from: DragData, to: DragData): void {
 }
 
 const machinesOf = (s: State) => s.machines;
+
+/** The live list, or while `holding` the list as the person last saw it with the new data in it. */
+function useHeldList(live: SidebarList, holding: boolean): SidebarList {
+  const shown = useRef(live);
+  const list = holding ? heldList(shown.current, live) : live;
+  useEffect(() => {
+    shown.current = list;
+  });
+  return list;
+}
 const uiOf = (s: State) => s.ui;
 
 export function Sidebar() {
   const nav = useGlide<HTMLElement>('[aria-current="page"]');
-  const list = useStore(sidebarOf);
+  const listRef = useRef<HTMLDivElement>(null);
+  const list = useHeldList(useStore(sidebarOf), usePointerHold(listRef));
   const machines = useStore(machinesOf);
   const selectionSize = useStore((s) => s.selection.size);
   const ui = useStore(uiOf);
   const shortcut = useShortcuts();
   const active = ui.view === "worktree" ? ui.activeWorktreeId : null;
   const all = flatSpaces(list);
-  const listRef = useRef<HTMLDivElement>(null);
   const [dropped, setDropped] = useState(false);
   useFlip(listRef, undefined, !dropped);
   useEffect(() => {
@@ -117,7 +128,7 @@ export function Sidebar() {
             const m = machine ? machines.find((x) => x.name === machine) : null;
             return (
               <Fragment key={orderKey(machine)}>
-                {heads && <MachineHead machine={m ?? null} />}
+                {heads && <MachineHead machine={m ?? null} flip={`head:${orderKey(machine)}`} />}
                 <Rows listKey={orderKey(machine)} spaces={spaces} active={active} siblings={all} />
                 {m && spaces.length === 0 && <MachineEmpty machine={m} />}
               </Fragment>
@@ -153,7 +164,7 @@ function NeedsGroup({ spaces, active, siblings }: { spaces: Worktree[]; active: 
   const clearable = useStore((s) => spaces.filter((w) => dismissible(w, needsContextOf(s))).map((w) => w.id));
   return (
     <div className="needs-group" role="group" aria-label="needs you">
-      <div className="section-label needs-head">
+      <div className="section-label needs-head" data-flip="head:needs">
         <BellDot className="icon needs-icon" aria-hidden />
         <span className="needs-name">needs you</span>
         {clearable.length > 0 && (

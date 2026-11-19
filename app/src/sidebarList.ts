@@ -64,3 +64,19 @@ export const flatSpaces = (list: SidebarList): Worktree[] => [...list.needs, ...
 
 /** The machine heads show only when there is another machine. Then this Mac has a head too. */
 export const showMachineHeads = (list: SidebarList): boolean => list.machines.length > 1;
+
+/**
+ * The list that the person sees while the pointer holds it: each space stays where it was, with its new data. A space
+ * that is gone leaves, and a new space goes to the end of its own list. The rest moves when the hold ends.
+ */
+export function heldList(shown: SidebarList, live: SidebarList): SidebarList {
+  const now = new Map(flatSpaces(live).map((w) => [w.id, w]));
+  const before = new Set(flatSpaces(shown).map((w) => w.id));
+  const keep = (old: readonly Worktree[], fresh: readonly Worktree[]): Worktree[] => [...old.flatMap((w) => now.get(w.id) ?? []), ...fresh.filter((w) => !before.has(w.id))];
+  const shownOf = (machine: string | null) => shown.machines.find((m) => m.machine === machine)?.spaces ?? [];
+  return {
+    needs: keep(shown.needs, live.needs),
+    pinned: keep(shown.pinned, live.pinned),
+    machines: live.machines.map((m) => ({ machine: m.machine, spaces: keep(shownOf(m.machine), m.spaces) })),
+  };
+}

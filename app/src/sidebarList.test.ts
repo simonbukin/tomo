@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flatSpaces, orderKey, showMachineHeads, sidebarList, type SidebarOptions } from "./sidebarList";
+import { flatSpaces, heldList, orderKey, showMachineHeads, sidebarList, type SidebarOptions } from "./sidebarList";
 import { aWorktree } from "./test-fixtures";
 import type { QueryContext } from "./homeQuery";
 import type { Worktree } from "./types";
@@ -41,6 +41,17 @@ describe("the flat sidebar", () => {
 
   it("leaves out the spaces of a hidden repository, but never a loose space", () => {
     expect(ids(flatSpaces(sidebarList(open, [], ctx, opts({ hiddenRepos: ["r1", ""] }))))).toEqual(["b", "c"]);
+  });
+
+  it("holds each space in its place under the pointer, with its new data, and adds a new space at the end of its list", () => {
+    const shown = sidebarList(open, [], ctx, opts());
+    const waiting = { ...open[1], name: "a2" };
+    const live = sidebarList([open[0], waiting, open[2], space("d")], [waiting], ctx, opts());
+    const held = heldList(shown, live);
+    expect(ids(held.needs)).toEqual([]);
+    expect(ids(held.machines[0].spaces)).toEqual(["a", "b", "c", "d"]);
+    expect(held.machines[0].spaces[0].name).toBe("a2");
+    expect(ids(flatSpaces(heldList(shown, sidebarList([open[0]], [], ctx, opts()))))).toEqual(["b"]);
   });
 
   it("shows the machine heads only when there is another machine", () => {

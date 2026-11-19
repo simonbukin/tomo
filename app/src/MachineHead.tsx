@@ -12,7 +12,7 @@ import { latencyMark, MACHINE_STATUS, machineTitle, STATE_TEXT } from "./machine
 const newSpaceOn = (name: string | null) => setState({ dialog: { kind: "new-space", mode: "loose", machine: name } });
 
 /** The plain head over the spaces of one machine. It does not fold. `machine` is `null` for this Mac. */
-export function MachineHead({ machine: m }: { machine: Machine | null }) {
+export function MachineHead({ machine: m, flip }: { machine: Machine | null; flip?: string }) {
   const menu = (e: React.MouseEvent) =>
     m &&
     openMenu(
@@ -28,7 +28,7 @@ export function MachineHead({ machine: m }: { machine: Machine | null }) {
   const connected = !m || m.state === "connected";
   const latency = m && latencyMark(m);
   return (
-    <div className="section-label machine-head" title={m ? machineTitle(m) : undefined} onContextMenu={menu} data-state={m?.state ?? "here"} data-down={connected ? undefined : ""}>
+    <div className="section-label machine-head" data-flip={flip} title={m ? machineTitle(m) : undefined} onContextMenu={menu} data-state={m?.state ?? "here"} data-down={connected ? undefined : ""}>
       {m && <span className={dotClass(MACHINE_STATUS[m.state])} aria-label={STATE_TEXT[m.state]} />}
       <span className="machine-name">{m?.name ?? "this Mac"}</span>
       {m && !connected && <span className="faint">{STATE_TEXT[m.state]}</span>}
