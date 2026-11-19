@@ -108,6 +108,8 @@ export interface UiState {
   manualOrder: Record<string, Id[]>;
   /** Pinned worktree ids, in the order that the user pinned them. */
   pinned: Id[];
+  /** The sidebar groups that the user folded: `inbox`, `pinned`, or the `orderKey` of a machine. */
+  foldedGroups: string[];
   appearance: Appearance;
   /** Palette entry keys, most recent first. */
   paletteRecent: string[];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dismissal, dismissible, needsYou, needsYouPane, nextNeedsYou, spaceNeed } from "./needsYou";
+import { dismissal, dismissible, needReason, needsYou, needsYouPane, nextNeedsYou, spaceNeed } from "./needsYou";
 import { aWorktree } from "./test-fixtures";
 import type { AgentPresence, AttentionItem, Subagent } from "./types";
 
@@ -68,12 +68,20 @@ describe("which spaces need you", () => {
     const attention = [item("first", "waiting", 10, { pane_id: "first-p", viewed_at_ms: 11 }), item("later", "waiting", 15, { pane_id: "later-p" })];
     expect(ids(needsYou(ws("later", "first"), { agents: [waitedFirst, waitedLater], attention }))).toEqual(["first", "later"]);
     const [w] = ws("first");
-    expect(spaceNeed(w, { agents: [waitedFirst], attention: [...attention, item("first", "waiting", 5, { id: "old", pane_id: "first-p", resolved_at_ms: 6 })] })).toEqual({ need: "waiting", since: 10 });
+    expect(spaceNeed(w, { agents: [waitedFirst], attention: [...attention, item("first", "waiting", 5, { id: "old", pane_id: "first-p", resolved_at_ms: 6 })] })).toMatchObject({ need: "waiting", since: 10 });
   });
 
   it("gives a space its most urgent need", () => {
     const [w] = ws("w");
-    expect(spaceNeed(w, { agents: [agent("w", "waiting", { updated_at_ms: 5 })], attention: [item("w", "checkpoint", 1)] })).toEqual({ need: "waiting", since: 5 });
+    expect(spaceNeed(w, { agents: [agent("w", "waiting", { updated_at_ms: 5 })], attention: [item("w", "checkpoint", 1)] })).toEqual({ need: "waiting", since: 5, who: "claude" });
+  });
+
+  it("says why a space is in the Inbox: the agent, then what it wants", () => {
+    const [w] = ws("w");
+    expect(needReason(w, { agents: [agent("w", "waiting")], attention: [] })).toEqual({ mark: "needs", text: "claude has a question" });
+    expect(needReason(w, { agents: [agent("w", "dead")], attention: [] })).toEqual({ mark: "failed", text: "claude exited" });
+    expect(needReason(w, { agents: [], attention: [item("w", "checkpoint", 1)] })?.text).toMatch(/asks for a review$/);
+    expect(needReason(w, { agents: [], attention: [] })).toBeNull();
   });
 });
 

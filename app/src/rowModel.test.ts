@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentLines, agentTrees, aboutDetails, leadLine, branchFlags, branchText, gitDetails, homePath, hoverAgentLines, hoverAppLines, problemLines, question, rowGroups, shortSession, type RowInput } from "./rowModel";
+import { agentLines, aheadBehind, branchText, cardAgentLines, cardGit, cardProblemLines, homePath, placeLine, problemLines, question, retryOp, rowGroups, rowState, shortAge, type RowInput } from "./rowModel";
 import type { AgentPresence, AttentionItem, GitSummary, Subagent, Worktree } from "./types";
 
 const worktree = (over: Partial<Worktree> = {}): Worktree => ({
@@ -103,31 +103,6 @@ describe("agent lines on the row", () => {
   });
 });
 
-describe("the fold rule for subagents", () => {
-  const lines = () => agentLines(input({ agents: [agent("p1", "working", { subagents: [sub("a", "working"), sub("b", "exited"), sub("c", "waiting"), sub("d", "dead")] }), agent("p2", "working", { kind: "codex" })] }));
-
-  it("folds every quiet subagent of a closed space into a count, and keeps one that needs you or crashed", () => {
-    const trees = agentTrees(lines(), false);
-    expect(trees.map((t) => [t.head.label, t.subs.map((l) => l.text), t.folded])).toEqual([
-      ["claude", ["task c", "task d"], 2],
-      ["codex", [], 0],
-    ]);
-  });
-
-  it("shows every subagent of the open space and folds none", () => {
-    const trees = agentTrees(lines(), true);
-    expect(trees.map((t) => [t.subs.map((l) => l.text), t.folded])).toEqual([
-      [["task a", "task b", "task c", "task d"], 0],
-      [[], 0],
-    ]);
-  });
-
-  it("folds all subagents when none is loud", () => {
-    const quiet = agentLines(input({ agents: [agent("p1", "done", { subagents: [sub("a", "working"), sub("b", "exited")] })] }));
-    expect(agentTrees(quiet, false).map((t) => [t.subs.length, t.folded])).toEqual([[0, 2]]);
-  });
-});
-
 describe("problem lines", () => {
   it("lists a failed operation, a review request, and a missing folder, in that order", () => {
     const lines = problemLines(
@@ -167,78 +142,85 @@ describe("the groups of a row", () => {
   });
 });
 
-describe("the row mark", () => {
-  const web = { id: "web", mark: "working" as const, label: "web", detail: ":3003" };
-
-  it("shows a problem before every agent, the lead agent before an app, and an app only with no agent", () => {
-    const needsReview = rowGroups(input({ agents: [agent("p1", "working")], attention: [attention({ id: "cp", kind: "checkpoint", message: "review", pane_id: null })] }));
-    expect(leadLine(needsReview, true)?.mark).toBe("needs");
-    expect(leadLine(rowGroups(input({ agents: [agent("p1", "working")], apps: [web] })), true)).toBeNull();
-    expect(leadLine(rowGroups(input({ apps: [web] })), false)?.mark).toBe("working");
-    expect(leadLine(rowGroups(input({ worktree: worktree({ exists: false }) })), false)?.mark).toBe("unknown");
-    expect(leadLine(rowGroups(input()), false)).toBeNull();
-  });
-});
-
 describe("the branch line", () => {
-  const git = (over: Partial<GitSummary>): GitSummary => ({ branch: "b", head: "h", detached: false, dirty: false, files_changed: 0, untracked: 0, conflicts: 0, insertions: 0, deletions: 0, ahead: 3, behind: 1, upstream: "origin/b", ...over });
-
-  it("shows * for changes and !2 in red for conflicts, and never ahead or behind", () => {
-    expect(branchFlags(worktree({ git: git({ dirty: true, conflicts: 2 }) }))).toEqual([{ text: "*" }, { text: "!2", bad: true }]);
-    expect(branchFlags(worktree({ git: git({}) }))).toEqual([]);
-  });
-
   it("names a detached head and an archived worktree", () => {
     expect(branchText(worktree({ detached: true, branch: null }))).toBe("detached abc1234");
     expect(branchText(worktree({ archived_at_ms: 1, branch: "feat/old-sync" }))).toBe("archived · feat/old-sync");
   });
 });
 
+const NOW = 100 * 86_400_000;
+const MIN = 60_000;
+
+describe("the state column", () => {
+  it("says a time as now, minutes, hours, then days", () => {
+    expect([0, 4 * MIN, 59 * MIN, 2 * 60 * MIN, 25 * 60 * MIN, 3 * 1440 * MIN].map((ago) => shortAge(NOW - ago, NOW))).toEqual(["now", "4m", "59m", "2h", "1d", "3d"]);
+  });
+
+  it("gives the glyph of the lead agent and one word: the run time, waiting, or exited", () => {
+    const w = worktree({ last_active_ms: NOW - 2 * 60 * MIN });
+    expect(rowState(w, agent("p1", "working", { updated_at_ms: NOW - 4 * MIN }), false, NOW)).toEqual({ mark: "working", waking: false, offline: false, word: { kind: "text", text: "4m", tone: "busy" } });
+    expect(rowState(w, agent("p1", "waiting"), false, NOW).word).toEqual({ kind: "text", text: "waiting", tone: "busy" });
+    expect(rowState(w, agent("p1", "dead"), false, NOW)).toMatchObject({ mark: "failed", word: { text: "exited", tone: "bad" } });
+  });
+
+  it("says the diff of a quiet space with changes, done for a turn nobody saw, else the age", () => {
+    const changed = worktree({ git: { insertions: 354, deletions: 51 } as GitSummary, last_active_ms: NOW - 60 * MIN });
+    expect(rowState(changed, agent("p1", "done"), false, NOW).word).toEqual({ kind: "diff", add: 354, del: 51 });
+    expect(rowState(worktree(), agent("p1", "done"), false, NOW).word).toEqual({ kind: "text", text: "done", tone: "ok" });
+    expect(rowState(worktree({ last_active_ms: NOW - 60 * MIN }), agent("p1", "idle"), false, NOW)).toMatchObject({ mark: "idle", word: { text: "1h", tone: "quiet" } });
+    expect(rowState(worktree({ last_active_ms: NOW - 60 * MIN }), null, false, NOW)).toMatchObject({ mark: null, word: { text: "1h" } });
+    expect(rowState(worktree(), null, false, NOW).word).toBeNull();
+  });
+
+  it("shows the offline glyph for a machine that is down, the archive in progress, and the blue ring of a waking agent", () => {
+    const w = worktree({ last_active_ms: NOW - 5 * MIN });
+    expect(rowState(w, agent("p1", "working"), true, NOW)).toEqual({ mark: null, waking: false, offline: true, word: { kind: "text", text: "5m", tone: "quiet" } });
+    expect(rowState(worktree({ archiving: true }), agent("p1", "working"), false, NOW)).toMatchObject({ mark: "archiving", word: { text: "archiving" } });
+    expect(rowState(w, agent("p1", "idle", { sleep: "waking" }), false, NOW)).toMatchObject({ waking: true, word: { text: "waking" } });
+  });
+
+  it("retries an archive and a restore, and nothing else", () => {
+    expect(["archive", "restore", "rename", "open"].map(retryOp)).toEqual(["archive", "restore", null, null]);
+  });
+
+  it("puts the repository and the branch on the second line, and the folder of a plain space", () => {
+    expect(placeLine(worktree(), "tomo")).toEqual({ repo: "tomo", where: "fix/login-redirect" });
+    expect(placeLine(worktree({ kind: "loose", path: "/Users/you/scratch", branch: null }), "tomo")).toEqual({ repo: null, where: "~/scratch" });
+  });
+});
+
 describe("the hover card", () => {
-  it("shows every agent with its session, its state in words, and its run time; subagents with their kind and age", () => {
-    const now = 4 * 60_000;
-    const lines = hoverAgentLines(
-      input({ agents: [agent("p1", "working", { session_ref: "a5a5b6b6c7c7d8d812cc", subagents: [sub("a", "working")] }), agent("p2", "idle", { kind: "codex" }), agent("p3", "done", { kind: "pi", seen: false })] }),
-      now,
-    );
-    expect(lines.map((l) => [l.label ?? "", l.kind ?? "", l.text, l.meta])).toEqual([
-      ["claude", "session a5a5…12cc", "working", "4 min"],
-      ["", "Explore", "task a", "4 min"],
-      ["codex", "", "idle", "4 min"],
-      ["pi", "", "done, not seen yet", "4 min"],
+  it("gives each agent one line: its kind, its state in words, and for how long", () => {
+    const agents = [agent("p1", "working", { updated_at_ms: NOW - 4 * MIN }), agent("p2", "done", { kind: "opencode", updated_at_ms: NOW - 12 * MIN }), agent("p3", "dead"), agent("p4", "idle", { sleep: "asleep" })];
+    const lines = cardAgentLines(input({ agents, exitCodes: { p3: 2 } }), NOW);
+    expect(lines.map((l) => [l.who, l.words, l.tone, l.meta])).toEqual([
+      ["claude", "working", "busy", "4m"],
+      ["opencode", "done", "ok", "12m"],
+      ["claude", "exited 2", "bad", "100d"],
+      ["claude", "asleep", "quiet", "100d"],
     ]);
   });
 
-  it("gives a live agent and an app in a pane a pane to kill, and an exited agent or a crash none", () => {
-    const agents = hoverAgentLines(input({ agents: [agent("p1", "working", { subagents: [sub("a", "working")] }), agent("p2", "exited")] }), 0);
-    expect(agents.map((l) => l.paneId)).toEqual(["p1", undefined, undefined]);
-    const apps = hoverAppLines([{ id: "e1", mark: "working", label: "vite", detail: ":5173", paneId: "p3", url: "http://localhost:5173" }, { id: "c1", mark: "failed", label: "storybook", detail: "exited 1", bad: true }], 0);
-    expect(apps.map((l) => [l.paneId, l.url])).toEqual([["p3", "http://localhost:5173"], [undefined, undefined]]);
-  });
-
-  it("gives git the branch, the upstream with ahead and behind, the changes, and the conflicts", () => {
-    const g: GitSummary = { branch: "b", head: "h", detached: false, dirty: true, files_changed: 12, untracked: 2, conflicts: 2, insertions: 340, deletions: 56, ahead: 3, behind: 0, upstream: "origin/b" };
-    const rows = gitDetails(worktree({ git: g }));
-    expect(rows.map((r) => [r.key, r.facts.map((f) => f.text).join(" ")])).toEqual([
-      ["branch", "fix/login-redirect"],
-      ["upstream", "origin/b ↑3 ↓0"],
-      ["changes", "12 files +340 −56 · 2 untracked"],
-      ["conflicts", "2 files"],
+  it("says a failed operation, a review and a missing folder as lines of their own", () => {
+    const review = attention({ id: "c1", kind: "checkpoint", message: "ready", created_at_ms: NOW - 40 * MIN });
+    const lines = cardProblemLines(input({ worktree: worktree({ exists: false }), rowError: { op: "archive", message: "uncommitted changes" }, attention: [review] }), NOW);
+    expect(lines.map((l) => [l.mark, l.words, l.meta])).toEqual([
+      ["failed", "Archive failed: uncommitted changes", undefined],
+      ["needs", "claude asks for a review", "40m"],
+      ["unknown", "folder missing", undefined],
     ]);
-    const clean = gitDetails(worktree({ git: { ...g, dirty: false, files_changed: 0, untracked: 0, conflicts: 0, insertions: 0, deletions: 0, ahead: 0 } }));
-    expect(clean.map((r) => r.facts.map((f) => f.text).join(" "))).toEqual(["fix/login-redirect", "origin/b up to date", "clean"]);
   });
 
-  it("ends with the tags and the age of the worktree", () => {
-    const now = 2 * 86_400_000;
-    expect(aboutDetails(worktree({ metadata: { display_name: null, tags: ["design-system"] }, first_seen_ms: 0 }), now).map((r) => r.facts[0].text)).toEqual(["#design-system", "created 2 d ago"]);
-    expect(aboutDetails(worktree({ is_main: true }), now).map((r) => r.facts[0].text)).toEqual(["the main worktree"]);
+  it("puts the diff, the files and ahead or behind on one git line", () => {
+    const git = cardGit(worktree({ git: { insertions: 148, deletions: 62, files_changed: 5, untracked: 1, ahead: 2, behind: 0 } as GitSummary }))!;
+    expect(git).toEqual({ add: 148, del: 62, files: 6, ahead: 2, behind: 0 });
+    expect(aheadBehind(git)).toBe("↑2");
+    expect(aheadBehind({ ...git, ahead: 0 })).toBe("");
+    expect(cardGit(worktree())).toBeNull();
   });
 
-  it("shortens a session and a home path", () => {
-    expect(shortSession("7e21aaaabbbb09f1")).toBe("7e21…09f1");
-    expect(shortSession("short")).toBe("short");
+  it("shortens a home path", () => {
     expect(homePath("/Users/you/tomo/worktrees/tomo/kobe")).toBe("~/tomo/worktrees/tomo/kobe");
-    expect(homePath("/opt/src")).toBe("/opt/src");
   });
 });
