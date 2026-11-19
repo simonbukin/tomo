@@ -84,7 +84,30 @@ export function actionCrashes(s: State, worktreeId: Id): Record<string, ActionCr
 /** `Test exited 1, 2m ago`: what happened, first. */
 export const crashHeadline = (label: string, crash: ActionCrash, now: number): string => `${label} ${crash.code === null ? "stopped" : `exited ${crash.code}`}, ${sinceText(crash.atMs, now)}`;
 
-const editConfig = (worktreeId: Id): MenuItem => ({ label: "Edit in tomo.toml", run: () => void openFile(worktreeId, ".tomo.toml") });
+/** The `.tomo.toml` that a set came from: the worktree's own, or the repository's, which the main worktree holds. */
+export interface ConfigFile {
+  worktreeId: Id;
+  path: string;
+  fromRepo: boolean;
+}
+
+const CONFIG_FILE = ".tomo.toml";
+
+/** Opening the worktree's own file for a set that came from the repository would make an empty file that hides the repository's. */
+export function configFile(worktreeId: Id, fromRepo: boolean, s: Pick<State, "worktrees" | "repos">): ConfigFile {
+  const own = { worktreeId, path: CONFIG_FILE, fromRepo: false };
+  const w = s.worktrees.find((x) => x.id === worktreeId);
+  if (!fromRepo || !w) return own;
+  const main = s.worktrees.find((x) => x.repo_id === w.repo_id && x.is_main && x.exists);
+  if (main) return { worktreeId: main.id, path: CONFIG_FILE, fromRepo: true };
+  const repo = s.repos.find((r) => r.id === w.repo_id);
+  return repo ? { worktreeId, path: `${repo.path.replace(/\/+$/, "")}/${CONFIG_FILE}`, fromRepo: true } : own;
+}
+
+function editConfig(worktreeId: Id): MenuItem {
+  const file = configFile(worktreeId, actionSet(worktreeId)?.from_repo ?? false, getState());
+  return { label: "Edit in tomo.toml", hint: file.fromRepo ? "repository" : undefined, run: () => void openFile(file.worktreeId, file.path) };
+}
 
 /** The menu of an Action that stopped with an error. It leads with what happened. */
 export function failedActionItems(worktreeId: Id, action: Pick<ActionDef, "id" | "label">, crash: ActionCrash, now: number): MenuItem[] {

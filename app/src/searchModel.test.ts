@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PaletteEntry } from "./paletteModel";
-import { chipFor, groupJump, groupsFor, highlight, LOCAL, mergeOrigins, parseQuery, pendingFor, resultCount, rowsOf, type LocalGroup, type Results } from "./searchModel";
+import { chipFor, groupJump, groupsFor, highlight, LOCAL, mergeOrigins, parseQuery, pendingFor, resultCount, rowsOf, sameSpan, type LocalGroup, type Results } from "./searchModel";
 import type { SearchHit } from "./generated";
 
 const e = (key: string, label: string): PaletteEntry => ({ key, label, run: () => {} });
@@ -142,5 +142,16 @@ describe("search across machines", () => {
 
   it("leaves out the results of a machine that did not search", () => {
     expect(mergeOrigins({ attic: { file: r(["attic/x"], 1, true) } }, [LOCAL]).file).toBeUndefined();
+  });
+});
+
+describe("sameSpan", () => {
+  const span = (x0: number, y0: number, x1: number, y1: number) => ({ start: { x: x0, y: y0 }, end: { x: x1, y: y1 } });
+
+  it("matches the found selection only while it covers the same cells", () => {
+    expect(sameSpan(span(1, 40, 9, 40), span(1, 40, 9, 40))).toBe(true);
+    expect(sameSpan(span(1, 40, 9, 40), span(1, 41, 9, 41))).toBe(false);
+    expect(sameSpan(undefined, span(1, 40, 9, 40))).toBe(false);
+    expect(sameSpan(undefined, undefined)).toBe(false);
   });
 });

@@ -195,7 +195,11 @@ first. Only a destructive item is red.
 - A submenu opens on a 100 ms rest. Base UI keeps it open while the
   pointer aims at it.
 - An item with `accel` shows that key in its right column. The key
-  picks the item while its menu is open (`pickByKey`).
+  picks the item while focus is in its menu (`pickByKey`). The palette
+  does not show `accel` keys, because there a key types into the search.
+- `DropdownMenuContent` takes `initialFocus={false}` for a menu that opens
+  on a rest: focus stays where it was until the pointer comes into the
+  menu.
 
 `menus.ts` builds every menu as a `MenuItem[]`. The builders take the
 store state as a parameter, so tests call them with a fixture state.
@@ -212,8 +216,9 @@ store state as a parameter, so tests call them with a fixture state.
 | Running Action | open, focus logs, restart, stop · copy › (url, port) |
 | Runtime endpoint row | open, focus logs, restart, stop · copy › (url, port) |
 
-In this table `·` stands for a rule. `newTabItems` is the one list
-behind the New submenu and the tab row's `+` flyout. On a space of
+In this table `·` stands for a rule. `newTabItems` in `menus.ts` is the
+one list behind the New submenu and the tab row's `+` flyout. Only a pick
+from the `+` flyout is saved as `ui.newTabPick`. On a space of
 another machine, Reveal in Finder becomes `Copy path on <machine>`.
 
 `Move left` and `Move right` call `tab_move` with the new 0-based

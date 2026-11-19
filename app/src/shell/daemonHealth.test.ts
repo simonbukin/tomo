@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BACK_SHOW_MS, daemonLine, GRACE_MS, initialHealth, initialLine, nextLineChange, RETRY_AFTER_MS, stepHealth, stepLine, type HealthEvent, type HealthModel } from "./daemonHealth";
+import { BACK_SHOW_MS, daemonLine, followHealth, GRACE_MS, initialHealth, initialLine, nextLineChange, RETRY_AFTER_MS, startLine, stepHealth, stepLine, type HealthEvent, type HealthModel } from "./daemonHealth";
 
 const run = (events: HealthEvent[], from: HealthModel = initialHealth) =>
   events.reduce(({ model, effects }, e) => {
@@ -72,5 +72,14 @@ describe("the daemon line of the bottom bar", () => {
   it("starts a new minute for each new loss", () => {
     const again = stepLine(stepLine(lost, "healthy", 70_000), "reconnecting", 80_000);
     expect(daemonLine(stepLine(again, "disconnected", 84_000), "disconnected", 80_000 + RETRY_AFTER_MS - 1)).toEqual({ kind: "lost", retry: false });
+  });
+});
+
+describe("followHealth", () => {
+  it("keeps the same state for the same health, and steps the model at once for a new one", () => {
+    const lost = startLine("disconnected", 0);
+    expect(followHealth(lost, "disconnected", 5_000)).toBe(lost);
+    const back = followHealth(lost, "healthy", 5_000);
+    expect(daemonLine(back.model, "healthy", back.now)).toEqual({ kind: "back" });
   });
 });

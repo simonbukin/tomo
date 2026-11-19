@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { MenuEntry, MenuItem } from "./components/ui";
 import { allActions } from "./actions";
 import { tidySeparators } from "./components/ui/menuItems";
-import { editorName, inboxRowMenu, newTabItems, paneMenu, spawnMenu, tabMenu, terminalMenu, toggledTag, worktreeMenu } from "./menus";
+import { editorName, inboxRowMenu, lastNewTabPick, newTabItems, paneMenu, tabMenu, terminalMenu, toggledTag, worktreeMenu } from "./menus";
 import { getState, setState, type State } from "./store";
 import type { Pane, Tab, Worktree } from "./types";
 
@@ -47,7 +47,23 @@ describe("worktree menu", () => {
     const sub = entry(worktreeMenu(worktree, state), "New").submenu!;
     expect(labels(sub)).toEqual(["Claude Code", "Codex", "OpenCode", "Pi", "—", "Terminal"]);
     expect(sub.flatMap((it) => ("separator" in it ? [] : [it.accel]))).toEqual(["1", "2", "3", "4", "t"]);
-    expect(labels(spawnMenu("w1"))).toEqual(labels(newTabItems("w1")));
+    expect(labels(sub)).toEqual(labels(newTabItems("w1")));
+  });
+
+  it("marks the pick a click on the + starts, and only the + flyout remembers a pick", () => {
+    const marked = newTabItems("w1", { marked: "codex" }).flatMap((it) => ("separator" in it || !it.className ? [] : [it.label]));
+    expect(marked).toEqual(["Codex"]);
+    setState({ ui: { ...getState().ui, newTabPick: undefined } });
+    entry(entry(worktreeMenu(worktree, state), "New").submenu!, "Pi").run!();
+    expect(getState().ui.newTabPick).toBeUndefined();
+    entry(newTabItems("w1", { remember: true }), "Pi").run!();
+    expect(getState().ui.newTabPick).toBe("pi");
+  });
+
+  it("falls back to the terminal for a missing or unknown saved pick", () => {
+    expect(lastNewTabPick("codex")).toBe("codex");
+    expect(lastNewTabPick(undefined)).toBe("terminal");
+    expect(lastNewTabPick("gemini")).toBe("terminal");
   });
 
   it("disables New on an archived space", () => {

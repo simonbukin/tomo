@@ -17,6 +17,7 @@ const { rpc } = await import("../../api");
 const { WorktreeHeader } = await import("../../WorktreeHeader");
 const { foldedMenu } = await import("../../headModel");
 const { overflowMenu } = await import("../../menus");
+const { tidySeparators } = await import("../../components/ui/menuItems");
 const { paletteEntries } = await import("../../paletteSources");
 const { ShortcutReference } = await import("../../ShortcutReference");
 const { runAction } = await import("../../actions");
@@ -69,10 +70,13 @@ describe("actions topbar", () => {
     expect(screen.getByRole("button", { name: "Zed" }).querySelector('.action-slot[data-slot="outside"]')).not.toBeNull();
   });
 
-  it("folds every button into the overflow menu when the sidebar is hidden", () => {
+  it("folds every button into the overflow menu when the sidebar is hidden, each item once", () => {
     const { container } = render(<WorktreeHeader worktree={worktree} sidebarOpen={false} />);
     expect([...container.querySelectorAll(".actionbar button")].map((b) => b.getAttribute("aria-label"))).toEqual(["Actions config problem", "More actions"]);
-    expect(labels(foldedMenu(worktree, "Zed", store.getState())).slice(0, 5)).toEqual(["Serve", "Lint", "—", "Open in Zed ↗", "Reveal in Finder ↗"]);
+    const menu = labels(tidySeparators(foldedMenu(worktree, store.getState())));
+    expect(menu.slice(0, 4)).toEqual(["Serve", "Lint", "—", "quick"]);
+    expect(menu.filter((l) => l !== "—").filter((l, i, all) => all.indexOf(l) !== i)).toEqual([]);
+    expect(menu.filter((l) => l === "Open in Zed" || l === "Reveal in Finder")).toEqual(["Open in Zed", "Reveal in Finder"]);
   });
 
   it("marks an action that runs in another pane as running, and offers only to show that pane", () => {
@@ -193,5 +197,29 @@ describe("actions app lines", () => {
   it("keeps a crash message of another shape whole", async () => {
     const { crashLine } = await import("./lines");
     expect(crashLine(crash({ message: "Storybook died" }))).toMatchObject({ label: "Storybook died", detail: "crashed" });
+  });
+});
+
+describe("the tomo.toml that Edit opens", () => {
+  const space = (id: string, extra: Partial<Worktree> = {}) => ({ ...worktree, id, repo_id: "r1", is_main: false, exists: true, ...extra }) as Worktree;
+  const repos = [{ id: "r1", path: "/Users/you/acme/" }] as never;
+
+  it("opens the worktree's own file when the set came from it", async () => {
+    const { configFile } = await import("./commands");
+    expect(configFile("w1", false, { worktrees: [space("w1")], repos })).toEqual({ worktreeId: "w1", path: ".tomo.toml", fromRepo: false });
+  });
+
+  it("opens the repository's file in the main worktree when the set came from the repository", async () => {
+    const { configFile } = await import("./commands");
+    expect(configFile("w1", true, { worktrees: [space("w1"), space("main", { is_main: true })], repos })).toEqual({ worktreeId: "main", path: ".tomo.toml", fromRepo: true });
+    expect(configFile("w1", true, { worktrees: [space("w1"), space("main", { is_main: true, exists: false })], repos })).toEqual({ worktreeId: "w1", path: "/Users/you/acme/.tomo.toml", fromRepo: true });
+  });
+
+  it("says so in the menu", () => {
+    store.setState({ worktrees: [worktree, space("main", { is_main: true })] });
+    store.applyFrame({ event: "actions_changed", data: { set: { ...set, from_repo: true } } } as unknown as Frame);
+    render(<WorktreeHeader worktree={worktree} />);
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Lint" }));
+    expect(entry(store.getState().menu!.items, "Edit in tomo.toml").hint).toBe("repository");
   });
 });

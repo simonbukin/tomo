@@ -14,7 +14,7 @@ import { shownPane } from "./layoutModel";
 import type { MenuItem } from "./components/ui";
 import { ProcessIcon } from "./ProcessIcon";
 import { chordFor, effectiveBindings } from "./shortcuts";
-import { clearSelection, failToast, getState, paneIds, setState, type State } from "./store";
+import { clearSelection, failToast, getState, paneIds, setState, setUi, type State } from "./store";
 import type { AgentKind, Id, Pane, Repo, Tab, Worktree } from "./types";
 
 const sep: MenuItem = { separator: true };
@@ -74,28 +74,60 @@ function tagItems(s: State, w: Worktree): MenuItem[] {
   ];
 }
 
-/** The agents of the New list, in the order of their keys. */
-export const NEW_TAB_AGENTS: readonly { kind: AgentKind; label: string; accel: string }[] = [
-  { kind: "claude", label: "Claude Code", accel: "1" },
-  { kind: "codex", label: "Codex", accel: "2" },
-  { kind: "opencode", label: "OpenCode", accel: "3" },
-  { kind: "pi", label: "Pi", accel: "4" },
+/** What a new tab starts: an agent in its own tab, or a plain terminal. */
+export type NewTabPick = AgentKind | "terminal";
+
+declare module "./types" {
+  interface UiState {
+    /** The last thing the tab row's + started. A click on the + starts it again. */
+    newTabPick?: NewTabPick;
+  }
+}
+
+/** The New list, in the order of its keys: the agents by number, then a plain terminal by T. */
+export const NEW_TAB_CHOICES: readonly { pick: NewTabPick; label: string; accel: string }[] = [
+  { pick: "claude", label: "Claude Code", accel: "1" },
+  { pick: "codex", label: "Codex", accel: "2" },
+  { pick: "opencode", label: "OpenCode", accel: "3" },
+  { pick: "pi", label: "Pi", accel: "4" },
+  { pick: "terminal", label: "Terminal", accel: "t" },
 ];
+
+/** The saved last pick, or the terminal when none is saved or the saved one is not known. */
+export const lastNewTabPick = (saved: unknown): NewTabPick => NEW_TAB_CHOICES.find((c) => c.pick === saved)?.pick ?? "terminal";
+
+export function startNewTab(pick: NewTabPick, worktreeId: Id): Promise<void> {
+  return pick === "terminal" ? newTabIn(worktreeId) : spawnAgent(pick, worktreeId);
+}
+
+export interface NewTabOptions {
+  disabled?: boolean;
+  /** Saves the pick as `ui.newTabPick`, so a click on the + starts it again. */
+  remember?: boolean;
+  /** The pick that gets the light ground: what a click on the + starts. */
+  marked?: NewTabPick;
+}
+
+const pickIcon = (pick: NewTabPick): ReactNode => (pick === "terminal" ? icon(Terminal) : createElement(ProcessIcon, { agent: pick, size: 14 }));
 
 /**
  * What a new tab can hold: each agent with its mark and number key, a rule, then a terminal. The tab row's + flyout
  * and the New submenu of a space are this one list.
  */
-export function newTabItems(worktreeId: Id, disabled = false): MenuItem[] {
-  return [
-    ...NEW_TAB_AGENTS.map(({ kind, label, accel }): MenuItem => ({ label, accel, disabled, icon: createElement(ProcessIcon, { agent: kind, size: 14 }), run: () => spawnAgent(kind, worktreeId) })),
-    sep,
-    { label: "Terminal", accel: "t", disabled, icon: icon(Terminal), run: () => newTabIn(worktreeId) },
-  ];
+export function newTabItems(worktreeId: Id, { disabled = false, remember = false, marked }: NewTabOptions = {}): MenuItem[] {
+  const item = ({ pick, label, accel }: (typeof NEW_TAB_CHOICES)[number]): MenuItem => ({
+    label,
+    accel,
+    disabled,
+    icon: pickIcon(pick),
+    className: pick === marked ? "menu-item-last" : undefined,
+    run: () => {
+      if (remember) setUi({ newTabPick: pick });
+      void startNewTab(pick, worktreeId);
+    },
+  });
+  return NEW_TAB_CHOICES.flatMap((c) => (c.pick === "terminal" ? [sep, item(c)] : [item(c)]));
 }
-
-/** The tab row's + flyout. */
-export const spawnMenu = (worktreeId: Id): MenuItem[] => newTabItems(worktreeId);
 
 /** The menu of a space: its row's right-click menu and its action list in the palette, item for item. */
 export function worktreeMenu(w: Worktree, s: State = getState()): MenuItem[] {
@@ -104,7 +136,7 @@ export function worktreeMenu(w: Worktree, s: State = getState()): MenuItem[] {
   const live = w.exists && !archived && !busy;
   return [
     { label: busy ? "Archiving…" : "Open", icon: icon(ArrowRight), disabled: !w.exists || archived || busy, run: () => openWorktree(w.id) },
-    { label: "New", icon: icon(Plus), disabled: !live, submenu: newTabItems(w.id, !live) },
+    { label: "New", icon: icon(Plus), disabled: !live, submenu: newTabItems(w.id, { disabled: !live }) },
     sep,
     ...worktreeDetailItems(w, s),
   ];

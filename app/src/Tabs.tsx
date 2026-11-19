@@ -5,14 +5,13 @@ import { ChevronLeft, ChevronRight, Globe, Plus, Terminal, X } from "lucide-reac
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { GlyphText } from "./GlyphText";
 import { rpc, rpcParsed } from "./api";
-import { activateTab, closeTab, newTabIn, renameTab, spawnAgent } from "./actions";
+import { activateTab, closeTab, renameTab } from "./actions";
 import { appLines } from "./addons";
-import { lastNewTabPick, NEW_TAB_AGENTS, NEW_TAB_TERMINAL, pickForKey, type NewTabChoice, type NewTabPick } from "./agentRoster";
-import { Button, cx, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, IconButton, PreviewCard, PreviewCardContent, PreviewCardTrigger, Tooltip } from "./components/ui";
+import { cx, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, IconButton, MenuItems, PreviewCard, PreviewCardContent, PreviewCardTrigger, Tooltip } from "./components/ui";
 import { LayoutDnd } from "./LayoutDnd";
 import { useTabSortable } from "./layoutDrag";
 import { openMenu } from "./contextMenu";
-import { tabMenu } from "./menus";
+import { lastNewTabPick, newTabItems, startNewTab, tabMenu } from "./menus";
 import { ProcessIcon } from "./ProcessIcon";
 import { useGlide } from "./glide";
 import { useShortcuts } from "./shortcuts";
@@ -271,63 +270,65 @@ function TabItem({ tab: t, arrived, closable, editing, setEditing, commit }: { t
   );
 }
 
-function startPick(pick: NewTabPick, worktreeId: Id): void {
-  setUi({ newTabPick: pick });
-  if (pick === "terminal") void newTabIn(worktreeId);
-  else void spawnAgent(pick, worktreeId);
-}
+type Opened = "rest" | "keys" | null;
 
-function PickIcon({ choice }: { choice: NewTabChoice }) {
-  return choice.pick === "terminal" ? <Terminal className="icon" aria-hidden /> : <ProcessIcon agent={choice.pick} size={14} />;
-}
+const focused = (): HTMLElement | null => (document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null);
 
 /**
- * The new tab button. A click starts the last pick again. Resting on it opens the list under it: the agents by
- * number, then the terminal by T. The last pick has the light ground, so the list shows what a click starts.
+ * The new tab button. A click starts the last pick again. Resting on it opens the list under it without taking focus,
+ * so typing in a terminal goes on; the pointer in the list, or ArrowDown on the button, gives the list the keys: the
+ * agents by number, then the terminal by T. Closing hands focus back to what had it. The last pick has the light ground.
  */
 function NewTabButton({ worktreeId }: { worktreeId: Id }) {
   const last = useStore((s) => lastNewTabPick(s.ui.newTabPick));
-  const [open, setOpen] = useState(false);
-  const pick = (p: NewTabPick) => {
-    setOpen(false);
-    startPick(p, worktreeId);
+  const shortcut = useShortcuts();
+  const [opened, setOpened] = useState<Opened>(null);
+  const before = useRef<HTMLElement | null>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const show = (via: Exclude<Opened, null>) => {
+    before.current = focused();
+    setOpened(via);
   };
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      const p = e.metaKey || e.ctrlKey || e.altKey ? null : pickForKey(e.key);
-      if (!p) return;
-      e.preventDefault();
-      e.stopPropagation();
-      pick(p);
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [open, worktreeId]);
-  const item = (c: NewTabChoice) => (
-    <DropdownMenuItem key={c.pick} icon={<PickIcon choice={c} />} shortcut={c.key} className={cx(c.pick === last && "menu-item-last")} onClick={() => pick(c.pick)}>
-      {c.label}
-    </DropdownMenuItem>
-  );
+  const hide = () => {
+    const held = focused();
+    if (!held || menu.current?.contains(held)) before.current?.focus({ preventScroll: true });
+    setOpened(null);
+  };
   return (
     <DropdownMenu
-      open={open}
+      open={opened !== null}
       modal={false}
       onOpenChange={(next, details) => {
-        if (details.reason !== "trigger-press") setOpen(next);
+        if (!next) hide();
+        else if (details.reason !== "trigger-press") show(details.reason === "trigger-hover" ? "rest" : "keys");
       }}
     >
       <DropdownMenuTrigger
         openOnHover
         delay={FLYOUT_DELAY_MS}
-        render={<Button variant="ghost" size="icon" className="tab-new" aria-label="New tab" onClick={() => pick(last)} />}
+        render={
+          <IconButton
+            label="New tab"
+            shortcut={shortcut("new_tab")}
+            tooltipSide="left"
+            className="tab-new"
+            onClick={() => {
+              if (opened) hide();
+              setUi({ newTabPick: last });
+              void startNewTab(last, worktreeId);
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== "ArrowDown") return;
+              e.preventDefault();
+              show("keys");
+            }}
+          />
+        }
       >
         <Plus className="icon" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="new-tab-menu" sideOffset={6}>
-        {NEW_TAB_AGENTS.map(item)}
-        <DropdownMenuSeparator />
-        {item(NEW_TAB_TERMINAL)}
+      <DropdownMenuContent ref={menu} className="new-tab-menu" sideOffset={6} initialFocus={opened === "keys"} finalFocus={false}>
+        <MenuItems items={newTabItems(worktreeId, { remember: true, marked: last })} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

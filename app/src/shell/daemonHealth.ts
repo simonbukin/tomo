@@ -60,6 +60,19 @@ export function stepLine(m: LineModel, health: DaemonHealth, now: number): LineM
   return { lostAt: null, shown: false, backAt: m.shown ? now : m.backAt };
 }
 
+/** The line model for the health it last saw, and the time the bar reads it at. */
+export interface LineState {
+  health: DaemonHealth;
+  model: LineModel;
+  now: number;
+}
+
+export const startLine = (health: DaemonHealth, now: number): LineState => ({ health, model: stepLine(initialLine, health, now), now });
+
+/** Steps the model when the health changed, in the same render as the change; the same state when it did not. */
+export const followHealth = (line: LineState, health: DaemonHealth, now: number): LineState =>
+  line.health === health ? line : { health, model: stepLine(line.model, health, now), now };
+
 /** What the bottom bar says about the daemon: lost, with "Try again" after a minute; back for a moment; or nothing. */
 export type DaemonLine = { kind: "lost"; retry: boolean } | { kind: "back" } | null;
 
