@@ -49,6 +49,7 @@ import { useLinger } from "./useLinger";
 const DEV_ROUTES: Record<string, () => Promise<{ default: ComponentType }>> = {
   "#ui-torture": () => import("./dev/UiTorture").then((m) => ({ default: m.UiTorture })),
   "#ui-gallery": () => import("./dev/Gallery").then((m) => ({ default: m.Gallery })),
+  "#sidebar-lab": () => import("./dev/SidebarLab").then((m) => ({ default: m.SidebarLab })),
   "#terminal-lab": () => import("./dev/TerminalLab").then((m) => ({ default: m.TerminalLab })),
   "#editor-lab": () => import("./dev/EditorLab").then((m) => ({ default: m.EditorLab })),
   "#echo-lab": () => import("./dev/EchoLab").then((m) => ({ default: m.EchoLab })),
