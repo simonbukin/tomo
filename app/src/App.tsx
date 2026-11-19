@@ -53,6 +53,7 @@ const DEV_ROUTES: Record<string, () => Promise<{ default: ComponentType }>> = {
   "#terminal-lab": () => import("./dev/TerminalLab").then((m) => ({ default: m.TerminalLab })),
   "#editor-lab": () => import("./dev/EditorLab").then((m) => ({ default: m.EditorLab })),
   "#echo-lab": () => import("./dev/EchoLab").then((m) => ({ default: m.EchoLab })),
+  "#window-lab": () => import("./dev/WindowLab").then((m) => ({ default: m.WindowLab })),
 };
 
 const devRoute = import.meta.env.DEV ? DEV_ROUTES[window.location.hash] : undefined;
@@ -82,20 +83,6 @@ export function App() {
 const SPLASH_MAX_WAIT_MS = 1500;
 
 function Shell() {
-  const connected = useStore((s) => s.connected);
-  const loaded = useStore((s) => s.loaded);
-  const ui = useStore((s) => s.ui);
-  const worktree = useStore((s) => s.worktrees.find((w) => w.id === s.ui.activeWorktreeId) ?? null);
-  const tab = useStore((s) => activeTab(s, s.ui.view === "worktree" ? s.ui.activeWorktreeId : null));
-  const focusRequest = useStore((s) => s.focusRequest);
-  useWindowChrome();
-  useAgentSeen();
-  useCovers();
-  const windowWidth = useWindowWidth();
-  useAppMenu();
-  useDockBadge();
-  const theme = useResolvedTheme();
-
   useEffect(() => {
     const offFrame = onFrame(applyFrame);
     const offConn = onConnection((up) => {
@@ -114,6 +101,24 @@ function Shell() {
       stopInsights();
     };
   }, []);
+  return <ShellFrame />;
+}
+
+/** The window itself: everything the daemon link fills. The window lab renders it from fixtures. */
+export function ShellFrame() {
+  const connected = useStore((s) => s.connected);
+  const loaded = useStore((s) => s.loaded);
+  const ui = useStore((s) => s.ui);
+  const worktree = useStore((s) => s.worktrees.find((w) => w.id === s.ui.activeWorktreeId) ?? null);
+  const tab = useStore((s) => activeTab(s, s.ui.view === "worktree" ? s.ui.activeWorktreeId : null));
+  const focusRequest = useStore((s) => s.focusRequest);
+  useWindowChrome();
+  useAgentSeen();
+  useCovers();
+  const windowWidth = useWindowWidth();
+  useAppMenu();
+  useDockBadge();
+  const theme = useResolvedTheme();
 
   useEffect(() => {
     window.addEventListener("blur", markSeen);

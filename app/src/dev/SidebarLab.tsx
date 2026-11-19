@@ -11,7 +11,7 @@ const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 const NOW = Date.now();
 
-const HOLLY: Repo = { id: "holly", path: "/Users/you/Projects/holly", name: "holly", exists: true, remote_url: null };
+const ACME: Repo = { id: "acme", path: "/Users/you/Projects/acme", name: "acme", exists: true, remote_url: null };
 const TOMO: Repo = { id: "tomo", path: "/Users/you/Projects/tomo", name: "tomo", exists: true, remote_url: null };
 const API: Repo = { id: "studio/api", path: "/Users/you/code/api", name: "api", exists: true, remote_url: null };
 
@@ -46,20 +46,20 @@ const CITIES = [
   "Kure", "Matsue", "Nara", "Omura", "Rumoi", "Sendai", "Toyama", "Uji", "Wakkanai", "Yamagata",
 ];
 const BRANCHES = [
-  "simon/lr-bug-manager", "simon/more-perf", "tommy/hol-3898-make-every-column-sortable-in-the-pdq-report", "simon/hol-4339-fix-sampler-zod-mismatch",
-  "simon/hol-4782-limit-cost-segments-to-prevent-horizontal", "fix/hol-4433-rename-study-data-excel-button-to-census-data-in-labor", "simon/proto-compare",
-  "simon/static-costing-artifact", "chore/unit-test-ci-speed-test", "simon/for-asha-test",
+  "you/lr-bug-manager", "you/more-perf", "pat/eng-3898-make-every-column-sortable-in-the-usage-report", "you/eng-4339-fix-schema-mismatch",
+  "you/eng-4782-limit-cost-segments-to-prevent-horizontal-scroll", "fix/eng-4433-rename-the-export-button-to-match-the-new-report-name", "you/proto-compare",
+  "you/static-costing-artifact", "chore/unit-test-ci-speed-test", "you/for-review-test",
 ];
 
-const HOLLY_SPACES = CITIES.map((name, i) => space(`h${i}`, HOLLY, name, BRANCHES[i % BRANCHES.length], { tab_count: i < 30 ? 1 : 0 }));
+const ACME_SPACES = CITIES.map((name, i) => space(`h${i}`, ACME, name, BRANCHES[i % BRANCHES.length], { tab_count: i < 30 ? 1 : 0 }));
 const STALE = [
-  space("stale-yokosuka", HOLLY, "Yokosuka", "simon/satisfying-dark-mode", { tab_count: 0, last_active_ms: NOW - 9 * DAY }),
-  space("stale-miyakonojo", HOLLY, "Miyakonojō", "simon/hol-4065-costing-ux-reduce-intermediate-table-clutter-show-answer", { tab_count: 0, last_active_ms: NOW - 12 * DAY }),
+  space("stale-yokosuka", ACME, "Yokosuka", "you/satisfying-dark-mode", { tab_count: 0, last_active_ms: NOW - 9 * DAY }),
+  space("stale-miyakonojo", ACME, "Miyakonojō", "you/eng-4065-reduce-intermediate-table-clutter-and-show-the-answer", { tab_count: 0, last_active_ms: NOW - 12 * DAY }),
 ];
 const TOMO_SPACES = [
   space("t-main", TOMO, "tomo", "main", { is_main: true }),
-  space("t-flat", TOMO, "flat-sidebar", "simon/flat-sidebar", { git: git("simon/flat-sidebar", { dirty: true }) }),
-  space("t-spaces", TOMO, "spaces", "simon/spaces"),
+  space("t-flat", TOMO, "flat-sidebar", "you/flat-sidebar", { git: git("you/flat-sidebar", { dirty: true }) }),
+  space("t-spaces", TOMO, "spaces", "you/spaces"),
 ];
 const LOOSE = [space("l-notes", null, "notes", null), space("l-scratch", null, "scratch", null)];
 const REMOTE = [
@@ -122,8 +122,8 @@ function seed(): void {
     ...getState(),
     loaded: true,
     connected: true,
-    repos: [HOLLY, TOMO, API],
-    worktrees: [...HOLLY_SPACES, ...STALE, ...TOMO_SPACES, ...LOOSE, ...REMOTE],
+    repos: [ACME, TOMO, API],
+    worktrees: [...ACME_SPACES, ...STALE, ...TOMO_SPACES, ...LOOSE, ...REMOTE],
     machines: [{ name: "studio", target: "you@studio", state: "connected", problem: null, host_name: "Studio", version: "0.1.0" }],
     agents: Object.fromEntries(AGENTS.map((a) => [a.pane_id, a])),
     attention: ATTENTION,
