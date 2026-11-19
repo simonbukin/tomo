@@ -507,13 +507,38 @@ impl Daemon {
             .collect()
     }
 
+    /// The names of the loose spaces with no name of their own, which follow their first terminal.
+    pub fn plain_names(inner: &Inner) -> Vec<(Id, String)> {
+        let home = dirs::home_dir();
+        let panes: Vec<&PaneRow> = inner.panes.values().map(|p| &p.row).collect();
+        inner
+            .worktrees
+            .values()
+            .filter(|w| crate::spaces::is_loose(&w.repo_id) && Self::own_name(w).is_none())
+            .map(|w| (w.id.clone(), Self::plain_name(inner, w, &panes, home.as_deref())))
+            .collect::<std::collections::BTreeMap<_, _>>()
+            .into_iter()
+            .collect()
+    }
+
+    fn own_name(w: &WorktreeState) -> Option<String> {
+        w.metadata.display_name.clone().filter(|n| !n.trim().is_empty())
+    }
+
+    fn plain_name(inner: &Inner, w: &WorktreeState, panes: &[&PaneRow], home: Option<&std::path::Path>) -> String {
+        let first = crate::spaces::first_terminal(&w.id, inner.tabs.values(), panes);
+        crate::spaces::plain_name(first.map(|p| p.cwd.as_path()), &w.path, home)
+    }
+
     pub fn worktree_view(inner: &Inner, w: &WorktreeState) -> Worktree {
-        let name = w
-            .metadata
-            .display_name
-            .clone()
-            .filter(|n| !n.trim().is_empty())
-            .unwrap_or_else(|| w.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| w.path.to_string_lossy().into_owned()));
+        let name = Self::own_name(w).unwrap_or_else(|| {
+            if crate::spaces::is_loose(&w.repo_id) {
+                let panes: Vec<&PaneRow> = inner.panes.values().map(|p| &p.row).collect();
+                Self::plain_name(inner, w, &panes, dirs::home_dir().as_deref())
+            } else {
+                w.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| w.path.to_string_lossy().into_owned())
+            }
+        });
         let tab_count = inner.tabs.values().filter(|t| t.worktree_id == w.id).count();
         let pane_count = inner.panes.values().filter(|p| p.row.worktree_id == w.id).count();
         Worktree {
@@ -3972,6 +3997,39 @@ pub(crate) mod tests {
         let missing = again.handle_inner(0, Call::SpaceCreate { name: None, folder: Some(dir.join("nope")) }).await.unwrap_err();
         assert!(missing.message.contains("is not a folder"));
         again.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_space_with_no_name_follows_its_first_terminal_until_it_is_renamed() {
+        let (dir, _repo) = repo_fixture("plain-space");
+        let folder = dir.join("notes");
+        let scratch = dir.join("scratch");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::create_dir_all(&scratch).unwrap();
+        let daemon = Daemon::new(Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        daemon.lock().config.shell = "/bin/sh".into();
+        let created: Worktree =
+            serde_json::from_value(daemon.handle_inner(0, Call::SpaceCreate { name: None, folder: Some(folder.clone()) }).await.unwrap()).unwrap();
+        assert_eq!(created.name, "notes", "with no terminal yet it is named after its folder");
+        daemon.handle_inner(0, Call::WorktreeOpen { worktree_id: created.id.clone() }).await.unwrap();
+        let name = |d: &Arc<Daemon>| {
+            let inner = d.lock();
+            Daemon::worktree_view(&inner, &inner.worktrees[&created.id]).name
+        };
+        let before = Daemon::plain_names(&daemon.lock());
+        {
+            let mut inner = daemon.lock();
+            let pane = inner.panes.values_mut().find(|p| p.row.worktree_id == created.id).unwrap();
+            pane.row.cwd = canonical(&scratch);
+        }
+        assert_eq!(name(&daemon), "scratch", "the name follows a cd in the first terminal");
+        assert_ne!(Daemon::plain_names(&daemon.lock()), before, "the monitor sees the new name");
+        let patch = MetadataPatch { display_name: Some(Some("Side stuff".into())), ..MetadataPatch::default() };
+        daemon.handle_inner(0, Call::MetadataSet { worktree_id: created.id.clone(), patch }).await.unwrap();
+        assert_eq!(name(&daemon), "Side stuff");
+        assert!(Daemon::plain_names(&daemon.lock()).is_empty(), "a renamed space stops following");
+        daemon.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
     }
 

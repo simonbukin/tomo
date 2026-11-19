@@ -84,7 +84,8 @@ tomo space import <session> [--machine <name>]
 
 A space is a place with tabs; a tab is one terminal. A worktree space is a
 git worktree of a project. A loose space is a name and a folder: each tab
-starts there, and can go anywhere.
+starts there, and can go anywhere. A loose space with no name takes the name
+of the folder its first terminal is in, and follows it until you rename it.
 
 `list` shows the open spaces, the ones with tabs; `--all` adds the closed
 ones. `new` makes a loose space at the folder (default: the current folder),
