@@ -78,8 +78,8 @@ const slabTheme = EditorView.theme({
 const editorChord = (e: KeyboardEvent) => e.key.startsWith("Arrow") && e.shiftKey && !e.altKey && !e.ctrlKey;
 
 /**
- * A Tomo key goes to the window handler, not to the editor: Cmd+D splits the pane and does not select the
- * next match. Returning true skips the CodeMirror keymaps; the event still bubbles to `App`.
+ * A Tomo key goes to the window handler, not to the editor: Cmd+T opens a tab and does not reach a CodeMirror
+ * binding. Returning true skips the CodeMirror keymaps; the event still bubbles to `App`.
  */
 const tomoKeys = Prec.highest(
   EditorView.domEventHandlers({

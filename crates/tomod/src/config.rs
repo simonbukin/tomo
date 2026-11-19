@@ -193,7 +193,7 @@ command = "rm -rf node_modules target dist .next .turbo .venv build"
 # settings = "mod+,"
 # next_attention = "mod+shift+a"
 # next_needs_you = "mod+j"
-# zoom_pane = "mod+shift+enter"
+# new_tab = "mod+t"
 
 # [agents.claude]
 # command = "claude"
@@ -265,28 +265,16 @@ pub fn default_keybindings() -> BTreeMap<String, String> {
         ("next_needs_you", "mod+j"),
         ("prev_worktree", "mod+shift+["),
         ("next_worktree", "mod+shift+]"),
-        ("new_terminal", "mod+d"),
-        ("split_vertical", "mod+shift+d"),
         ("new_tab", "mod+t"),
         ("new_space", "mod+n"),
         ("create_worktree", "mod+shift+n"),
         ("close_pane", "mod+w"),
-        ("focus_left", "mod+alt+left"),
-        ("focus_right", "mod+alt+right"),
-        ("focus_up", "mod+alt+up"),
-        ("focus_down", "mod+alt+down"),
         ("toggle_left_sidebar", "mod+b"),
         ("toggle_right_sidebar", "mod+shift+b"),
         ("next_tab", "mod+shift+right"),
         ("prev_tab", "mod+shift+left"),
-        ("zoom_pane", "mod+shift+enter"),
         ("move_tab_left", "mod+alt+shift+left"),
         ("move_tab_right", "mod+alt+shift+right"),
-        ("move_pane_left", "mod+ctrl+alt+left"),
-        ("move_pane_right", "mod+ctrl+alt+right"),
-        ("move_pane_up", "mod+ctrl+alt+up"),
-        ("move_pane_down", "mod+ctrl+alt+down"),
-        ("equalize_panes", "mod+alt+e"),
         ("reopen_tab", "mod+shift+t"),
         ("open_file", "mod+p"),
         ("editor_save", "mod+s"),

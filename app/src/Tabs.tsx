@@ -274,7 +274,7 @@ function TabItem({ tab: t, arrived, closable, editing, setEditing, commit }: { t
 function startPick(pick: NewTabPick, worktreeId: Id): void {
   setUi({ newTabPick: pick });
   if (pick === "terminal") void newTabIn(worktreeId);
-  else void spawnAgent(pick, worktreeId, { newTab: true });
+  else void spawnAgent(pick, worktreeId);
 }
 
 function PickIcon({ choice }: { choice: NewTabChoice }) {

@@ -190,7 +190,7 @@ function SessionsSection({ w }: { w: Worktree }) {
           <span className="faint">{paneId ? "running" : ago(s.updated_at_ms)}</span>
           {paneId
             ? <button className="link" onClick={() => void focusPane(paneId)}>go to</button>
-            : <button className="link" onClick={() => spawnAgent(s.kind, w.id, { resume: s.id, newTab: true })}>resume</button>}
+            : <button className="link" onClick={() => spawnAgent(s.kind, w.id, { resume: s.id })}>resume</button>}
         </div>
       ))}
     </InspectorSection>

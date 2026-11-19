@@ -48,7 +48,7 @@ keys.
 
 An editor pane (see [editor.md](editor.md)) is a CodeMirror view. A key
 that has a Tomo binding goes to the window handler first: CodeMirror does
-not see it. So Cmd+D splits the pane, Cmd+W closes it, and Cmd+K opens the
+not see it. So Cmd+W closes the pane, Cmd+T opens a new tab, and Cmd+K opens the
 palette, as in a terminal. `tomoKeys` in `app/src/editor/cm.ts` does this.
 
 The one exception is Shift with an arrow key and no Alt or Ctrl. That key
@@ -188,8 +188,8 @@ store state as a parameter, so tests call them with a fixture state.
 | Space | Open, New › · Pin, Rename…, Tags › · Open in (editor), Reveal in Finder, Copy › (Path, Branch, Worktree ID) · Close space… (keeps files), Archive… (keeps branch) or Restore |
 | Inbox row | Dismiss · then the space menu |
 | New › and the tab row's + | Claude Code 1, Codex 2, OpenCode 3, Pi 4 · Terminal T |
-| Tab | Rename, Pin tab or Unpin tab · Move left, Move right · Close, Close others |
-| Pane | Wake, Keep awake (agent panes) · Rename…, Copy › (Folder, Session ID) · Kill process tree, Close |
+| Tab | Rename, Pin tab or Unpin tab · Move left, Move right · Keep awake, Sleep now (a tab with an agent) · Close, Close others |
+| Pane | Wake (a sleeping agent) · Rename…, Copy › (Folder, Session ID) · Kill process tree, Close |
 | Editor pane | Save · Open in (editor), Reveal in Finder, Copy › (Path, Relative path) · Close |
 | File (inspector) | Open in Tomo, Open in (editor), Reveal in Finder · Copy path, Copy relative path |
 | Running Action | open, focus logs, restart, stop · copy › (url, port) |
@@ -202,9 +202,11 @@ another machine, Reveal in Finder becomes `Copy path on <machine>`.
 `Move left` and `Move right` call `tab_move` with the new 0-based
 position. They are off at the edge between pinned and unpinned tabs.
 `Pin tab` and `Unpin tab` call `tab_pin`; the palette has the same two
-commands in the `Tabs` group, with no default key. A menu item shows a
-key only when the registry command acts on that object: for example, the
-pane menu shows `⌘W` on `Close` only for the focused pane.
+commands in the `Tabs` group, with no default key. `Keep awake` is a check
+that calls `pane_keep_awake`; `Sleep now` calls `pane_sleep` and is grey while
+the agent works or waits. A menu item shows a key only when the registry
+command acts on that object: for example, the pane menu shows `⌘W` on
+`Close` only for the focused pane.
 
 ## Tooltips
 

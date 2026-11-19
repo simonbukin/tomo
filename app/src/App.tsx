@@ -14,7 +14,7 @@ import { Dialogs } from "./Dialogs";
 import { Home } from "./Home";
 import { findAction } from "./keys";
 import { EditorHost } from "./editor/EditorPane";
-import { LayoutStack } from "./Layout";
+import { LayoutStack, PaneOpening } from "./Layout";
 import { MenuHost } from "./MenuHost";
 import { Palette } from "./Palette";
 import { RightSidebar } from "./RightSidebar";
@@ -27,10 +27,8 @@ import { Sidebar } from "./Sidebar";
 import { activeTab, failQuietly, getState, setState, useStore } from "./store";
 import { applyFrame, applySnapshot } from "./daemonSync";
 import { keyBindings } from "./bindings";
-import { MachineBanner } from "./MachineHead";
 import { LayoutDnd } from "./LayoutDnd";
 import { focusTerminal } from "./terminals";
-import { CheckpointBanner } from "./WorktreeHeader";
 import { BottomStrip } from "./shell/BottomStrip";
 import { LeftRail } from "./shell/LeftRail";
 import { ResizeHandle } from "./shell/ResizeHandle";
@@ -206,9 +204,7 @@ export function ShellFrame() {
         {loaded && !showWorktree && !addonView && !CoreCenter && <Home />}
         {loaded && showWorktree && (
           <LayoutDnd>
-            <MachineBanner worktreeId={worktree.id} />
-            <CheckpointBanner worktree={worktree} />
-            {tab ? <LayoutStack active={tab} /> : <div className="center-empty muted">Opening...</div>}
+            {tab ? <LayoutStack active={tab} /> : <PaneOpening />}
           </LayoutDnd>
         )}
       </main>

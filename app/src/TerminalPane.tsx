@@ -4,23 +4,20 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { UnicodeGraphemesAddon } from "@xterm/addon-unicode-graphemes";
 import { useEffect, useRef, useState } from "react";
 import { encodeBase64, onPaneOutput, rpc } from "./api";
-import { applyZoom, closePane, focusPane, runAction, splitPaneById } from "./actions";
+import { applyZoom, focusPane, runAction } from "./actions";
 import { keyOverride, zoomKey } from "./appearance";
 import { useResolvedTheme, xtermTheme } from "./theme";
 import { findAction } from "./keys";
-import { failQuietly, getState, splitsAllowed, useStore } from "./store";
+import { failQuietly, getState, useStore } from "./store";
 import { keyBindings } from "./bindings";
 import { registerTerminal } from "./terminals";
-import { AgentMark } from "./StateMark";
 import { listenFileDrop, pasteClipboard, registerTerminalLinks } from "./terminalHooks";
-import { Columns2, Rows2, X } from "lucide-react";
 import { openMenu } from "./contextMenu";
-import { IconButton } from "./components/ui";
-import { isLastPane, paneMenu, terminalMenu } from "./menus";
-import { ProcessIcon } from "./ProcessIcon";
-import { useShortcuts } from "./shortcuts";
-import { PaneDropZone } from "./LayoutDnd";
-import { usePaneDrag } from "./layoutDrag";
+import { terminalMenu } from "./menus";
+import { dismissOrigin } from "./commands/panes";
+import { PaneLifeBar } from "./PaneBar";
+import { usePaneLife } from "./usePaneLife";
+import { ORIGIN_NOTE_MS } from "./paneBarModel";
 import { SleepView } from "./SleepView";
 import { attachEchoLayer } from "./echoLayer";
 import { echoEnabled } from "./predictiveEcho";
@@ -29,8 +26,6 @@ import type { Id } from "./types";
 import "@xterm/xterm/css/xterm.css";
 
 export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }) {
-  const pane = useStore((s) => s.panes[paneId]);
-  const zoomed = useStore((s) => !!pane && s.zoomed[pane.tab_id] === paneId);
   const config = useStore((s) => s.config);
   const theme = useResolvedTheme();
   const connectionNonce = useStore((s) => s.connectionNonce);
@@ -38,7 +33,15 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
   const sleeping = sleep !== null;
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
-  const [oscTitle, setOscTitle] = useState<string | null>(null);
+  const { life, look, wakingSince } = usePaneLife(paneId, active);
+  const [typedWhileWaking, setTypedWhileWaking] = useState(false);
+  const inert = useRef(look.inert);
+  inert.current = look.inert;
+  const noteShown = useRef(false);
+  noteShown.current = life?.kind === "restored" || life?.kind === "resumed";
+  const typed = () => {
+    if (noteShown.current) dismissOrigin(paneId);
+  };
 
   useEffect(() => {
     const host = hostRef.current;
@@ -80,7 +83,7 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
         applyZoom(zoom);
         return false;
       }
-      const override = keyOverride(e);
+      const override = inert.current ? null : keyOverride(e);
       if (override !== null) {
         e.preventDefault();
         echo.key(override);
@@ -93,6 +96,7 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
         runAction(action, "key");
         return false;
       }
+      if (inert.current) return false;
       if (e.metaKey && e.key.toLowerCase() === "c" && term.hasSelection()) {
         navigator.clipboard.writeText(term.getSelection()).catch(() => {});
         return false;
@@ -106,15 +110,17 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
 
     const send = (data: string) => rpc("pane_send", { pane_id: paneId, data_base64: encodeBase64(data) }).catch(failQuietly("pane_send"));
     term.onData((data) => {
+      if (inert.current) return;
+      typed();
       echo.key(data);
       void send(data);
     });
     term.onBinary((data) => {
+      if (inert.current) return;
       echo.key(data);
       void rpc("pane_send", { pane_id: paneId, data_base64: btoa(data) }).catch(failQuietly("pane_send"));
     });
     term.onResize(({ cols, rows }) => rpc("pane_resize", { pane_id: paneId, cols, rows }).catch(failQuietly("pane_resize")));
-    term.onTitleChange((t) => setOscTitle(t || null));
     term.onSelectionChange(() => {
       if (term.hasSelection()) navigator.clipboard.writeText(term.getSelection()).catch(() => {});
     });
@@ -164,13 +170,16 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
     if (term) term.options.theme = xtermTheme(theme);
   }, [theme]);
 
-  const agent = pane?.agent && pane.agent.state !== "exited" ? pane.agent : null;
-  const title = pane?.user_title ?? (agent ? agent.kind : (oscTitle ?? pane?.title ?? ""));
-  const originNote = pane?.origin === "resumed" ? "resumed" : pane?.origin === "restored" ? "restored" : null;
-  const lastPane = useStore(() => isLastPane(paneId));
-  const shortcut = useShortcuts();
-  const splits = useStore(splitsAllowed);
-  const drag = usePaneDrag(paneId, pane?.tab_id ?? "", title, splits);
+  useEffect(() => {
+    if (life?.kind !== "restored" && life?.kind !== "resumed") return;
+    const timer = window.setTimeout(() => dismissOrigin(paneId), ORIGIN_NOTE_MS);
+    return () => window.clearTimeout(timer);
+  }, [life?.kind]);
+
+  useEffect(() => {
+    if (life?.kind !== "waking") setTypedWhileWaking(false);
+  }, [life?.kind]);
+
   const onTerminalMenu = (e: React.MouseEvent) => {
     const term = termRef.current;
     if (!term) return;
@@ -186,32 +195,10 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
   };
   return (
     <div className="pane-wrap" data-pane-id={paneId}>
-    <div className={`pane${active ? " pane-active" : ""}${pane && !pane.live ? " pane-dead" : ""}`}>
-      <div className="pane-legend" onMouseDown={() => focusPane(paneId)} onContextMenu={(e) => openMenu(e, paneMenu(paneId), "pane")}>
-        <span className={splits ? "chip pane-grip" : "chip"} ref={drag.ref} {...drag.props}>
-          {agent ? <AgentMark agent={agent} /> : <span className={`state ${pane && !pane.live ? "state-exited" : "state-none"}`} />}
-          <ProcessIcon agent={agent?.kind} cmd={pane?.process_cmd} />
-          <strong>{title}</strong>
-          {agent && <span className="agent-state">{agent.sleep ?? agent.state}</span>}
-          {zoomed && <span className="pane-note pane-zoomed" title="Only this pane is shown. Press the zoom key again to unzoom.">zoomed</span>}
-          {originNote && <span className="pane-note" title="This pane was rebuilt after a daemon restart">{originNote}</span>}
-          {pane && !pane.live && <span className="pane-note">exited {pane.exit_code ?? ""}</span>}
-        </span>
-        <span className="chip right" title={pane?.cwd}>
-          <span className="pane-cwd"><bdi>{shortPath(pane?.cwd ?? "")}</bdi></span>
-          {splits && <IconButton label="Split right" shortcut={active ? shortcut("new_terminal") : undefined} onClick={() => splitPaneById(paneId, "horizontal")}><Columns2 className="icon" /></IconButton>}
-          {splits && <IconButton label="Split down" shortcut={active ? shortcut("split_vertical") : undefined} onClick={() => splitPaneById(paneId, "vertical")}><Rows2 className="icon" /></IconButton>}
-          {!lastPane && <IconButton label="Close pane" shortcut={active ? shortcut("close_pane") : undefined} onClick={() => closePane(paneId)}><X className="icon" /></IconButton>}
-        </span>
+      <div className={`pane${active ? " pane-active" : ""}`} data-dim={look.dim || undefined} data-inert={look.inert || undefined} data-life={life?.kind}>
+        {sleep ? <SleepView paneId={paneId} waking={sleep === "waking"} active={active} onKeyWhileWaking={() => setTypedWhileWaking(true)} /> : <div className="pane-body" ref={hostRef} onContextMenu={onTerminalMenu} />}
+        {life && <PaneLifeBar paneId={paneId} life={life} wakingSince={wakingSince ?? undefined} typedWhileWaking={typedWhileWaking} />}
       </div>
-      {sleep ? <SleepView paneId={paneId} waking={sleep === "waking"} active={active} /> : <div className="pane-body" ref={hostRef} onContextMenu={onTerminalMenu} />}
-      {splits && <PaneDropZone paneId={paneId} />}
-    </div>
     </div>
   );
-}
-
-function shortPath(p: string): string {
-  const parts = p.split("/").filter(Boolean);
-  return parts.length > 2 ? ".../" + parts.slice(-2).join("/") : p;
 }

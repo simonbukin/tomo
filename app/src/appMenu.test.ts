@@ -19,7 +19,7 @@ describe("toAccelerator", () => {
 });
 
 describe("menuBarSpec", () => {
-  const spec = menuBarSpec(allActions(), { new_terminal: "mod+d", palette: "mod+k", keyboard_shortcuts: "?" });
+  const spec = menuBarSpec(allActions(), { close_pane: "mod+w", palette: "mod+k", keyboard_shortcuts: "?" });
   const commandIds = (items: MenuBarItem[]) => items.flatMap((it) => (it.kind === "command" ? [it.id] : []));
 
   it("has the macOS menus in order", () => {
@@ -38,7 +38,7 @@ describe("menuBarSpec", () => {
 
   it("uses registry labels and accelerators from the bindings", () => {
     const pane = spec.find((m) => m.text === "Pane")!;
-    expect(pane.items[0]).toEqual({ kind: "command", id: "new_terminal", text: "New terminal (split right)", accelerator: "CmdOrCtrl+D" });
+    expect(pane.items[1]).toEqual({ kind: "command", id: "close_pane", text: "Close pane", accelerator: "CmdOrCtrl+W" });
     const help = spec.find((m) => m.text === "Help")!;
     expect(help.items[0]).toEqual({ kind: "command", id: "keyboard_shortcuts", text: "Keyboard shortcuts" });
   });

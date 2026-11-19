@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { MenuEntry, MenuItem } from "./components/ui";
+import { allActions } from "./actions";
 import { tidySeparators } from "./components/ui/menuItems";
 import { editorName, inboxRowMenu, newTabItems, paneMenu, spawnMenu, tabMenu, terminalMenu, toggledTag, worktreeMenu } from "./menus";
-import { getState, type State } from "./store";
+import { getState, setState, type State } from "./store";
 import type { Pane, Tab, Worktree } from "./types";
 
 const labels = (items: MenuItem[]) => items.map((it) => ("separator" in it ? "—" : it.label));
@@ -99,21 +100,44 @@ describe("terminal menu", () => {
 describe("pane menu", () => {
   it("has no split items: one tab holds one pane", () => {
     const menu = paneMenu("p1", state);
-    expect(labels(menu)).toEqual(["Keep awake", "—", "Rename…", "Copy", "—", "Kill process tree", "Close"]);
+    expect(labels(menu)).toEqual(["Rename…", "Copy", "—", "Kill process tree", "Close"]);
     expect(labels(entry(menu, "Copy").submenu!)).toEqual(["Folder", "Session ID"]);
     expect(labels(tidySeparators(paneMenu("p3", state)))).toEqual(["Rename…", "Copy", "—", "Kill process tree", "Close"]);
   });
 
-  it("offers wake for a sleeping agent, and keep awake as a check for every agent pane", () => {
+  it("offers wake for a sleeping agent", () => {
     const asleep = { ...state, agents: { p1: { pane_id: "p1", state: "idle", sleep: "asleep" } } } as unknown as State;
-    expect(labels(paneMenu("p1", asleep)).slice(0, 3)).toEqual(["Wake", "Keep awake", "—"]);
-    expect(entry(paneMenu("p1", state), "Keep awake").checked).toBe(false);
-    expect(labels(paneMenu("p2", state))).not.toContain("Keep awake");
+    expect(labels(paneMenu("p1", asleep)).slice(0, 2)).toEqual(["Wake", "—"]);
+    expect(labels(paneMenu("p1", state))).not.toContain("Wake");
+  });
+
+  it("offers no split, zoom, or pane move anywhere", () => {
+    expect(labels(worktreeMenu(worktree, state))).not.toContain("Split right");
+    setState(state);
+    const ids = allActions({ withUnoffered: true }).map((a) => a.id);
+    setState(base);
+    ["new_terminal", "split_vertical", "zoom_pane", "equalize_panes", "rotate_split", "move_pane_left", "focus_left"].forEach((id) => expect(ids).not.toContain(id));
   });
 
   it("shows shortcuts only on the focused pane", () => {
     expect(entry(paneMenu("p1", state), "Close").shortcut).toBe("⌘W");
     expect(entry(paneMenu("p2", state), "Close").shortcut).toBeUndefined();
+  });
+});
+
+describe("tab menu of an agent", () => {
+  const agent = (patch: object) => ({ ...state, agents: { p1: { pane_id: "p1", kind: "claude", state: "idle", ...patch } } }) as unknown as State;
+
+  it("puts keep awake and sleep now before close", () => {
+    const menu = tabMenu(tabs[0], () => {}, agent({}));
+    expect(labels(menu).slice(-6)).toEqual(["—", "Keep awake", "Sleep now", "—", "Close", "Close others"]);
+    expect(entry(menu, "Keep awake").checked).toBe(false);
+    expect(entry(menu, "Sleep now").disabled).toBe(false);
+  });
+
+  it("greys sleep now while the agent works, and drops both items for an agent that ended", () => {
+    expect(entry(tabMenu(tabs[0], () => {}, agent({ state: "working" })), "Sleep now").disabled).toBe(true);
+    expect(labels(tabMenu(tabs[0], () => {}, agent({ state: "exited" })))).not.toContain("Keep awake");
   });
 });
 

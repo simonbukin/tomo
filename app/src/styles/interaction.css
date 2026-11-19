@@ -21,9 +21,6 @@ button:not(:disabled):not(.link):not(.btn-link):not(.seg):active, .btn:not(:disa
 .btn-icon, button.link, .btn-link { position: relative; }
 .btn-icon::before, button.link::before, .btn-link::before { content: ""; position: absolute; inset: 50% auto auto 50%; width: max(100%, var(--hit-min)); height: max(100%, var(--hit-min)); transform: translate(-50%, -50%); }
 .seg { min-height: 22px; }
-.splitter::before { content: ""; position: absolute; }
-.splitter-horizontal::before { inset: 0 -2px; }
-.splitter-vertical::before { inset: -2px 0; }
 
 /* ---- scroll: lists scroll inside their panel and do not chain to the page */
 .home, .sidebar-scroll, .rightbar, .file-tree, .dialog-list, .menu-popup, .select-list, .hook-out { overscroll-behavior: contain; }
@@ -45,8 +42,6 @@ button:not(:disabled):not(.link):not(.btn-link):not(.seg):active, .btn:not(:disa
 .empty-detail { font-size: var(--fs-1); color: var(--fg-2); max-width: 360px; }
 .empty-state.compact { align-items: flex-start; text-align: left; padding: var(--sp-3) 0; }
 .inline-error { margin: 0; padding: var(--sp-1) var(--sp-2); border-left: 2px solid var(--danger); background: var(--danger-soft); color: var(--danger); font-size: var(--fs-1); user-select: text; word-break: break-word; }
-.row-error { background: none; border: none; padding: 0 4px; font-size: var(--fs-0); color: var(--danger); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.row-error:hover { background: var(--danger-soft); }
 
 
 /* ---- the selection block: one inverted cell that glides to the selected item */

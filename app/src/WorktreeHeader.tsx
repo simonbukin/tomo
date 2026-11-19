@@ -1,12 +1,10 @@
 import { Ellipsis } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { machineOf } from "./spaces";
-import { appUrl, builtins } from "./addons";
-import { needsMeItem } from "./activityModel";
-import { focusPane, openExternalFor, openExternalUrl, resolveCheckpoint } from "./actions";
+import { builtins } from "./addons";
+import { openExternalFor } from "./actions";
 import { ActionSlot } from "./ActionSlot";
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, IconButton, MenuItems, Tooltip } from "./components/ui";
-import { dotClass } from "./glyphs";
 import { editorName, overflowMenu } from "./menus";
 import { branchOf, capitalized, foldedMenu, foldsActions, machineTip } from "./headModel";
 import { useShortcuts } from "./shortcuts";
@@ -15,7 +13,7 @@ import { GlyphText } from "./GlyphText";
 import { SpaceAvatar } from "./SpaceAvatar";
 import { TabBar } from "./Tabs";
 import { useStore } from "./store";
-import { KIND_LABEL, type Worktree } from "./types";
+import type { Worktree } from "./types";
 
 /**
  * The space's head: who (tile, name, and the machine when it is not this Mac), a rule, the tabs with the new tab
@@ -111,27 +109,5 @@ function FinderButton({ worktree: w }: { worktree: Worktree }) {
         <ActionSlot kind="outside" />
       </Button>
     </Tooltip>
-  );
-}
-
-export function CheckpointBanner({ worktree: w }: { worktree: Worktree }) {
-  const items = useStore((s) => s.attention.filter((a) => a.worktree_id === w.id && a.kind === "checkpoint" && needsMeItem(a, Object.values(s.agents))).sort((a, b) => b.created_at_ms - a.created_at_ms));
-  const pane = useStore((s) => (items[0]?.pane_id ? (s.panes[items[0].pane_id] ?? null) : null));
-  const fallback = useStore((s) => appUrl(s, w.id));
-  const item = items[0];
-  if (!item) return null;
-  const agent = item.agent_kind ? KIND_LABEL[item.agent_kind] : "Agent";
-  const url = item.url ?? fallback;
-  return (
-    <div className="checkpoint-banner">
-      <span className={dotClass("needs")} />
-      <span className="checkpoint-text">
-        {agent}: "{item.message}"
-      </span>
-      {url && <button className="link" onClick={() => openExternalUrl(url)}>Open App</button>}
-      {pane && <button className="link" onClick={() => focusPane(pane.id)}>Go to {agent}</button>}
-      <button className="link" onClick={() => resolveCheckpoint(item.id)}>Resolve</button>
-      {items.length > 1 && <span className="faint">+{items.length - 1} more</span>}
-    </div>
   );
 }

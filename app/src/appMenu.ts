@@ -5,7 +5,7 @@ import { allActions, runAction, type Action } from "./actions";
 import { addonViews } from "./addons";
 import { parseBinding } from "./keys";
 import { effectiveBindings } from "./shortcuts";
-import { recordDiagnostic, splitsAllowed, useStore } from "./store";
+import { recordDiagnostic, useStore } from "./store";
 
 export type Predefined = "About" | "Services" | "Hide" | "HideOthers" | "ShowAll" | "Quit" | "Undo" | "Redo" | "Cut" | "Copy" | "Paste" | "SelectAll" | "Minimize" | "Fullscreen";
 
@@ -27,7 +27,7 @@ export const MENU_BAR_LAYOUT: { text: string; items: LayoutItem[] }[] = [
   { text: "Edit", items: [p("Undo"), p("Redo"), SEP, p("Cut"), p("Copy"), p("Paste"), p("SelectAll")] },
   { text: "View", items: ["palette", SEP, "home", ...addonViews().map((v) => v.id), "toggle_board", SEP, "toggle_left_sidebar", "toggle_right_sidebar", SEP, "zoom_in", "zoom_out", "zoom_reset", SEP, p("Minimize"), p("Fullscreen")] },
   { text: "Workspace", items: ["next_worktree", "prev_worktree", SEP, "next_tab", "prev_tab", "move_tab_left", "move_tab_right", "rename_tab", SEP, "open_editor", "reveal_finder", "copy_path", SEP, "refresh", "archive_worktree"] },
-  { text: "Pane", items: ["new_terminal", "split_vertical", SEP, "zoom_pane", "equalize_panes", "rotate_split", SEP, "focus_left", "focus_right", "focus_up", "focus_down", SEP, "kill_pane_tree", "close_pane"] },
+  { text: "Pane", items: ["kill_pane_tree", "close_pane"] },
   { text: "Agent", items: ["spawn_claude", "spawn_codex", "spawn_pi", "spawn_opencode", SEP, "next_attention", "next_needs_you", "clear_attention", SEP, "integrations", "hook_log"] },
   { text: "Help", items: ["keyboard_shortcuts", "config_check"] },
 ];
@@ -71,17 +71,16 @@ function tauriItem(it: MenuBarItem, run: (id: string) => void) {
 }
 
 export async function installAppMenu(spec: MenuBarMenu[], run: (id: string) => void): Promise<void> {
-  // ponytail: the previous menu resource is not closed on a rebuild; it happens only when the keybindings or the split setting change.
+  // ponytail: the previous menu resource is not closed on a rebuild; it happens only when the keybindings change.
   const menu = await Menu.new({ items: spec.map((m) => ({ text: m.text, items: m.items.map((it) => tauriItem(it, run)) })) });
   await menu.setAsAppMenu();
 }
 
-/** Builds the macOS menu bar from the command registry and rebuilds it when the keybindings or the offered commands change. */
+/** Builds the macOS menu bar from the command registry and rebuilds it when the keybindings change. */
 export function useAppMenu(): void {
   const bindings = useStore((s) => s.config?.keybindings);
-  const splits = useStore(splitsAllowed);
   useEffect(() => {
     if (!bindings || !isTauri()) return;
     installAppMenu(menuBarSpec(allActions(), effectiveBindings(bindings)), runAction).catch((e) => recordDiagnostic("error", "app", `menu bar: ${String(e)}`));
-  }, [bindings, splits]);
+  }, [bindings]);
 }

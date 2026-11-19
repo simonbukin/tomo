@@ -60,12 +60,14 @@ export interface State {
   menu: { anchor: MenuAnchor; items: MenuItem[]; nonce: number } | null;
   selection: Set<Id>;
   selectionAnchor: Id | null;
-  zoomed: Record<Id, Id>;
+  /** Panes whose restored or resumed note was read, so the bar and the tab dot are gone. */
+  originSeen: Record<Id, true>;
   healthChecked: boolean;
   rowErrors: Record<Id, RowError>;
 }
 
-export type RowError = { op: string; message: string };
+/** A failed action of one space, shown on its row. `retry` runs the action again. */
+export type RowError = { op: string; message: string; retry?: () => void };
 
 export type Dialog =
   | { kind: "add-repo" }
@@ -110,7 +112,7 @@ let state: State = {
   menu: null,
   selection: new Set(),
   selectionAnchor: null,
-  zoomed: {},
+  originSeen: {},
   healthChecked: false,
   rowErrors: {},
 };
@@ -169,15 +171,6 @@ export function setUi(patch: Partial<UiState>): void {
   }, 300);
 }
 
-export function setZoom(tabId: Id, paneId: Id | null): void {
-  setState((s) => {
-    const zoomed = { ...s.zoomed };
-    if (paneId && zoomed[tabId] !== paneId) zoomed[tabId] = paneId;
-    else delete zoomed[tabId];
-    return { zoomed };
-  });
-}
-
 export function paneIds(node: import("./types").LayoutNode): Id[] {
   return node.type === "leaf" ? [node.pane_id] : [...paneIds(node.first), ...paneIds(node.second)];
 }
@@ -198,8 +191,6 @@ export function queryContext(s: State): QueryContext {
   return { repos: s.repos, agents: Object.values(s.agents), attention: s.attention };
 }
 
-/** False when `max_panes_per_tab` is 1: every terminal gets its own tab, and the window offers no split. */
-export const splitsAllowed = (s: State): boolean => (s.config?.max_panes_per_tab ?? 4) > 1;
 
 export function agentsOf(s: State, worktreeId: Id): AgentPresence[] {
   return Object.values(s.agents).filter((a) => a.worktree_id === worktreeId && a.state !== "exited");
@@ -237,7 +228,8 @@ export interface Toast {
   createdAt: number;
 }
 
-export const MAX_TOASTS = 3;
+/** The toasts the store keeps. The dock shows the newest three and counts the rest. */
+export const MAX_TOASTS = 12;
 
 export type DaemonHealth = "healthy" | "reconnecting" | "disconnected";
 

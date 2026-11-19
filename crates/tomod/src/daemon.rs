@@ -1573,7 +1573,7 @@ impl Daemon {
             if scrollback.modes().left_on() {
                 scrollback.push(crate::term_modes::Modes::disarm());
             }
-            scrollback.push(b"\r\n\x1b[2m[tomo] daemon restarted: output above is from the previous session\x1b[0m\r\n");
+            scrollback.push("\r\n\x1b[2m──── before the restart ────\x1b[0m\r\n".as_bytes());
             if row.agent_kind.is_some() {
                 let _ = inner.store.attention_resolve_waiting(&row.id, now_ms());
             }

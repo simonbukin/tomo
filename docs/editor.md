@@ -212,7 +212,7 @@ theme. The code font is the terminal font (`[terminal] font_family` and
 | Cmd+Z, Shift+Cmd+Z | Undo and redo |
 | Tab, Shift+Tab | Indent and outdent. Press Esc first to move the focus with Tab. |
 
-A Tomo key wins over a CodeMirror key: Cmd+D splits the pane, Cmd+W closes
+A Tomo key wins over a CodeMirror key: Cmd+T opens a new tab, Cmd+W closes
 it, Cmd+K opens the palette. The one exception: Shift with an arrow key
 stays in the editor, because it extends a selection. So in an editor
 pane, Shift+Cmd+Left and Shift+Cmd+Right select to the line ends and do

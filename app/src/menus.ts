@@ -8,7 +8,8 @@ import { openFile } from "./editor/editor";
 import { absolutePath } from "./editor/fileView";
 import { builtins } from "./addons";
 import { moveTab } from "./commands/discovery";
-import { pinTab } from "./commands/panes";
+import { pinTab, sleepPane } from "./commands/panes";
+import { shownPane } from "./layoutModel";
 import type { MenuItem } from "./components/ui";
 import { ProcessIcon } from "./ProcessIcon";
 import { chordFor, effectiveBindings } from "./shortcuts";
@@ -86,7 +87,7 @@ export const NEW_TAB_AGENTS: readonly { kind: AgentKind; label: string; accel: s
  */
 export function newTabItems(worktreeId: Id, disabled = false): MenuItem[] {
   return [
-    ...NEW_TAB_AGENTS.map(({ kind, label, accel }): MenuItem => ({ label, accel, disabled, icon: createElement(ProcessIcon, { agent: kind, size: 14 }), run: () => spawnAgent(kind, worktreeId, { newTab: true }) })),
+    ...NEW_TAB_AGENTS.map(({ kind, label, accel }): MenuItem => ({ label, accel, disabled, icon: createElement(ProcessIcon, { agent: kind, size: 14 }), run: () => spawnAgent(kind, worktreeId) })),
     sep,
     { label: "Terminal", accel: "t", disabled, icon: icon(Terminal), run: () => newTabIn(worktreeId) },
   ];
@@ -197,8 +198,23 @@ export function tabMenu(t: Tab, rename: () => void, s: State = getState()): Menu
     { label: "Move left", shortcut: key("move_tab_left"), disabled: idx <= 0 || tabs[idx - 1].pinned !== t.pinned, run: () => moveTab(t.id, -1) },
     { label: "Move right", shortcut: key("move_tab_right"), disabled: idx < 0 || idx >= tabs.length - 1 || tabs[idx + 1].pinned !== t.pinned, run: () => moveTab(t.id, 1) },
     sep,
+    ...agentSleepItems(t, s),
     { label: "Close", icon: icon(X), shortcut: key("close_tab"), run: () => closeTab(t.id) },
     { label: "Close others", shortcut: key("close_other_tabs"), disabled: tabs.length < 2, run: () => closeOtherTabs(t.id) },
+  ];
+}
+
+/** Keep awake and Sleep now, for a tab whose pane runs an agent. Sleep now refuses an agent at work. */
+function agentSleepItems(t: Tab, s: State): MenuItem[] {
+  const paneId = shownPane(t);
+  const pane = paneId ? s.panes[paneId] : undefined;
+  const agent = paneId ? s.agents[paneId] : undefined;
+  if (!pane || !agent || agent.state === "exited" || agent.state === "dead") return [];
+  const busy = agent.state === "working" || agent.state === "waiting" || !!agent.sleep;
+  return [
+    { label: "Keep awake", checked: pane.keep_awake, run: () => setKeepAwake(pane.id, !pane.keep_awake) },
+    { label: "Sleep now", disabled: busy, run: () => sleepPane(pane.id) },
+    sep,
   ];
 }
 
@@ -239,13 +255,7 @@ export function terminalMenu(paneId: Id, ops: TerminalOps, s: State = getState()
 export function paneMenu(paneId: Id, s: State = getState()): MenuItem[] {
   const { pane, key } = paneContext(s, paneId);
   return [
-    ...(pane?.agent && pane.agent.state !== "exited"
-      ? [
-          ...(s.agents[paneId]?.sleep === "asleep" ? [{ label: "Wake", run: () => wakePane(paneId) }] : []),
-          { label: "Keep awake", checked: pane.keep_awake, run: () => setKeepAwake(paneId, !pane.keep_awake) },
-          sep,
-        ]
-      : []),
+    ...(pane?.agent && pane.agent.state !== "exited" && s.agents[paneId]?.sleep === "asleep" ? [{ label: "Wake", run: () => wakePane(paneId) }, sep] : []),
     { label: "Rename…", icon: icon(Pencil), run: () => renamePane(paneId) },
     copyMenu([
       ["Folder", pane?.cwd],

@@ -172,7 +172,7 @@ describe("actions crash toast", () => {
     store.applyFrame({ event: "attention_added", data: { item: crash } } as unknown as Frame);
     await flush();
     const [t] = store.getState().toasts;
-    expect(t).toMatchObject({ level: "error", title: "Serve crashed", detail: "exit code 1 · aogashima" });
+    expect(t).toMatchObject({ level: "error", title: "Serve crashed", detail: "exit code 1 in aogashima" });
     expect(t.actions?.map((a) => a.label)).toEqual(["Logs", "Restart"]);
     t.actions![1].run();
     await flush();

@@ -3,11 +3,13 @@ import { rpcParsed } from "./api";
 import { configIssueSchema } from "./schemas";
 import { mergeActivity } from "./activityModel";
 import { announceAttention } from "./attention";
-import { attentionToastKey } from "./notifyRoute";
+import { attentionToastKey, configPath, configProblemToast } from "./notifyRoute";
+import { openConfigFile } from "./commands/settings";
+import { copyText } from "./actions";
 import { addonViews, builtins, inspectorSections } from "./addons";
 import { sanitizeUi } from "./uiState";
 import type { Diagnostic, ActivityEvent, AgentPresence, AttentionItem, Config, ThemeFile, Frame, Id, Machine, Pane, Repo, Snapshot, SystemStats, Tab, Worktree, WorktreeResources } from "./types";
-import { dismissToastKey, failQuietly, getState, paneIds, setState, setUi, setZoom, toast, DIAGNOSTICS_KEPT, type ToastLevel } from "./store";
+import { dismissToastKey, failQuietly, getState, paneIds, setState, setUi, toast, DIAGNOSTICS_KEPT, type ToastLevel } from "./store";
 
 function groupTabs(tabs: Tab[]): Record<Id, Tab[]> {
   const out: Record<Id, Tab[]> = {};
@@ -42,7 +44,8 @@ function checkHealthOnce(): void {
   rpcParsed("config_check", z.array(configIssueSchema))
     .then((issues) => {
       const errors = issues.filter((i) => i.level === "error");
-      if (errors.length) toast({ key: "config", level: "warning", title: "Config problem", detail: `${errors[0].key}: ${errors[0].message}${errors.length > 1 ? ` (+${errors.length - 1} more)` : ""}`, actions: [{ label: "Check", run: () => setState({ dialog: { kind: "config-check" } }) }] });
+      const problem = configProblemToast(errors, configPath(getState().daemonStatus?.data_dir), { open: openConfigFile, copy: (prompt) => copyText(prompt, "Prompt") });
+      if (problem) toast(problem);
     })
     .catch(failQuietly("config_check"));
 }
@@ -63,11 +66,6 @@ export function applyFrame(frame: Frame): void {
     case "worktree_archiving": {
       const { worktree_id } = d as { worktree_id: Id };
       setState((s) => ({ worktrees: s.worktrees.map((w) => (w.id === worktree_id ? { ...w, archiving: true } : w)) }));
-      break;
-    }
-    case "zoom_request": {
-      const { tab_id, pane_id } = d as { tab_id: Id; pane_id: Id | null };
-      setZoom(tab_id, pane_id);
       break;
     }
     case "config_changed":
@@ -92,8 +90,7 @@ export function applyFrame(frame: Frame): void {
         const live = new Set(Object.values(next).flat().flatMap((t) => paneIds(t.layout)));
         const panes = Object.fromEntries(Object.entries(s.panes).filter(([id, p]) => p.worktree_id !== worktree_id || live.has(id)));
         const agents = Object.fromEntries(Object.entries(s.agents).filter(([id]) => panes[id]));
-        const zoomed = Object.fromEntries(Object.entries(s.zoomed).filter(([, paneId]) => live.has(paneId)));
-        return { tabs: next, panes, agents, zoomed };
+        return { tabs: next, panes, agents };
       });
       break;
     }

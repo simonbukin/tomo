@@ -146,8 +146,6 @@
 [data-look="herdr"] .pane-legend { box-shadow: inset 0 -1px 0 var(--line); font-size: var(--fs-1); }
 [data-look="herdr"] .pane-legend .chip { padding-left: var(--tab-pad); }
 [data-look="herdr"] .pane-legend .chip strong { font-weight: 500; }
-[data-look="herdr"] .splitter:hover { background: transparent; }
-[data-look="herdr"] body.resizing-h .splitter-horizontal, [data-look="herdr"] body.resizing-v .splitter-vertical { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 
 /* ---- controls: in a form, rounded fields and a segmented control as a sunken track with a raised pill.
    A toolbar keeps its flat cells, so its row height stays the same. */
@@ -370,11 +368,10 @@
 
 [data-look="herdr"] .kbd { border-radius: 5px; font-family: var(--font-ui); }
 
-/* ---- toasts: a popover card, its level as a mark and a soft tint, never a bar */
-[data-look="herdr"] .toast { gap: 0 10px; align-items: center; padding: 10px 6px 10px 14px; border-radius: var(--float-radius); background: var(--popover); box-shadow: inset 0 0 0 1px var(--line-strong), 0 12px 32px -8px rgb(0 0 0 / 0.5); }
-[data-look="herdr"] .toast-warning { background: color-mix(in srgb, var(--waiting) 7%, var(--popover)); }
-[data-look="herdr"] .toast-error { background: color-mix(in srgb, var(--danger) 8%, var(--popover)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 35%, transparent), 0 12px 32px -8px rgb(0 0 0 / 0.5); }
+/* ---- toasts: a popover card; the level is the icon only, never a bar or a tint */
+[data-look="herdr"] :is(.toast, .toast-more) { border-radius: var(--float-radius); background: var(--popover); box-shadow: inset 0 0 0 1px var(--line-strong), 0 12px 32px -8px rgb(0 0 0 / 0.5); }
+[data-look="herdr"] .toast-more { border-radius: var(--control-radius); }
 [data-look="herdr"] .toast-title { font-weight: 500; }
-[data-look="herdr"] .toast-close { width: 24px; height: 24px; margin-top: 0; border-radius: var(--control-radius); }
+[data-look="herdr"] :is(.toast-close, .toast-action) { border-radius: var(--control-radius); }
 [data-look="herdr"] .empty-state { gap: 6px; }
 [data-look="herdr"] .empty-state > :first-child { color: var(--fg); font-weight: 500; }

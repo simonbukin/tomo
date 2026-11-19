@@ -26,9 +26,14 @@ last saw. It holds the last 2 MB of output (the holder ring). For older
 history, the pane offers "open transcript", which reads the session file of
 the agent (the Cmd-K search builds this reader).
 
-While a pane wakes, a thin bar says "waking…" over the snapshot, and the live
-terminal replaces the snapshot when the agent has drawn its first screen or
-sent its first hook event.
+The pane bar at the foot of the pane says `Asleep  press any key to wake
+claude`, with a `Transcript` link at the right. The snapshot is dimmed a
+little and stays readable. The tab shows the zzz mark.
+
+While a pane wakes, the same bar turns blue: the blue Firefly, `Waking
+claude  same session`, and the seconds. A key pressed while it wakes is not
+sent, and the bar says so. The live terminal replaces the snapshot when the
+agent has drawn its first screen or sent its first hook event.
 
 ## When an agent sleeps
 
@@ -49,7 +54,9 @@ All of these must be true for the whole idle period (default 60 minutes,
 7. The session has a reference, its provider can resume, and the provider
    saved the session. Claude saves no session file before the first turn, so
    an agent that you never used stays awake.
-8. The pane is not marked "keep awake" (a pane menu item, like a pin).
+8. The pane is not marked "keep awake" (a check item in the tab menu, next
+   to "sleep now"). A kept-awake tab shows a small sun where the zzz would
+   go; the tooltip says "kept awake".
 
 The idle period starts again at any change of these.
 
@@ -76,7 +83,8 @@ its cwd.
 ## How an agent wakes
 
 1. A key or a click in the pane, "wake" in its menu, a Cmd-K result, or
-   `tomo pane wake`.
+   `tomo pane wake`. "Sleep now" in the tab menu is `tomo pane sleep`; it is
+   grey while the agent works or waits.
 2. The daemon types `clear` and the provider's resume line into the pane's
    shell (the same line a restore uses, with `resume_env`), and clears
    `sleeping`.
@@ -176,14 +184,18 @@ these points:
 - **`tomo pane sleep` skips three rules.** A sleep on request ignores the
   CPU, on-screen, and keep-awake rules, and the idle period. The rules that
   protect work stay.
-- **The sleep bar shows while asleep too.** It says `asleep · a key or a
-  click wakes the agent`, so a frozen pane does not look broken.
+- **The sleep bar shows while asleep too.** It is the pane bar at the foot:
+  `Asleep  press any key to wake claude`, so a frozen pane does not look
+  broken.
 - **A sleep mark heals.** When a pane is marked asleep but an agent runs in
   it (a daemon crash between the mark and the signal), the next tick
   clears the mark.
 - **Test period.** `TOMO_SLEEP_AFTER_MS` in the daemon environment
   overrides `sleep_after_minutes`. Only the torture scripts use it.
 
-Not built yet: "open transcript" (build order step 3; the Cmd-K session
-index keeps message text for search only and has no view), and the
-"start a new session" menu item of edge case 6.
+- **The transcript is the session file.** `Transcript` on the bar opens the
+  agent's own session file (from `session_list`) in a file tab. A reader
+  view of it is not built.
+
+Not built yet: a reader view of the transcript (build order step 3). Edge
+case 6 has `New session` on the pane bar once the agent has exited.
