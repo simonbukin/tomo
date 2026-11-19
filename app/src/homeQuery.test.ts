@@ -16,6 +16,7 @@ import {
   removeChip,
   setNegate,
   sortWorktrees,
+  spacesInScope,
   spaceState,
   ticketOf,
   toggleValue,
@@ -62,6 +63,14 @@ describe("home filter", () => {
     expect(ids(filterSpaces(list, input([]), ctx))).toEqual(["a", "b", "jimbo/d"]);
     expect(filterSpaces(list, input([], "", true), ctx)).toHaveLength(4);
     expect(ids(filterSpaces(list, input([chip("archived", ["yes"])]), ctx))).toEqual(["c"]);
+  });
+
+  it("counts the archived spaces in the total whenever it shows them, so N of M never has N over M", () => {
+    expect(spacesInScope(list, input([]))).toHaveLength(3);
+    expect(spacesInScope(list, input([chip("archived", [])]))).toHaveLength(3);
+    const archived = input([chip("archived", ["yes", "no"])]);
+    expect(spacesInScope(list, archived)).toHaveLength(4);
+    expect(filterSpaces(list, archived, ctx).length).toBeLessThanOrEqual(spacesInScope(list, archived).length);
   });
 
   it("matches any value inside a chip, and every chip", () => {

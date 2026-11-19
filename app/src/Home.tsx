@@ -8,7 +8,7 @@ import { Button, IconButton, Popover, PopoverContent, PopoverTrigger } from "./c
 import { homeEmpty } from "./emptyStates";
 import { EmptyState } from "./states";
 import { openMenu } from "./contextMenu";
-import { agentsOf, allGroupKeys, filterSpaces, groupLabel, groupSpaces, movedTags, prFactOf, sortWorktrees, STATE_MARK, ticketOf, townOf, worktreeStatus, type HomeContext, type PrFact, type SpaceGroup, type StateValue } from "./homeQuery";
+import { agentsOf, allGroupKeys, filterSpaces, groupLabel, groupSpaces, movedTags, prFactOf, sortWorktrees, spacesInScope, STATE_MARK, ticketOf, townOf, worktreeStatus, type HomeContext, type PrFact, type SpaceGroup, type StateValue } from "./homeQuery";
 import { deleteView, homeKey, homeViews, isBuiltin, listColumns, openView, renameView, saveView, suggestedName, viewCount, viewEdited, viewTitle, type HomeKey } from "./homeScope";
 import { FilterChip, FilterMenu, type FilterScope } from "./HomeFilter";
 import { DisplayMenu } from "./HomeDisplay";
@@ -119,7 +119,7 @@ export function Home() {
 
   const showSearch = searching || o.query.length > 0;
   const chipRow = o.chips.length > 0 || o.query.trim().length > 0;
-  const total = known.filter((w) => o.showArchived || !w.archived_at_ms).length;
+  const total = spacesInScope(known, input).length;
 
   return (
     <div className="home" ref={root}>

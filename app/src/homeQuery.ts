@@ -194,10 +194,17 @@ export interface FilterInput {
   showArchived: boolean;
 }
 
-/** Spaces that pass every chip and the search. An archived space shows only when asked, or when a chip names Archived. */
+/** An archived space shows only when asked, or when a chip names Archived. */
+export const archivedShown = (input: Omit<FilterInput, "query">): boolean =>
+  input.showArchived || input.chips.some((c) => c.field === "archived" && c.values.length > 0);
+
+/** The spaces that Home counts before any chip or search: the "M" of "N of M". */
+export const spacesInScope = (list: readonly Worktree[], input: Omit<FilterInput, "query">): Worktree[] =>
+  archivedShown(input) ? [...list] : list.filter((w) => !w.archived_at_ms);
+
+/** Spaces that pass every chip and the search, out of `spacesInScope`. */
 export function filterSpaces(list: readonly Worktree[], input: FilterInput, ctx: HomeContext): Worktree[] {
-  const archivedShown = input.showArchived || input.chips.some((c) => c.field === "archived" && c.values.length > 0);
-  return list.filter((w) => (archivedShown || !w.archived_at_ms) && matchesQuery(w, input.query, ctx) && input.chips.every((c) => chipMatches(w, c, ctx)));
+  return spacesInScope(list, input).filter((w) => matchesQuery(w, input.query, ctx) && input.chips.every((c) => chipMatches(w, c, ctx)));
 }
 
 /** For each value of a field: how many spaces it would leave, given the other chips. */
