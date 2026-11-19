@@ -2174,6 +2174,10 @@ impl Daemon {
         ok(entries)
     }
 
+    fn worktree_path(&self, worktree_id: &str) -> Result<PathBuf, RpcError> {
+        Ok(self.lock().worktrees.get(worktree_id).ok_or_else(|| err(ErrorCode::NotFound, "worktree not found"))?.path.clone())
+    }
+
     async fn fs_recent(self: &Arc<Self>, worktree_id: Id, limit: Option<usize>) -> Result<Value, RpcError> {
         let root = self.lock().worktrees.get(&worktree_id).ok_or_else(|| err(ErrorCode::NotFound, "worktree not found"))?.path.clone();
         let files = git::files(&root).await.map_err(|e| err(ErrorCode::Io, e.to_string()))?;
@@ -3067,6 +3071,15 @@ impl Daemon {
             }
 
             Call::GitSummary { worktree_id } => ok(self.refresh_git(&worktree_id).await),
+            Call::GitChanges { worktree_id } => {
+                let root = self.worktree_path(&worktree_id)?;
+                ok(git::changes(&root).await.map_err(|e| err(ErrorCode::Git, e.to_string()))?)
+            }
+            Call::GitDiff { worktree_id, path } => {
+                let root = self.worktree_path(&worktree_id)?;
+                let rel = git::relative_inside(&path).ok_or_else(|| err(ErrorCode::BadRequest, format!("{path} is not a path inside the worktree")))?;
+                ok(git::file_diff(&root, rel).await.map_err(|e| err(ErrorCode::Git, e.to_string()))?)
+            }
             Call::BranchList { repo_id, limit } => {
                 let repo_path = {
                     let inner = self.lock();
@@ -3130,7 +3143,7 @@ impl Daemon {
             }
             Call::CheckpointCreate(spec) => self.checkpoint_create(spec).await,
             Call::CheckpointResolve { id } => self.checkpoint_resolve(id).await,
-            Call::EditorOpen { worktree_id, path, line, col, tab_id } => self.editor_open(worktree_id, path, line, col, tab_id),
+            Call::EditorOpen { worktree_id, path, line, col, tab_id, diff } => self.editor_open(worktree_id, path, line, col, tab_id, diff),
             Call::EditorCursor { pane_id, line, col } => self.editor_cursor(pane_id, line, col),
             Call::FsRead { worktree_id, path } => self.fs_read(worktree_id, path).await,
             Call::FsWrite { worktree_id, path, content, expected_version } => self.fs_write(worktree_id, path, content, expected_version).await,
@@ -3187,6 +3200,8 @@ pub(crate) fn tracked_call(call: &Call) -> Option<String> {
             | Call::AttentionList { .. }
             | Call::AttentionNext { .. }
             | Call::GitSummary { .. }
+            | Call::GitChanges { .. }
+            | Call::GitDiff { .. }
             | Call::BranchList { .. }
             | Call::FsList { .. }
             | Call::FsRecent { .. }

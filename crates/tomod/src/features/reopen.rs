@@ -257,7 +257,7 @@ mod tests {
             closed_pane(PaneKind::Terminal, cwd.clone(), None, None, Some((AgentKind::Codex, None))),
             Some(ClosedPane::Terminal { cwd: cwd.clone(), title: None })
         );
-        let target = EditorTarget { path: "src/a.rs".into(), line: 3, col: 1 };
+        let target = EditorTarget { path: "src/a.rs".into(), line: 3, col: 1, diff: false };
         assert_eq!(closed_pane(PaneKind::Editor, cwd.clone(), None, Some(target.clone()), None), Some(ClosedPane::Editor { cwd: cwd.clone(), target }));
         assert_eq!(closed_pane(PaneKind::Terminal, cwd.clone(), Some("App".into()), None, None), Some(ClosedPane::Terminal { cwd, title: Some("App".into()) }));
     }

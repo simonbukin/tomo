@@ -10,4 +10,8 @@ export type EditorTarget = {
 /**
  * Relative to the worktree root.
  */
-path: string, line: number, col: number, };
+path: string, line: number, col: number, 
+/**
+ * The pane shows the diff of the file against HEAD, not the file.
+ */
+diff: boolean, };

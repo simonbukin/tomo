@@ -104,6 +104,8 @@ export const branchSchema = z.object({
     committed_at_ms: z.number()
 });
 
+export const fileChangeSchema = z.union([z.literal("modified"), z.literal("added"), z.literal("deleted"), z.literal("renamed"), z.literal("conflicted"), z.literal("untracked")]);
+
 export const checkStateSchema = z.union([z.literal("success"), z.literal("failure"), z.literal("pending"), z.literal("error"), z.literal("expected")]);
 
 export const checkpointModeSchema = z.union([z.literal("checkpoint"), z.literal("require_clean"), z.literal("discard")]);
@@ -141,7 +143,8 @@ export const dropPlaceSchema = z.union([z.literal("center"), z.literal("left"), 
 export const editorTargetSchema = z.object({
     path: z.string(),
     line: z.number(),
-    col: z.number()
+    col: z.number(),
+    diff: z.boolean()
 });
 
 export const errorCodeSchema = z.union([z.literal("bad_request"), z.literal("not_found"), z.literal("conflict"), z.literal("git"), z.literal("io"), z.literal("unsupported"), z.literal("internal"), z.literal("aborted")]);
@@ -270,6 +273,14 @@ export const systemStatsSchema = z.object({
 });
 
 export const searchSourceSchema = z.union([z.literal("file"), z.literal("terminal"), z.literal("session"), z.literal("activity")]);
+
+export const fileDiffSchema = z.object({
+    path: z.string(),
+    diff: z.string(),
+    insertions: z.number(),
+    deletions: z.number(),
+    binary: z.boolean()
+});
 
 export const fileTextSchema = z.object({
     path: z.string(),
@@ -667,6 +678,13 @@ export const actionRunResultSchema = z.object({
     action: actionDefSchema,
     pane: paneSchema.nullable(),
     reused: z.boolean()
+});
+
+export const changedFileSchema = z.object({
+    path: z.string(),
+    change: fileChangeSchema,
+    insertions: z.number(),
+    deletions: z.number()
 });
 
 export const hookDefSchema = z.object({

@@ -1157,7 +1157,7 @@ mod tests {
     #[test]
     fn editor_pane_keeps_its_file_and_cursor() {
         let s = Store::open_in_memory().unwrap();
-        let target = EditorTarget { path: "src/main.rs".into(), line: 12, col: 4 };
+        let target = EditorTarget { path: "src/main.rs".into(), line: 12, col: 4, diff: false };
         let row = PaneRow {
             id: "p1".into(),
             tab_id: "t".into(),

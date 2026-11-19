@@ -162,14 +162,16 @@ impl Daemon {
         line: Option<u32>,
         col: Option<u32>,
         tab_id: Option<Id>,
+        diff: bool,
     ) -> Result<Value, RpcError> {
         let root = self.worktree_root(&worktree_id)?;
         let (real, rel) = locate(&root, &path)?;
         if real.is_dir() {
             return Err(err(ErrorCode::BadRequest, format!("{rel} is a folder")));
         }
-        let title = rel.rsplit('/').next().unwrap_or(&rel).to_string();
-        let target = EditorTarget { path: rel, line: line.unwrap_or(1).max(1), col: col.unwrap_or(1).max(1) };
+        let name = rel.rsplit('/').next().unwrap_or(&rel);
+        let title = if diff { format!("{name} diff") } else { name.to_string() };
+        let target = EditorTarget { path: rel, line: line.unwrap_or(1).max(1), col: col.unwrap_or(1).max(1), diff };
         let mut inner = self.lock();
         let tab_id = Self::surface_tab(&mut inner, &worktree_id, tab_id, &title)?;
         let row = editor_row(&tab_id, &worktree_id, root, target);

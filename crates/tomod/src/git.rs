@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::process::Command;
-use tomo_proto::{Branch, GitSummary};
+use tomo_proto::{Branch, ChangedFile, FileChange, FileDiff, GitSummary};
 
 /// How many branches one listing returns. A repository with more branches keeps the newest.
 pub const BRANCH_LIMIT: usize = 200;
@@ -249,6 +249,104 @@ pub async fn summary(worktree: &Path) -> Result<GitSummary> {
         s.deletions = del;
     }
     Ok(s)
+}
+
+/// The diff of a file that is bigger than this is refused: the diff tab is for reading, not for a lockfile.
+pub const DIFF_MAX_BYTES: usize = 2 * 1024 * 1024;
+
+fn change_of(xy: &str) -> FileChange {
+    if xy.contains('A') {
+        FileChange::Added
+    } else if xy.contains('D') {
+        FileChange::Deleted
+    } else if xy.contains('R') || xy.contains('C') {
+        FileChange::Renamed
+    } else {
+        FileChange::Modified
+    }
+}
+
+/// Folds `git status --porcelain=v2 -z` and `git diff HEAD --numstat -z` into one row for each file:
+/// the tracked files by path, then the untracked ones by path. A binary file counts no lines.
+pub fn parse_changes(status: &str, numstat: &str) -> Vec<ChangedFile> {
+    let counts: HashMap<&str, (u32, u32)> = numstat
+        .split('\0')
+        .filter_map(|entry| {
+            let mut parts = entry.splitn(3, '\t');
+            let ins = parts.next()?.parse().unwrap_or(0);
+            let del = parts.next()?.parse().unwrap_or(0);
+            Some((parts.next()?, (ins, del)))
+        })
+        .collect();
+    let row = |path: &str, change: FileChange| {
+        let (insertions, deletions) = counts.get(path).copied().unwrap_or((0, 0));
+        ChangedFile { path: path.to_string(), change, insertions, deletions }
+    };
+    let (mut tracked, mut untracked): (Vec<ChangedFile>, Vec<ChangedFile>) = status
+        .split('\0')
+        .filter_map(|entry| {
+            let last = |n: usize| entry.splitn(n, ' ').nth(n - 1);
+            match entry.split(' ').next() {
+                Some("1") => Some(row(last(9)?, change_of(entry.split(' ').nth(1)?))),
+                Some("u") => Some(row(last(11)?, FileChange::Conflicted)),
+                Some("?") => Some(row(entry.get(2..)?, FileChange::Untracked)),
+                _ => None,
+            }
+        })
+        .partition(|f| f.change != FileChange::Untracked);
+    tracked.sort_by(|a, b| a.path.cmp(&b.path));
+    untracked.sort_by(|a, b| a.path.cmp(&b.path));
+    tracked.into_iter().chain(untracked).collect()
+}
+
+/// The added and removed lines of a unified diff. The `---` and `+++` file lines before the first hunk do not count.
+pub fn count_diff(diff: &str) -> (u32, u32) {
+    diff.lines().skip_while(|l| !l.starts_with("@@")).fold((0, 0), |(ins, del), line| match line.as_bytes().first() {
+        Some(b'+') => (ins + 1, del),
+        Some(b'-') => (ins, del + 1),
+        _ => (ins, del),
+    })
+}
+
+/// The diff of a file that git does not track yet: every line is added.
+pub fn added_diff(path: &str, text: &str) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let body: String = lines.iter().map(|l| format!("+{l}\n")).collect();
+    format!("--- /dev/null\n+++ b/{path}\n@@ -0,0 +1,{} @@\n{body}", lines.len())
+}
+
+pub async fn changes(worktree: &Path) -> Result<Vec<ChangedFile>> {
+    let status = git(worktree, &["status", "--porcelain=v2", "-z", "--untracked-files=all", "--no-renames"]).await?;
+    let numstat = git(worktree, &["diff", "HEAD", "--numstat", "-z", "--no-renames"]).await.unwrap_or_default();
+    Ok(parse_changes(&status, &numstat))
+}
+
+/// `path` when it is relative and stays inside the folder it is relative to: no `..`, no root, not empty.
+pub fn relative_inside(path: &str) -> Option<&str> {
+    let p = Path::new(path);
+    let plain = p.components().all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir));
+    (plain && !path.trim().is_empty()).then_some(path)
+}
+
+/// `rel` must be a path inside the worktree: see `relative_inside`.
+pub async fn file_diff(worktree: &Path, rel: &str) -> Result<FileDiff> {
+    let untracked = !git(worktree, &["ls-files", "--others", "--exclude-standard", "--", rel]).await?.trim().is_empty();
+    let diff = if !untracked {
+        git(worktree, &["diff", "HEAD", "--no-color", "--no-ext-diff", "--no-renames", "--", rel]).await?
+    } else {
+        match std::fs::read(worktree.join(rel)) {
+            Ok(bytes) if bytes.contains(&0) => format!("Binary files /dev/null and b/{rel} differ\n"),
+            Ok(bytes) => added_diff(rel, &String::from_utf8_lossy(&bytes)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(anyhow!("{rel}: {e}")),
+        }
+    };
+    if diff.len() > DIFF_MAX_BYTES {
+        return Err(anyhow!("the diff of {rel} is {:.1} MB; Tomo shows diffs up to {} MB", diff.len() as f64 / 1048576.0, DIFF_MAX_BYTES / 1048576));
+    }
+    let binary = diff.lines().take_while(|l| !l.starts_with("@@")).any(|l| l.starts_with("Binary files "));
+    let (insertions, deletions) = count_diff(&diff);
+    Ok(FileDiff { path: rel.to_string(), diff, insertions, deletions, binary })
 }
 
 /// Folds the `for-each-ref` rows into one row for each branch name, newest commit first.
@@ -505,6 +603,77 @@ mod tests {
             run_git(&dir.join("repo"), &["worktree", "add", "-q", "-b", w, dir.join(w).to_str().unwrap()]);
         }
         dir
+    }
+
+    #[test]
+    fn changes_fold_status_and_counts_with_untracked_files_last() {
+        let status = [
+            "1 .M N... 100644 100644 100644 aaa bbb app/src/Sidebar.tsx",
+            "? notes.md",
+            "1 A. N... 000000 100644 100644 000 ccc app/src/row state.ts",
+            "u UU N... 100644 100644 100644 100644 a b c app/src/merge.ts",
+            "1 D. N... 100644 000000 000000 ddd 000 old.ts",
+        ]
+        .join("\0");
+        let numstat = "64\t31\tapp/src/Sidebar.tsx\x0026\t0\tapp/src/row state.ts\x00-\t-\tlogo.png\x00";
+        let rows = parse_changes(&status, numstat);
+        let summary: Vec<(&str, FileChange, u32, u32)> = rows.iter().map(|f| (f.path.as_str(), f.change, f.insertions, f.deletions)).collect();
+        assert_eq!(
+            summary,
+            vec![
+                ("app/src/Sidebar.tsx", FileChange::Modified, 64, 31),
+                ("app/src/merge.ts", FileChange::Conflicted, 0, 0),
+                ("app/src/row state.ts", FileChange::Added, 26, 0),
+                ("old.ts", FileChange::Deleted, 0, 0),
+                ("notes.md", FileChange::Untracked, 0, 0),
+            ]
+        );
+    }
+
+    #[test]
+    fn only_a_plain_relative_path_is_inside() {
+        assert_eq!(relative_inside("app/src/a.ts"), Some("app/src/a.ts"));
+        assert_eq!(relative_inside("../a"), None);
+        assert_eq!(relative_inside("app/../../a"), None);
+        assert_eq!(relative_inside("/etc/passwd"), None);
+        assert_eq!(relative_inside(" "), None);
+    }
+
+    #[test]
+    fn a_diff_counts_only_the_lines_of_its_hunks() {
+        let diff = "--- a/x.css\n+++ b/x.css\n@@ -18,2 +18,3 @@ .row\n-  padding: 6px;\n+  padding: 8px;\n+  min-height: 44px;\n   radius: 8px;\n";
+        assert_eq!(count_diff(diff), (2, 1));
+        assert_eq!(count_diff(&added_diff("notes.md", "one\ntwo\n")), (2, 0));
+        assert_eq!(added_diff("n", "a\n"), "--- /dev/null\n+++ b/n\n@@ -0,0 +1,1 @@\n+a\n");
+    }
+
+    #[tokio::test]
+    async fn changes_and_file_diff_read_a_real_worktree() {
+        let dir = repo_with_worktrees("diff", &[]);
+        let repo = dir.join("repo");
+        std::fs::write(repo.join("a.txt"), "one\ntwo\n").unwrap();
+        run_git(&repo, &["add", "a.txt"]);
+        run_git(&repo, &["commit", "-q", "-m", "a"]);
+        std::fs::write(repo.join("a.txt"), "one\nthree\n").unwrap();
+        std::fs::write(repo.join("new.md"), "hello\n").unwrap();
+
+        let rows = changes(&repo).await.unwrap();
+        assert_eq!(rows.iter().map(|f| (f.path.as_str(), f.change, f.insertions, f.deletions)).collect::<Vec<_>>(), vec![("a.txt", FileChange::Modified, 1, 1), ("new.md", FileChange::Untracked, 0, 0)]);
+
+        let tracked = file_diff(&repo, "a.txt").await.unwrap();
+        assert!(tracked.diff.contains("-two\n+three\n"), "{}", tracked.diff);
+        assert_eq!((tracked.insertions, tracked.deletions, tracked.binary), (1, 1, false));
+
+        let untracked = file_diff(&repo, "new.md").await.unwrap();
+        assert_eq!((untracked.insertions, untracked.deletions), (1, 0));
+
+        std::fs::write(repo.join("a.txt"), "one\ntwo\n").unwrap();
+        assert!(file_diff(&repo, "a.txt").await.unwrap().diff.is_empty());
+
+        run_git(&repo, &["rm", "-q", "a.txt"]);
+        let removed = file_diff(&repo, "a.txt").await.unwrap();
+        assert_eq!((removed.insertions, removed.deletions), (0, 2), "a staged delete shows its removed lines");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     async fn gone_within(path: &Path, secs: u64) -> bool {
