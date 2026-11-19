@@ -1145,7 +1145,7 @@ core actions.
 | town arms in `Daemon::handle`, the town pick in the `WorktreeCreate` arm, `Inner.town_by_worktree`, the `towns` schema and queries in `store.rs` | `crates/tomod/src/addons/towns/mod.rs` and the three seams |
 | `app/src/Towns.tsx`, `TownReveal.tsx`, `townCeremony.ts` (now `model.ts`), `styles/towns.css`, `data/japan-*.json` | `app/src/addons/towns/` |
 | `State.unlocks`, `State.townReveal`, the `town_unlocked` reducer case, the `town_list` call in `applySnapshot` | `app/src/addons/towns/state.ts` and `index.ts` |
-| the town suggestion in `CreateWorktree`, `MapLoading`, `townsProgress`, the `towns` command, the "Japan map" buttons, the view title | `TownSuggest.tsx`, `MapLoading.tsx`, `model.ts`, `index.ts` |
+| the empty town field of `CreateWorktree`, `MapLoading`, `townsProgress`, the `towns` command, the "Japan map" buttons, the view title | `TownOnCreate.tsx`, `MapLoading.tsx`, `model.ts`, `index.ts` |
 
 ### Wire and schema changes
 

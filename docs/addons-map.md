@@ -96,7 +96,7 @@ listener, and a WebAudio chime. The dataset loads lazily.
 | App.tsx:34, 37, 135-141, 157 | lazy `Towns`, view switch, global `<TownReveal />` | leak | |
 | shell/TopStrip.tsx:11; shell/LeftRail.tsx:58; Sidebar.tsx:83 | view title, "Japan map" buttons | leak | |
 | actions.ts:546, 621; appMenu.ts:27 | `towns` command, group, View menu entry | leak | |
-| Dialogs.tsx:103-168 | `CreateWorktree`: `town_pick` reroll, default path, `town_slug`, `.town-suggest` | **seam** | create dialog field slot |
+| Dialogs.tsx:103-168 | `CreateWorktree`: default path, `town_slug`; the town is rolled on Create | **seam** | create dialog field slot |
 | states.tsx:35-39; emptyStates.ts:22-23 | `MapLoading`, `townsProgress` | leak (minor) | |
 | sounds.ts:3-9, 15 | `Chime` `"rare" \| "legendary"` | leak | Core sound module |
 | Towns.tsx, TownReveal.tsx, townCeremony.ts, data/japan-*.json, styles/towns.css | feature files | fine | `townBySlug` (Towns.tsx:295) has no importer |

@@ -64,8 +64,6 @@ g:hover > .town-dot { opacity: 0.8; }
 .town-card .town-head { background: none; }
 .town-card > :last-child { box-shadow: none; }
 
-.town-suggest { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--u); padding: 0 var(--inset); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--fs-1); }
-.town-suggest .link, .town-suggest .btn-link { margin-left: auto; }
 
 /* ---- unlock ceremony: small corner reveal for common towns, a card for rare and better */
 @keyframes reveal-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }

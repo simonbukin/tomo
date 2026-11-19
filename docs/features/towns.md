@@ -133,14 +133,13 @@ crates/tomo-proto/src/addons/towns.rs   Town, TownUnlock, TownHistory, TownPr, T
 crates/tomod/src/addons/towns/mod.rs    towns table, town_list / town_pick / town_history, the three seams
 crates/tomod/src/addons/towns/model.rs  dataset, weighted pick, history facts
 app/src/addons/towns/index.ts           the Addon value: view, command, create field, ceremony, hooks
-app/src/addons/towns/                   Towns.tsx, TownReveal.tsx, TownSuggest.tsx, state.ts, model.ts, towns.css, data/
+app/src/addons/towns/                   Towns.tsx, TownReveal.tsx, TownOnCreate.tsx, state.ts, model.ts, towns.css, data/
 ```
 
 Towns joins Core at these points only:
 
 - `worktree_namer` seam: picks the directory name before `git worktree add`.
-  `WorktreeCreate.name_hint` asks for one town (`--town`, or the dialog
-  suggestion). Clients from before the split send it as `town_slug`.
+  `WorktreeCreate.name_hint` asks for one town (`--town`). Clients from before the split send it as `town_slug`.
 - `worktree_created` seam: writes the unlock, sets the display name, and
   emits `TownUnlocked`. It runs under the state lock inside the create call.
 - `worktree_rebound` seam: moves the unlock when a worktree gets a new id.

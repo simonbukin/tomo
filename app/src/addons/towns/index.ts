@@ -8,7 +8,7 @@ import type { Addon } from "../types";
 import { MapLoading } from "./MapLoading";
 import { applyTownFrame, setTownState } from "./state";
 import { TownReveal } from "./TownReveal";
-import { TownSuggest } from "./TownSuggest";
+import { TownOnCreate } from "./TownOnCreate";
 
 export const towns: Addon = {
   id: "towns",
@@ -16,7 +16,7 @@ export const towns: Addon = {
   description: "Names a new worktree after a Japanese town, and keeps the map of the ones you have unlocked.",
   views: [{ id: "towns", title: "map", label: "Map", icon: MapIcon, component: lazy(() => import("./Towns").then((m) => ({ default: m.Towns }))), fallback: MapLoading }],
   commands: [{ id: "towns", label: "Open map", group: "Navigation", run: () => setUi({ view: "towns" }) }],
-  worktreeNameField: TownSuggest,
+  worktreeNameField: TownOnCreate,
   mount: TownReveal,
   onSnapshot: () => {
     rpcParsed("town_list", z.object({ unlocks: z.array(townUnlockSchema) }), undefined)
