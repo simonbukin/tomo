@@ -227,6 +227,14 @@ describe("the sidebar groups", () => {
     expect(container.querySelector(".machine-empty")).toHaveTextContent("No spaces on studio yet. New space");
   });
 
+  it("does not call a machine empty when its spaces are pinned", () => {
+    setState({ repos, worktrees: [worktree({ id: "w1", name: "akita" }), worktree({ id: "studio/w9", name: "remote" })], machines: [machine] });
+    setPinned("studio/w9", true);
+    const { container } = render(<Sidebar />);
+    expect(groupLabels(container)).toEqual(["Pinned", "This Mac", "studio"]);
+    expect(container.querySelector(".machine-empty")).toBeNull();
+  });
+
   it("shows a space that is selected with a tick box in every state column, and a bar with the count at the foot", () => {
     setState({ repos, worktrees: [worktree({ id: "w1", name: "akita" }), worktree({ id: "w2", name: "zama" })] });
     const { container } = render(<Sidebar />);

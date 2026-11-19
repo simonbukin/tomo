@@ -20,7 +20,7 @@ import { placeLine, retryOp, rowState } from "./rowModel";
 import { SidebarHead } from "./shell/TopStrip";
 import { useShortcuts } from "./shortcuts";
 import { sinceStart, sinceYouLeft } from "./sinceYouLeft";
-import { flatSpaces, heldList, orderKey, PINNED_KEY, type SidebarList } from "./sidebarList";
+import { flatSpaces, hasSpacesOn, heldList, orderKey, PINNED_KEY, type SidebarList } from "./sidebarList";
 import { SpaceAvatar } from "./SpaceAvatar";
 import { StateGlyph, StateWordView } from "./SpaceRowParts";
 import { StateMark } from "./StateMark";
@@ -148,7 +148,7 @@ export function Sidebar() {
                     onContextMenu={m ? (e) => openMachineMenu(e, m, extra) : headMenu}
                   >
                     <Rows listKey={key} spaces={spaces} active={active} siblings={all} />
-                    {spaces.length === 0 && <MachineEmpty machine={m} />}
+                    {!hasSpacesOn(list, machine) && <MachineEmpty machine={m} />}
                   </SpaceGroup>
                 );
               })}
