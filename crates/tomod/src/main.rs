@@ -85,6 +85,21 @@ async fn replay_hook_spool(daemon: &std::sync::Arc<daemon::Daemon>) {
 /// (`RestartPreventExitStatus`), so a service and a daemon that `tomo` started cannot start each other in a loop.
 const ALREADY_RUNNING: i32 = 3;
 
+/// A daemon that launchd starts (the app starts it so) gets a soft limit of 256 open files. Each pane holds a few
+/// sockets, so about 80 panes reach it, and then git, the watchers and new panes fail with EMFILE. macOS refuses a
+/// soft limit above OPEN_MAX (10240) even when the hard limit is unlimited.
+fn raise_open_file_limit() {
+    const WANTED: libc::rlim_t = 10240;
+    let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } != 0 || limit.rlim_cur >= WANTED {
+        return;
+    }
+    let raised = libc::rlimit { rlim_cur: WANTED.min(limit.rlim_max), rlim_max: limit.rlim_max };
+    if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &raised) } != 0 {
+        eprintln!("tomod: could not raise the open file limit from {}", limit.rlim_cur);
+    }
+}
+
 fn try_lock(file: &std::fs::File) -> bool {
     use std::os::unix::io::AsRawFd;
     unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) == 0 }
@@ -98,6 +113,7 @@ fn main() -> Result<()> {
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .with_writer(std::io::stderr)
         .init();
+    raise_open_file_limit();
     let args = Args::parse();
     login_env::apply();
     tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(run(args))
