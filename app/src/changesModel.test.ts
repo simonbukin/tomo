@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChangedFile } from "./generated";
-import { changesText, remoteOf, seenText, splitPath, totals } from "./changesModel";
+import { changesText, remoteOf, seenText, splitPath, takesNote, totals, type NoteFacts } from "./changesModel";
 import { sectionOpen, toggledSections } from "./sectionState";
 
 const file = (path: string, insertions: number, deletions: number): ChangedFile => ({ path, change: "modified", insertions, deletions });
@@ -41,5 +41,26 @@ describe("open sections", () => {
     expect(toggledSections(["sessions"], "git", false)).toEqual(["sessions", "git"]);
     expect(toggledSections(["sessions", "git"], "git", false)).toEqual(["sessions", "git"]);
     expect(toggledSections(["sessions", "git"], "sessions", true)).toEqual(["git"]);
+  });
+});
+
+describe("a note to the reviewing agent", () => {
+  const ready: NoteFacts = { pane: { live: true, origin: "live" }, agent: { state: "waiting", sleep: undefined }, daemonUp: true, machine: null };
+  it("goes to an agent that runs, awake, over lines that are up", () => {
+    expect(takesNote(ready)).toBe(true);
+    expect(takesNote({ ...ready, pane: { live: true, origin: "resumed" }, machine: "connected" })).toBe(true);
+  });
+  it("never goes to a shell that took the agent's place, a sleeping agent, or over a line that is down", () => {
+    expect(takesNote({ ...ready, pane: null })).toBe(false);
+    expect(takesNote({ ...ready, pane: { live: false, origin: "live" } })).toBe(false);
+    expect(takesNote({ ...ready, pane: { live: true, origin: "restored" } })).toBe(false);
+    expect(takesNote({ ...ready, agent: null })).toBe(false);
+    expect(takesNote({ ...ready, agent: { state: "exited", sleep: undefined } })).toBe(false);
+    expect(takesNote({ ...ready, agent: { state: "dead", sleep: undefined } })).toBe(false);
+    expect(takesNote({ ...ready, agent: { state: "idle", sleep: "asleep" } })).toBe(false);
+    expect(takesNote({ ...ready, agent: { state: "idle", sleep: "waking" } })).toBe(false);
+    expect(takesNote({ ...ready, daemonUp: false })).toBe(false);
+    expect(takesNote({ ...ready, machine: "unreachable" })).toBe(false);
+    expect(takesNote({ ...ready, machine: "removed" })).toBe(false);
   });
 });

@@ -69,7 +69,7 @@ export function RightSidebar({ worktree }: { worktree: Worktree }) {
       <InspectorHead />
       <div className="rightbar-scroll">
         <ReviewFocusContext.Provider value={focus}>
-          {review && <ReviewSection worktree={worktree} item={review} />}
+          {review && <ReviewSection key={review.id} worktree={worktree} item={review} />}
           <GitSection w={worktree} />
           {inspectorSections().map(({ id, component: Section }) => <Section key={id} worktree={worktree} />)}
           <ChangesSection w={worktree} />
