@@ -47,9 +47,9 @@ const input = (over: Partial<RowInput> = {}): RowInput => ({ worktree: worktree(
 const texts = (lines: { label?: string; text?: string }[]) => lines.map((l) => [l.label, l.text].filter(Boolean).join(" "));
 
 describe("agent lines on the row", () => {
-  it("draws no line for an idle, sleeping, or exited agent: the row mark says it", () => {
+  it("keeps the line of an idle or sleeping agent, so a turn never changes the height of the row", () => {
     const agents = [agent("p1", "idle"), agent("p2", "done", { sleep: "asleep" }), agent("p3", "idle", { sleep: "asleep" })];
-    expect(agentLines(input({ agents }))).toEqual([]);
+    expect(agentLines(input({ agents })).map((l) => l.mark)).toEqual(["idle", "sleeping-done", "sleeping"]);
   });
 
   it("draws the kind alone for a working agent and a done one, with no state words", () => {

@@ -1,7 +1,7 @@
 import { byManualOrder, mainFirst, pinnedFirst } from "./order";
 import { needsMeItem } from "./activityModel";
 import { agentMark, effectiveState, type Status } from "./glyphs";
-import type { AgentPresence, AgentState, AttentionItem, Filter, HomeOptions, Id, Repo, SidebarSort, Worktree } from "./types";
+import type { AgentPresence, AgentState, AttentionItem, Filter, HomeOptions, Id, Repo, SidebarSort, Worktree, WorktreePrefill } from "./types";
 
 export interface QueryContext {
   repos: Repo[];
@@ -99,7 +99,8 @@ export function sortWorktrees(list: Worktree[], sort: HomeOptions["sort"] | Side
   return mainFirst(pinnedFirst(sortedBy(list, sort, ctx, manual), pinned));
 }
 
-function sortedBy(list: Worktree[], sort: HomeOptions["sort"] | SidebarSort, ctx: QueryContext, manual: string[]): Worktree[] {
+/** Sorts by `sort` alone, with no pinned or main worktree first. */
+export function sortedBy(list: Worktree[], sort: HomeOptions["sort"] | SidebarSort, ctx: QueryContext, manual: string[]): Worktree[] {
   if (sort === "manual") return byManualOrder(list, manual, (w) => w.id);
   const rank = (w: Worktree) => (needsAttention(w, ctx) ? 0 : agentStateOf(w, ctx) === "working" ? 1 : 2);
   const recent = (w: Worktree) => w.last_active_ms ?? 0;
@@ -148,4 +149,10 @@ export function groupWorktrees(list: Worktree[], group: HomeOptions["group"], ct
     return a.localeCompare(b);
   });
   return keys.map((key) => ({ key, items: map.get(key) ?? [] }));
+}
+
+/** A new worktree for a tag starts in the repository of the tag's worktrees, when they share one. */
+export function tagPrefill(tag: string, worktrees: readonly Worktree[]): WorktreePrefill {
+  const repos = new Set(worktrees.map((w) => w.repo_id));
+  return repos.size === 1 ? { repoId: [...repos][0], tags: [tag] } : { tags: [tag] };
 }

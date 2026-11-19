@@ -10,6 +10,7 @@ const { Sidebar, WorktreeRow } = await import("./Sidebar");
 const { setPinned } = await import("./actions");
 const { getState, setState } = await import("./store");
 const { WorktreePreview } = await import("./WorktreePreview");
+const { rpc } = await import("./api");
 
 const nodeFsWithoutNodeTypes = "node:fs";
 const { readFileSync } = await import(/* @vite-ignore */ nodeFsWithoutNodeTypes);
@@ -87,10 +88,11 @@ describe("the worktree row", () => {
     expect(row.querySelector(".wt-trail .state")).toBeNull();
   });
 
-  it("puts the mark of an idle agent on the name line, where it has no line of its own", () => {
+  it("keeps the line of an idle agent, with its mark in the trail column and none on the name line", () => {
     const row = renderRow(worktree(), [agent("p1", "idle")]);
-    expect(row.querySelectorAll(".wt-l")).toHaveLength(0);
-    expect(row.querySelector(".wt-trail .state")).toHaveAttribute("data-mark", "idle");
+    expect(row.querySelectorAll(".wt-l-agent")).toHaveLength(1);
+    expect(row.querySelector(".wt-l-agent .wt-l-trail .state")).toHaveAttribute("data-mark", "idle");
+    expect(row.querySelector(".wt-trail .state")).toBeNull();
   });
 
   it("folds the quiet subagents of a closed space and shows them all in the open space", () => {
@@ -116,9 +118,9 @@ describe("the worktree row", () => {
     expect(branch.textContent).not.toMatch(/[↑↓]/);
   });
 
-  it("draws a line for a working agent but none for an idle one, and no state words", () => {
+  it("draws a line for a working agent and for an idle one, and no state words", () => {
     const row = renderRow(worktree(), [agent("p1", "working"), { ...agent("p2", "idle"), kind: "codex" }]);
-    expect(lineTexts(row, "agent")).toEqual(["claude"]);
+    expect(lineTexts(row, "agent")).toEqual(["claude", "codex"]);
     expect(row).not.toHaveTextContent(/working|idle|done, not seen/);
   });
 
@@ -195,30 +197,90 @@ describe("the row CSS reads tokens only", () => {
   });
 });
 
-describe("pinned worktrees in the sidebar", () => {
-  it("shows a pinned worktree in the pinned group and first in its repository, with a pin icon, until the user unpins it", () => {
-    const repo = { id: "r1", path: "/src", name: "src", exists: true, remote_url: null };
-    setState({ repos: [repo], worktrees: [worktree({ id: "w1", name: "akita" }), worktree({ id: "w2", name: "zama" })] });
+const rowNames = (c: HTMLElement) => [...c.querySelectorAll(".sidebar-scroll .wt-name-text")].map((n) => n.textContent);
+const needsNames = (c: HTMLElement) => [...c.querySelectorAll(".needs-group .wt-name-text")].map((n) => n.textContent);
+
+describe("the flat sidebar", () => {
+  const repos = [
+    { id: "r1", path: "/src", name: "src", exists: true, remote_url: null },
+    { id: "r2", path: "/lab", name: "lab", exists: true, remote_url: null },
+  ];
+  const machine = { name: "studio", target: "studio", state: "connected" as const, problem: null, host_name: null, version: null };
+
+  it("has no fold, no chevron, no lens switch, and no repository head", () => {
+    setState({ repos, worktrees: [worktree({ id: "w1", name: "akita" }), worktree({ id: "w2", name: "zama", repo_id: "r2" })] });
+    const { container } = render(<Sidebar />);
+    expect(rowNames(container)).toEqual(["akita", "zama"]);
+    expect(container.querySelector(".chevron, .repo-head, .machine-head[aria-expanded]")).toBeNull();
+    expect(screen.queryByRole("button", { name: /group by/i })).toBeNull();
+  });
+
+  it("shows the repository before the branch of a worktree, and nothing extra on a loose space", () => {
+    setState({ repos, worktrees: [worktree({ id: "w1", name: "akita" }), worktree({ id: "w3", name: "notes", repo_id: "", kind: "loose", branch: null })] });
+    const { container } = render(<Sidebar />);
+    const branches = [...container.querySelectorAll(".wt-branch")].map((b) => b.textContent);
+    expect(branches).toEqual(["srcfeat/kobe"]);
+    expect(container.querySelector(".wt-repo")).toHaveTextContent("src");
+  });
+
+  it("shows a pinned space once, above the others, with a pin mark and no pinned head, until the user unpins it", () => {
+    setState({ repos, worktrees: [worktree({ id: "w1", name: "akita" }), worktree({ id: "w2", name: "zama" })] });
     setPinned("w2", true);
     const { container } = render(<Sidebar />);
-    const groups = () => [...container.querySelectorAll(".repo-group")].map((g) => [g.querySelector(".repo-name")!.textContent, ...[...g.querySelectorAll(".wt-name-text")].map((n) => n.textContent)]);
-    expect(groups()).toEqual([["pinned", "zama"], ["src", "zama", "akita"]]);
-    expect(container.querySelectorAll(".wt-pin")).toHaveLength(2);
+    expect(rowNames(container)).toEqual(["zama", "akita"]);
+    expect(container.querySelectorAll(".wt-pin")).toHaveLength(1);
+    expect(container).not.toHaveTextContent("pinned");
     act(() => setPinned("w2", false));
-    expect(groups()).toEqual([["src", "akita", "zama"]]);
+    expect(rowNames(container)).toEqual(["akita", "zama"]);
+  });
+
+  it("shows plain machine heads only when another machine exists", () => {
+    setState({ repos, worktrees: [worktree({ id: "w1", name: "akita" }), worktree({ id: "studio/w9", name: "remote", repo_id: "", kind: "loose" })] });
+    const { container } = render(<Sidebar />);
+    expect(container.querySelector(".machine-head")).toBeNull();
+    act(() => setState({ machines: [machine] }));
+    expect([...container.querySelectorAll(".machine-name")].map((n) => n.textContent)).toEqual(["this Mac", "studio"]);
+    expect(rowNames(container)).toEqual(["akita", "remote"]);
   });
 });
 
 describe("the needs-you group", () => {
   const repo = { id: "r1", path: "/src", name: "src", exists: true, remote_url: null };
-  const names = (c: HTMLElement) => [...c.querySelectorAll(".repo-group")].map((g) => [g.querySelector(".repo-name, .needs-name")!.textContent, ...[...g.querySelectorAll(".wt-name-text")].map((n) => n.textContent)]);
 
   it("shows a space that needs you at the top and not again below, and goes away when nothing needs you", () => {
     setState({ repos: [repo], worktrees: [worktree({ id: "w1", name: "akita" }), worktree({ id: "w2", name: "zama" })], agents: { p1: { ...agent("p1", "waiting"), worktree_id: "w2" } } });
     const { container } = render(<Sidebar />);
-    expect(names(container)).toEqual([["needs you", "zama"], ["src", "akita"]]);
+    expect(needsNames(container)).toEqual(["zama"]);
+    expect(rowNames(container)).toEqual(["zama", "akita"]);
     act(() => setState({ agents: { p1: { ...agent("p1", "working"), worktree_id: "w2" } } }));
-    expect(names(container)).toEqual([["src", "akita", "zama"]]);
+    expect(rowNames(container)).toEqual(["akita", "zama"]);
+    expect(container.querySelector(".needs-group")).toBeNull();
+  });
+
+  it("dismisses a stale space from its row and all of them from the head, and stops no process", () => {
+    const review = { id: "c1", worktree_id: "w1", pane_id: null, level: "attention", message: "A renamed", created_at_ms: 1, viewed_at_ms: null, kind: "checkpoint", url: null, agent_kind: null, resolved_at_ms: null } as const;
+    setState({
+      repos: [repo],
+      worktrees: [worktree({ id: "w1", name: "akita" }), worktree({ id: "w2", name: "zama" }), worktree({ id: "w3", name: "asks" })],
+      attention: [review],
+      agents: { p2: { ...agent("p2", "dead"), worktree_id: "w2" }, p3: { ...agent("p3", "waiting"), worktree_id: "w3" } },
+    });
+    vi.mocked(rpc).mockClear();
+    const { container } = render(<Sidebar />);
+    expect(needsNames(container)).toEqual(["asks", "zama", "akita"]);
+    expect(container.querySelectorAll(".needs-group .wt-dismiss")).toHaveLength(2);
+    fireEvent.click(container.querySelector('.wt-row[data-flip="w2"] .wt-dismiss')!);
+    expect(vi.mocked(rpc).mock.calls).toEqual([["agent_seen", { pane_id: "p2" }]]);
+    vi.mocked(rpc).mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "dismiss all" }));
+    expect(vi.mocked(rpc).mock.calls.map(([call]) => call).sort()).toEqual(["agent_seen", "checkpoint_resolve"]);
+    expect(getState().ui.activeWorktreeId).toBeNull();
+  });
+
+  it("does not show a closed space with an old review or an unseen dead agent", () => {
+    const review = { id: "c1", worktree_id: "w1", pane_id: null, level: "attention", message: "A renamed", created_at_ms: 1, viewed_at_ms: null, kind: "checkpoint", url: null, agent_kind: null, resolved_at_ms: null } as const;
+    setState({ repos: [repo], worktrees: [worktree({ id: "w1", name: "akita", tab_count: 0 }), worktree({ id: "w2", name: "zama", tab_count: 0 })], attention: [review], agents: { p2: { ...agent("p2", "dead"), worktree_id: "w2" } } });
+    const { container } = render(<Sidebar />);
     expect(container.querySelector(".needs-group")).toBeNull();
   });
 

@@ -1,5 +1,5 @@
-import { lensGroups } from "./lenses";
-import { needsFirst, needsYouOf, needsYouPane, nextNeedsYou } from "./needsYou";
+import { dismissal, needsYouOf, needsYouPane, nextNeedsYou } from "./needsYou";
+import { flatSpaces, sidebarList, type SidebarList } from "./sidebarList";
 import { isOpenSpace, machineOf } from "./spaces";
 import { track, type Via } from "./insights";
 import { openPalette } from "./paletteSources";
@@ -10,7 +10,7 @@ import { stepZoom, type Appearance } from "./appearance";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { RpcFailure, rpc, rpcParsed } from "./api";
 import { isDirty } from "./editor/sessions";
-import {activeTab, agentsOf, clearSelection, errorText, failQuietly, failToast, getState, needsMe, paneIds, setRowError, setState, setUi, showStatus, splitsAllowed, toast, visibleRepos, type State} from "./store";
+import {activeTab, agentsOf, clearSelection, errorText, failQuietly, failToast, getState, needsMe, paneIds, setRowError, setState, setUi, showStatus, splitsAllowed, queryContext, toast, type State} from "./store";
 import { focusTerminal, neighbor } from "./terminals";
 import type { AgentKind, CheckpointMode, Id, Machine, SidebarSort, SplitDirection, Tab, Worktree } from "./types";
 
@@ -217,12 +217,20 @@ export function cycleTab(delta: number): void {
   activateTab(tabs[(idx + delta + tabs.length) % tabs.length].id);
 }
 
-export function sidebarSpaces(s: State): Worktree[] {
+/** The sidebar as the store has it now: the open spaces, and the spaces that need you, in sidebar order. */
+export function sidebarOf(s: State): SidebarList {
   const active = s.ui.view === "worktree" ? s.ui.activeWorktreeId : null;
-  const repos = visibleRepos(s);
-  const groups = lensGroups(s.worktrees.filter((w) => isOpenSpace(w, active)), s.ui.lens, { repos, agents: Object.values(s.agents), attention: s.attention }, { repos, sort: s.ui.sidebarSort, manualOrder: s.ui.manualOrder, repoOrder: s.ui.repoOrder, pinned: s.ui.pinned, machines: s.machines.map((m) => m.name) });
-  return needsFirst(needsYouOf(s), [...new Map(groups.flatMap((g) => g.items).map((w) => [w.id, w])).values()]);
+  const ui = s.ui;
+  return sidebarList(s.worktrees.filter((w) => isOpenSpace(w, active)), needsYouOf(s), queryContext(s), {
+    sort: ui.sidebarSort,
+    manualOrder: ui.manualOrder,
+    pinned: ui.pinned,
+    machines: s.machines.map((m) => m.name),
+    hiddenRepos: ui.showHiddenRepos ? [] : ui.hiddenRepos,
+  });
 }
+
+export const sidebarSpaces = (s: State): Worktree[] => flatSpaces(sidebarOf(s));
 
 export function cycleWorktree(delta: number): void {
   const s = getState();
@@ -250,6 +258,18 @@ export async function goToNextNeedsYou(): Promise<void> {
   await openWorktree(next.id);
   const pane = needsYouPane(Object.values(s.agents), (id) => Boolean(s.panes[id]), next.id);
   if (pane) await focusPane(pane);
+}
+
+/**
+ * Takes spaces out of the needs-you list: resolves their checkpoints, marks their crashes as viewed and their dead
+ * agents as seen. It stops no process, and an agent that waits now stays in the list.
+ */
+export function dismissNeeds(worktreeIds: readonly Id[]): void {
+  const s = getState();
+  const d = dismissal(worktreeIds, { agents: Object.values(s.agents), attention: s.attention });
+  d.resolve.forEach(resolveCheckpoint);
+  d.view.forEach((id) => void rpc("attention_view", { id }).catch(failQuietly("attention_view")));
+  d.seen.forEach((pane_id) => void rpc("agent_seen", { pane_id }).catch(failQuietly("agent_seen")));
 }
 
 export async function nextAttention(): Promise<void> {
@@ -472,15 +492,6 @@ export async function bulkRestore(ids: Id[]): Promise<void> {
   else if (targets.length) showStatus(`Restored ${targets.length}`);
 }
 
-export function toggleRepoCollapsed(repoId: Id): void {
-  const list = getState().ui.collapsedRepos;
-  setUi({ collapsedRepos: list.includes(repoId) ? list.filter((r) => r !== repoId) : [...list, repoId] });
-}
-
-export function setAllReposCollapsed(collapsed: boolean): void {
-  setUi({ collapsedRepos: collapsed ? getState().repos.map((r) => r.id) : [] });
-}
-
 export function setRepoHidden(repoId: Id, hidden: boolean): void {
   const list = getState().ui.hiddenRepos.filter((r) => r !== repoId);
   setUi({ hiddenRepos: hidden ? [...list, repoId] : list });
@@ -683,8 +694,6 @@ export const actions: Action[] = [
   { id: "toggle_board", label: "Home: toggle board / list", run: () => setUi({ home: { ...getState().ui.home, view: getState().ui.home.view === "board" ? "list" : "board" }, view: "home" }) },
   { id: "show_archived", label: "Show archived worktrees", run: () => setUi({ showArchivedInSidebar: true, home: { ...getState().ui.home, showArchived: true } }) },
   { id: "hide_archived", label: "Hide archived worktrees", run: () => setUi({ showArchivedInSidebar: false, home: { ...getState().ui.home, showArchived: false } }) },
-  { id: "collapse_repos", label: "Collapse all repos", run: () => setAllReposCollapsed(true) },
-  { id: "expand_repos", label: "Expand all repos", run: () => setAllReposCollapsed(false) },
   { id: "clear_selection", label: "Clear selection", run: clearSelection, when: () => getState().selection.size > 0 },
   ...(["name", "recent", "created", "attention", "manual"] as SidebarSort[]).map((sort) => ({ id: `sort_${sort}`, label: `Sort sidebar by ${sort}`, run: () => setUi({ sidebarSort: sort }) })),
 ];
@@ -757,8 +766,6 @@ const COMMAND_GROUPS: Record<string, CommandGroup> = {
   unhide_repo: "Worktrees",
   show_archived: "Worktrees",
   hide_archived: "Worktrees",
-  collapse_repos: "Worktrees",
-  expand_repos: "Worktrees",
   clear_selection: "Worktrees",
   sort_name: "Worktrees",
   sort_recent: "Worktrees",

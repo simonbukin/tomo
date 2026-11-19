@@ -1,6 +1,6 @@
 import { House } from "lucide-react";
 import { Fragment } from "react";
-import { openWorktree, sidebarSpaces } from "../actions";
+import { openWorktree, sidebarOf } from "../actions";
 import { IconButton, Tooltip } from "../components/ui";
 import { STATUS_LABEL } from "../glyphs";
 import { WorktreeMark } from "../StateMark";
@@ -12,13 +12,17 @@ import { needsYouOf } from "../needsYou";
 import { queryContext, setUi, type State, useStore } from "../store";
 import type { Worktree } from "../types";
 
-const railWorktrees = (s: State): Worktree[] => sidebarSpaces(s);
+/** The runs of the rail, in sidebar order: the spaces that need you, the pinned spaces, then each machine's. */
+const railRuns = (s: State): Worktree[][] => {
+  const list = sidebarOf(s);
+  return [list.needs, list.pinned, ...list.machines.map((m) => m.spaces)].filter((run) => run.length > 0);
+};
 
-/** The minimal left sidebar: Home with the attention count in its name, then one cell per space, the spaces that need you first. */
+/** The minimal left sidebar: Home with the attention count in its name, then one cell per space in sidebar order, a rule between runs. */
 export function LeftRail() {
   const view = useStore((s) => s.ui.view);
   const activeId = useStore((s) => (s.ui.view === "worktree" ? s.ui.activeWorktreeId : null));
-  const worktrees = useStore(railWorktrees);
+  const runs = useStore(railRuns);
   const needCount = useStore((s) => needsYouOf(s).length);
   const shortcut = useShortcuts();
   const current = (v: State["ui"]["view"]) => (view === v ? "page" : undefined);
@@ -30,10 +34,10 @@ export function LeftRail() {
       </IconButton>
       <div className="rail-sep" />
       <div className="rail-scroll">
-        {worktrees.map((w, i) => (
-          <Fragment key={w.id}>
-            {i > 0 && (i === needCount || (i > needCount && worktrees[i - 1].repo_id !== w.repo_id)) && <div className="rail-sep" />}
-            <RailWorktree w={w} active={w.id === activeId} />
+        {runs.map((run, i) => (
+          <Fragment key={run[0].id}>
+            {i > 0 && <div className="rail-sep" />}
+            {run.map((w) => <RailWorktree key={w.id} w={w} active={w.id === activeId} />)}
           </Fragment>
         ))}
       </div>

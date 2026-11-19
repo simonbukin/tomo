@@ -74,32 +74,26 @@
 [data-look="herdr"] .wt-name, [data-look="herdr"] .wt-header-name, [data-look="herdr"] .center-title { font-weight: 500; }
 
 /* ---- hover is a light tint on every ground, darker than the selection */
-[data-look="herdr"] :is(.wt-row, .side-row, .repo-head, .machine-head, .rail-wt, .rail-btn, .file-row, .tab, .bottom-item, .seg, .settings-tab, .btn-ghost, .btn-icon):not(.wt-active, .tab-active, .seg-active, .file-selected, [aria-current]):hover { background: var(--tint-hover); }
+[data-look="herdr"] :is(.wt-row, .side-row, .rail-wt, .rail-btn, .file-row, .tab, .bottom-item, .seg, .settings-tab, .btn-ghost, .btn-icon):not(.wt-active, .tab-active, .seg-active, .file-selected, [aria-current]):hover { background: var(--tint-hover); }
 
 /* ---- sidebar: pill rows inside an inset, quiet section heads, no rules between rows.
    One grid for every row: a row is a pill 8px in from each edge with 8px inside it. So the lead column (icon,
    avatar, agent icon) is 18px wide at x=16, every name and line of text starts at x=44, and the trail column
-   (state mark, chevron, the last button) is 18px wide and ends 16px from the right edge. A section label starts
-   on the lead column.
-   A head keeps its chevron in the trail column, so nothing moves when a section folds. */
+   (state mark, the last button) is 18px wide and ends 16px from the right edge. A section label starts on the
+   lead column. Nothing folds. */
 :root:where([data-look="herdr"]) { --lead: 18px; --lead-gap: 10px; --lead-pad: 8px; }
 [data-look="herdr"] .side-nav { padding: 6px 0; }
 [data-look="herdr"] .side-row { grid-template-columns: var(--lead) minmax(0, 1fr) auto; column-gap: var(--lead-gap); height: 30px; margin: 1px var(--row-inset); padding: 0 var(--lead-pad); font-weight: 400; }
 [data-look="herdr"] .side-row > .icon { justify-self: center; }
-[data-look="herdr"] .side-lens { height: 32px; padding: 0 calc(var(--row-inset) + var(--lead-pad) + var(--lead) / 2 - 13px) 0 calc(var(--row-inset) + var(--lead-pad)); background: none; box-shadow: none; color: var(--fg-3); font-size: var(--fs-1); font-weight: 500; }
-[data-look="herdr"] .side-lens .btn-icon { width: 26px; height: 26px; align-self: center; border-radius: var(--control-radius); }
-[data-look="herdr"] .side-lens-actions { align-items: center; gap: 2px; }
-[data-look="herdr"] .machine-head, [data-look="herdr"] .repo-head { height: 30px; gap: var(--lead-gap); margin: 1px var(--row-inset); padding: 0 var(--lead-pad); border-radius: var(--row-radius); background: none; box-shadow: none; }
-[data-look="herdr"] :is(.machine-head, .repo-head)::before { content: ""; order: -1; flex: none; width: var(--lead); height: 14px; background: var(--fg-3); mask: var(--head-icon) center / 13px 13px no-repeat; }
+[data-look="herdr"] .spaces-head { height: 32px; padding: 0 calc(var(--row-inset) + var(--lead-pad) + var(--lead) / 2 - 13px) 0 calc(var(--row-inset) + var(--lead-pad)); background: none; box-shadow: none; color: var(--fg-3); font-size: var(--fs-1); font-weight: 500; }
+[data-look="herdr"] .spaces-head .btn-icon { width: 26px; height: 26px; align-self: center; border-radius: var(--control-radius); }
+[data-look="herdr"] .spaces-head-actions { align-items: center; gap: 2px; }
+[data-look="herdr"] .machine-head { height: 30px; gap: var(--lead-gap); margin: 1px var(--row-inset); padding: 0 var(--lead-pad); border-radius: var(--row-radius); background: none; box-shadow: none; }
+[data-look="herdr"] .machine-head::before { content: ""; order: -1; flex: none; width: var(--lead); height: 14px; background: var(--fg-3); mask: var(--head-icon) center / 13px 13px no-repeat; }
 [data-look="herdr"] .machine-head { --head-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='20' height='14' x='2' y='3' rx='2'/%3E%3Cpath d='M8 21h8M12 17v4'/%3E%3C/svg%3E"); }
 [data-look="herdr"] .machine-head:not([data-state="here"]) { --head-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='20' height='8' x='2' y='2' rx='2'/%3E%3Crect width='20' height='8' x='2' y='14' rx='2'/%3E%3Cpath d='M6 6h.01M6 18h.01'/%3E%3C/svg%3E"); }
-[data-look="herdr"] .repo-head { --head-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'/%3E%3C/svg%3E"); }
-[data-look="herdr"] .repo-head:has(> .repo-avatar)::before { content: none; }
-[data-look="herdr"] .repo-head > .repo-avatar { order: -1; margin: 0 calc((var(--lead) - 14px) / 2); }
-[data-look="herdr"] :is(.machine-head, .repo-head) > .state { order: 1; border-radius: 50%; }
-[data-look="herdr"] :is(.machine-head, .repo-head) > .repo-add { order: 2; margin-left: auto; }
-[data-look="herdr"] :is(.machine-head, .repo-head) > .repo-toggle { order: 3; flex: none; justify-content: center; width: var(--lead); }
-[data-look="herdr"] :is(.machine-head, .repo-head) > .repo-toggle .chevron { width: 11px; height: 11px; }
+[data-look="herdr"] .machine-head > .state { order: 1; border-radius: 50%; }
+[data-look="herdr"] .machine-head > .repo-add { order: 2; margin-left: auto; }
 [data-look="herdr"] .needs-head { height: 30px; gap: var(--lead-gap); margin: 1px var(--row-inset); padding: 0 var(--lead-pad); border-radius: var(--row-radius); background: none; box-shadow: none; }
 [data-look="herdr"] .needs-head .needs-icon { width: var(--lead); height: 13px; }
 [data-look="herdr"] .needs-name { font-family: var(--font-ui); font-weight: 500; }
@@ -115,6 +109,9 @@
 [data-look="herdr"] .wt-group > .wt-line > .wt-mcell { justify-content: center; align-items: center; height: 20px; padding-top: 0; }
 [data-look="herdr"] .wt-row > .wt-more { top: 5px; right: calc(var(--lead-pad) + var(--lead) / 2 - 12px); background: var(--raised); border-radius: var(--control-radius); }
 [data-look="herdr"] .wt-active .wt-more { background: var(--raised); color: var(--fg); }
+[data-look="herdr"] .wt-row > .wt-dismiss { top: 5px; right: calc(var(--lead-pad) + var(--lead) / 2 + 16px); background: var(--raised); border-radius: var(--control-radius); }
+[data-look="herdr"] .wt-active .wt-dismiss { background: var(--raised); color: var(--fg); }
+[data-look="herdr"] .needs-dismiss-all { font-family: var(--font-ui); }
 [data-look="herdr"] .wt-active .wt-link-stack { --link-ring: var(--chrome); }
 [data-look="herdr"] .rail-btn, [data-look="herdr"] .rail-wt { border-radius: var(--control-radius); }
 [data-look="herdr"] :is(.rail-btn.btn-icon, .rail-wt) { width: 34px; height: 30px; margin: 1px auto; }
