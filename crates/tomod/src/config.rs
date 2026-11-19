@@ -3,7 +3,7 @@ use itertools::Itertools;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use tomo_proto::{AgentCommand, Config, ConfigIssue, HookDef, HookMode, IssueLevel, NotificationSettings, PredictiveEcho, ThemeConfig, HOOK_EVENTS};
+use tomo_proto::{AgentCommand, Config, ConfigIssue, HookDef, HookMode, IssueLevel, Look, NotificationSettings, PredictiveEcho, ThemeConfig, HOOK_EVENTS};
 
 pub struct Paths {
     pub data_dir: PathBuf,
@@ -514,15 +514,29 @@ fn parse_theme(value: Option<&toml::Value>, themes: &[String]) -> (ThemeConfig, 
     let (name, name_issue) = settle(theme_name_at(table, "name", &base.name, true, themes));
     let (light, light_issue) = settle(theme_name_at(table, "light", &base.light, false, themes));
     let (dark, dark_issue) = settle(theme_name_at(table, "dark", &base.dark, false, themes));
+    let (look, look_issue) = settle(theme_look(table.get("look")));
     let (colors, color_issues): (Vec<_>, Vec<_>) = THEME_TOKENS.iter().filter_map(|t| table.get(*t).map(|v| theme_color(t, v))).partition(Result::is_ok);
-    let known: Vec<&str> = ["name", "light", "dark"].into_iter().chain(THEME_TOKENS).collect();
-    let issues = [name_issue, light_issue, dark_issue]
+    let known: Vec<&str> = ["name", "light", "dark", "look"].into_iter().chain(THEME_TOKENS).collect();
+    let issues = [name_issue, light_issue, dark_issue, look_issue]
         .into_iter()
         .flatten()
         .chain(color_issues.into_iter().filter_map(Result::err))
         .chain(unknown_keys("theme", table, &known))
         .collect();
-    (ThemeConfig { name, light, dark, colors: colors.into_iter().filter_map(Result::ok).collect() }, issues)
+    (ThemeConfig { name, light, dark, colors: colors.into_iter().filter_map(Result::ok).collect(), look }, issues)
+}
+
+fn theme_look(value: Option<&toml::Value>) -> Checked<Option<Look>> {
+    let refuse = |message: String| Err((None, issue(IssueLevel::Error, "theme.look", message)));
+    match value {
+        None => Ok(None),
+        Some(toml::Value::String(s)) => match s.trim() {
+            "herdr" => Ok(Some(Look::Herdr)),
+            "slab" => Ok(Some(Look::Slab)),
+            _ => refuse(format!("{s:?} must be herdr or slab")),
+        },
+        Some(v) => refuse(format!("must be herdr or slab, not {v}")),
+    }
 }
 
 struct TerminalSettings {
@@ -862,6 +876,19 @@ mod tests {
         assert_eq!(cfg.theme.colors["bg"], "#0f0f12");
         assert_eq!(cfg.theme.colors["accent"], "#abc");
         assert_eq!((cfg.font_family.as_str(), cfg.font_size), ("Berkeley Mono", 15));
+    }
+
+    #[test]
+    fn the_look_is_chosen_apart_from_the_theme() {
+        let (cfg, issues) = parse("[theme]\nname = \"slab-dark\"\nlook = \"herdr\"\n");
+        assert!(issues.is_empty(), "{issues:?}");
+        assert_eq!((cfg.theme.name.as_str(), cfg.theme.look), ("slab-dark", Some(Look::Herdr)));
+        assert_eq!(parse("[theme]\nlook = \"slab\"\n").0.theme.look, Some(Look::Slab));
+        assert_eq!(parse("[theme]\nname = \"slab-dark\"\n").0.theme.look, None, "unset, the theme's hint applies");
+        let (cfg, issues) = parse("[theme]\nlook = \"round\"\n");
+        assert_eq!(cfg.theme.look, None);
+        assert_eq!(issue_keys(&issues), vec!["theme.look"]);
+        assert!(issues[0].message.contains("must be herdr or slab"), "{}", issues[0].message);
     }
 
     #[test]
