@@ -379,13 +379,18 @@ file, and Diagnostics on a failed hook.
   brings the next cut tab fully into view (`scrollStep`). The active tab
   scrolls into view when it changes. A vertical wheel scrolls the strip
   too.
-- The `+` stays at the end of the tabs. A click starts the last pick
-  again (`ui.newTabPick`, a terminal at first). Rest on it for 150 ms and
-  a list opens under it: Claude Code `1`, Codex `2`, OpenCode `3`, Pi `4`,
-  a rule, then Terminal `T`. A number key or `T` picks while the list is
-  open. The pointer can travel into the list. Escape or moving away closes
-  it. The last pick has the light ground. The list is in
-  `app/src/agentRoster.ts`.
+- The `+` stays at the end of the tabs. It is an `IconButton` with the
+  tooltip "New tab" and `⌘T`. A click, Return or Space starts the last
+  pick again (`ui.newTabPick`, a terminal at first). Rest on it for 150 ms
+  and a list opens under it: Claude Code `1`, Codex `2`, OpenCode `3`,
+  Pi `4`, a rule, then Terminal `T`. A list that opens on a rest does not
+  take focus, so typing in a terminal goes on. The list takes focus when
+  the pointer comes into it, or when ArrowDown on the focused `+` opens
+  it. A number key or `T` picks only while focus is in the list
+  (`pickByKey`). Escape or moving away closes it, and focus goes back to
+  what had it before the list opened. The last pick has the light ground.
+  The list is `newTabItems` in `app/src/menus.ts`, the same list as the
+  New submenu of a space.
 - Double-click a tab to rename it in place. Return keeps the name, Escape
   drops it, and a click away keeps it.
 - Drag a tab to reorder it. The tab lifts (no tilt), the other tabs slide,

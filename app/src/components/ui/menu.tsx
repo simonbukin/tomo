@@ -1,6 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import { Check, ChevronRight } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import { useRef, type ComponentProps, type FocusEvent, type ReactNode } from "react";
 import { cx, type WithClassName } from "./cx";
 import { pickByKey, tidySeparators } from "./menuItems";
 
@@ -19,6 +19,7 @@ export type MenuItem =
       danger?: boolean;
       disabled?: boolean;
       checked?: boolean;
+      className?: string;
       run?: () => void;
       submenu?: MenuItem[];
     };
@@ -33,15 +34,32 @@ const SUBMENU_REST_MS = 100;
 export const DropdownMenu = Menu.Root;
 export const DropdownMenuTrigger = Menu.Trigger;
 
-type PositionerProps = WithClassName<ComponentProps<typeof Menu.Positioner>>;
+type PopupProps = Pick<ComponentProps<typeof Menu.Popup>, "className" | "children" | "finalFocus">;
 
-export function DropdownMenuContent({ children, className, side = "bottom", align = "start", sideOffset = 4, ...rest }: PositionerProps) {
+interface ContentProps extends WithClassName<ComponentProps<typeof Menu.Positioner>> {
+  /** False keeps focus where it was when the menu opens, until the pointer comes into the menu. Base UI's menu has no such prop. */
+  initialFocus?: boolean;
+  finalFocus?: PopupProps["finalFocus"];
+}
+
+/** Mounts with each open, so the pointer flag starts clear every time. */
+function Popup({ initialFocus, ...rest }: PopupProps & { initialFocus: boolean }) {
+  const pointed = useRef(false);
+  const keepFocusOutside = (e: FocusEvent<HTMLDivElement>) => {
+    const from = e.relatedTarget;
+    if (initialFocus || pointed.current || !(from instanceof HTMLElement) || e.currentTarget.contains(from)) return;
+    from.focus({ preventScroll: true });
+  };
+  return <Menu.Popup {...rest} onKeyDown={pickByKey} onFocus={keepFocusOutside} onPointerMove={() => (pointed.current = true)} />;
+}
+
+export function DropdownMenuContent({ children, className, side = "bottom", align = "start", sideOffset = 4, initialFocus = true, finalFocus, ...rest }: ContentProps) {
   return (
     <Menu.Portal>
       <Menu.Positioner className="menu-positioner" side={side} align={align} sideOffset={sideOffset} collisionPadding={8} {...rest}>
-        <Menu.Popup className={cx("menu-popup", className)} onKeyDown={pickByKey}>
+        <Popup className={cx("menu-popup", className)} initialFocus={initialFocus} finalFocus={finalFocus}>
           {children}
-        </Menu.Popup>
+        </Popup>
       </Menu.Positioner>
     </Menu.Portal>
   );
@@ -152,7 +170,7 @@ export function MenuItems({ items }: { items: MenuItem[] | (() => MenuItem[]) })
           );
         }
         return (
-          <DropdownMenuItem key={i} icon={it.icon} shortcut={it.shortcut} accel={it.accel} hint={it.hint} danger={it.danger} disabled={it.disabled} onClick={() => it.run?.()}>
+          <DropdownMenuItem key={i} icon={it.icon} shortcut={it.shortcut} accel={it.accel} hint={it.hint} danger={it.danger} disabled={it.disabled} className={it.className} onClick={() => it.run?.()}>
             {it.label}
           </DropdownMenuItem>
         );

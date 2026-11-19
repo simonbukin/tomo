@@ -111,6 +111,38 @@ describe("the new tab button", () => {
     expect(items.map((i) => i.textContent)).toEqual(["Claude Code1", "Codex2", "OpenCode3", "Pi4", "TerminalT"]);
     expect(items[1]).toHaveClass("menu-item-last");
   });
+
+  it("leaves typing in a terminal alone while the list is open on a rest", async () => {
+    vi.mocked(invoke).mockClear();
+    const user = userEvent.setup();
+    bar();
+    const terminal = document.body.appendChild(document.createElement("textarea"));
+    terminal.focus();
+    await user.hover(screen.getByRole("button", { name: "New tab" }));
+    await screen.findAllByRole("menuitem", {}, { timeout: 1500 });
+    await new Promise((r) => requestAnimationFrame(r));
+    expect(document.activeElement).toBe(terminal);
+    await user.keyboard("1t");
+    expect(terminal.value).toBe("1t");
+    expect(rpcCalls("tab_create")).toEqual([]);
+    expect(store.getState().ui.newTabPick).toBeUndefined();
+    terminal.remove();
+  });
+
+  it("opens the list from the keyboard with ArrowDown, picks by key there, and hands focus back", async () => {
+    vi.mocked(invoke).mockClear();
+    const user = userEvent.setup();
+    bar();
+    const plus = screen.getByRole("button", { name: "New tab" });
+    plus.focus();
+    await user.keyboard("{ArrowDown}");
+    await screen.findAllByRole("menuitem", {}, { timeout: 1500 });
+    await new Promise((r) => requestAnimationFrame(r));
+    expect(document.activeElement?.closest(".new-tab-menu")).not.toBeNull();
+    await user.keyboard("2");
+    expect(store.getState().ui.newTabPick).toBe("codex");
+    expect(document.activeElement).toBe(plus);
+  });
 });
 
 describe("tabMark", () => {

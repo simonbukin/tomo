@@ -41,38 +41,3 @@ export function agentRoster(agents: AgentPresence[], worktrees: Worktree[], repo
 export function rosterSize(agents: AgentPresence[]): number {
   return agents.filter((a) => a.state !== "exited").length;
 }
-
-/** What the new tab button starts: an agent in its own tab, or a plain terminal. */
-export type NewTabPick = AgentKind | "terminal";
-
-declare module "./types" {
-  interface UiState {
-    /** The last thing the new tab button started. A click on the button starts it again. */
-    newTabPick?: NewTabPick;
-  }
-}
-
-export interface NewTabChoice {
-  pick: NewTabPick;
-  label: string;
-  /** The key that picks it while the list is open. */
-  key: string;
-}
-
-/** The new tab list: the agents first, then a plain terminal under a rule. */
-export const NEW_TAB_AGENTS: readonly NewTabChoice[] = [
-  { pick: "claude", label: "Claude Code", key: "1" },
-  { pick: "codex", label: "Codex", key: "2" },
-  { pick: "opencode", label: "OpenCode", key: "3" },
-  { pick: "pi", label: "Pi", key: "4" },
-];
-
-export const NEW_TAB_TERMINAL: NewTabChoice = { pick: "terminal", label: "Terminal", key: "T" };
-
-const NEW_TAB_CHOICES = [...NEW_TAB_AGENTS, NEW_TAB_TERMINAL];
-
-/** The choice that a key picks while the list is open, or `null`. */
-export const pickForKey = (key: string): NewTabPick | null => NEW_TAB_CHOICES.find((c) => c.key.toLowerCase() === key.toLowerCase())?.pick ?? null;
-
-/** The saved last pick, or the terminal when none is saved or the saved one is not known. */
-export const lastNewTabPick = (saved: unknown): NewTabPick => NEW_TAB_CHOICES.find((c) => c.pick === saved)?.pick ?? "terminal";
