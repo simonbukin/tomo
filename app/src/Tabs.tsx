@@ -7,7 +7,6 @@ import { GlyphText } from "./GlyphText";
 import { rpc, rpcParsed } from "./api";
 import { activateTab, closeTab, renameTab } from "./actions";
 import { cx, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, IconButton, MenuItems, PreviewCard, PreviewCardContent, PreviewCardTrigger, Tooltip } from "./components/ui";
-import { NewTabDrop } from "./LayoutDnd";
 import { keepInPlace, useTabSortable } from "./layoutDrag";
 import { openMenu } from "./contextMenu";
 import { spawnMenu, tabMenu } from "./menus";
@@ -15,7 +14,8 @@ import { ProcessIcon } from "./ProcessIcon";
 import { useGlide } from "./glide";
 import { useShortcuts } from "./shortcuts";
 import { mostUrgent } from "./homeQuery";
-import { AgentMark, StateMark } from "./StateMark";
+import { StateMark } from "./StateMark";
+import { TabMark } from "./PaneBar";
 import { HOOK_SOURCE, hookStatus, hookTitle } from "./glyphs";
 import { useAnyDirty } from "./editor/sessions";
 import { VIEW_ICONS } from "./editor/viewIcons";
@@ -81,7 +81,6 @@ export function TabBar({ worktreeId }: { worktreeId: Id }) {
           <MenuItems items={() => spawnMenu(worktreeId)} />
         </DropdownMenuContent>
       </DropdownMenu>
-      <NewTabDrop />
     </div>
   );
 }
@@ -114,11 +113,7 @@ function TabItem({ tab: t, arrived, closable, editing, setEditing, commit }: { t
       onDoubleClick={() => (t.pinned ? renameTab(t) : setEditing({ id: t.id, value: t.title }))}
       onContextMenu={(e) => openMenu(e, tabMenu(t, () => (t.pinned ? renameTab(t) : setEditing({ id: t.id, value: t.title }))), "tab")}
     >
-      {agent ? (
-        <AgentMark agent={agent} small={t.pinned} className={t.pinned ? "tab-pin-mark" : undefined} />
-      ) : (
-        hook && <StateMark mark={hookStatus(hook)} title={hookTitle(hook)} small={t.pinned} className={t.pinned ? "tab-pin-mark" : undefined} />
-      )}
+      <TabMark tab={t} agent={agent} small={t.pinned} className={t.pinned ? "tab-pin-mark" : undefined} fallback={hook && <StateMark mark={hookStatus(hook)} title={hookTitle(hook)} small={t.pinned} className={t.pinned ? "tab-pin-mark" : undefined} />} />
       {lead?.kind === "editor" ? (
         <EditorIcon path={lead.editor?.path ?? ""} />
       ) : (

@@ -1,15 +1,13 @@
-import { Columns2, Rows2, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { closePane, focusPane, splitPaneById } from "../actions";
+import { closePane, focusPane } from "../actions";
 import { rpc } from "../api";
 import { Button, IconButton } from "../components/ui";
-import { PaneDropZone } from "../LayoutDnd";
-import { usePaneDrag } from "../layoutDrag";
 import { openMenu } from "../contextMenu";
 import { editorMenu, editorName, isLastPane, openPaneFileExternally } from "../menus";
 import { dotClass } from "../glyphs";
 import { useShortcuts } from "../shortcuts";
-import { failQuietly, failToast, splitsAllowed, useStore } from "../store";
+import { failQuietly, failToast, useStore } from "../store";
 import type { Id } from "../types";
 import { editorPaneIds, preloadEditor } from "./editor";
 import { FileViewer } from "./FileViewer";
@@ -77,11 +75,9 @@ function NoticeBar({ paneId, doc, comparing }: { paneId: Id; doc: EditorDoc; com
 export function EditorPane({ paneId, active }: { paneId: Id; active: boolean }) {
   const pane = useStore((s) => s.panes[paneId]);
   const worktree = useStore((s) => s.worktrees.find((w) => w.id === pane?.worktree_id));
-  const zoomed = useStore((s) => !!pane && s.zoomed[pane.tab_id] === paneId);
   const fontFamily = useStore((s) => s.config?.font_family);
   const fontSize = useStore((s) => s.config?.font_size);
   const externalEditor = useStore((s) => editorName(s.config?.editor_command));
-  const splits = useStore(splitsAllowed);
   const lastPane = useStore(() => isLastPane(paneId));
   const doc = useEditorDoc(paneId);
   const comparing = useComparing(paneId);
@@ -95,7 +91,6 @@ export function EditorPane({ paneId, active }: { paneId: Id; active: boolean }) 
   const fullPath = absolutePath(worktree?.path ?? "", path);
   const ViewIcon = VIEW_ICONS[view];
   const title = pane?.user_title ?? titleOf(path, !!doc?.dirty);
-  const drag = usePaneDrag(paneId, pane?.tab_id ?? "", title, splits);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -134,16 +129,13 @@ export function EditorPane({ paneId, active }: { paneId: Id; active: boolean }) 
     <div className="pane-wrap" data-pane-id={paneId}>
       <div className={`pane pane-editor${active ? " pane-active" : ""}`}>
         <div className="pane-legend" onMouseDown={() => focusPane(paneId)} onContextMenu={(e) => openMenu(e, editorMenu(paneId), "editor")}>
-          <span className={splits ? "chip pane-grip" : "chip"} ref={drag.ref} {...drag.props}>
+          <span className="chip">
             <span className="state state-none" />
             <ViewIcon className="icon proc-icon" aria-hidden />
             <strong>{title}</strong>
-            {zoomed && <span className="pane-note pane-zoomed">zoomed</span>}
           </span>
           <span className="chip right" title={fullPath}>
             <span>{path}</span>
-            {splits && <IconButton label="Split right" shortcut={active ? shortcut("new_terminal") : undefined} onClick={() => splitPaneById(paneId, "horizontal")}><Columns2 className="icon" /></IconButton>}
-            {splits && <IconButton label="Split down" shortcut={active ? shortcut("split_vertical") : undefined} onClick={() => splitPaneById(paneId, "vertical")}><Rows2 className="icon" /></IconButton>}
             {!lastPane && <IconButton label="Close pane" shortcut={active ? shortcut("close_pane") : undefined} onClick={() => closePane(paneId)}><X className="icon" /></IconButton>}
           </span>
         </div>
@@ -171,7 +163,6 @@ export function EditorPane({ paneId, active }: { paneId: Id; active: boolean }) 
             </div>
           )}
         </div>
-        {splits && <PaneDropZone paneId={paneId} />}
       </div>
     </div>
   );

@@ -1,16 +1,17 @@
-import { archiveWorktree, bulkAddTag, bulkArchive, bulkPromptTags, bulkRestore, closeOtherTabs, closePane, closeSpace, closeTab, copyText, editorLabel, equalizeTab, killPaneTree, newTabIn, newTerminalIn, openExternalFor, openExternalUrl, openWorktree, promptMetadata, removeRepo, renamePane, restoreWorktree, revealLabel, rotateSplit, setKeepAwake, setMetadata, setPinned, setRepoHidden, spawnAgent, splitPane, splitPaneById, swapPanes, toggleZoom, wakePane } from "./actions";
+import { archiveWorktree, bulkAddTag, bulkArchive, bulkPromptTags, bulkRestore, closeOtherTabs, closePane, closeSpace, closeTab, copyText, editorLabel, killPaneTree, newTabIn, newTerminalIn, openExternalFor, openExternalUrl, openWorktree, promptMetadata, removeRepo, renamePane, restoreWorktree, revealLabel, setKeepAwake, setMetadata, setPinned, setRepoHidden, spawnAgent, wakePane } from "./actions";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { machineOf } from "./spaces";
 import { rpc } from "./api";
 import { openFile } from "./editor/editor";
 import { absolutePath } from "./editor/fileView";
 import { builtins } from "./addons";
-import { moveTab, sendPaneToTab } from "./commands/discovery";
-import { pinTab } from "./commands/panes";
+import { moveTab } from "./commands/discovery";
+import { pinTab, sleepPane } from "./commands/panes";
+import { shownPane } from "./layoutModel";
 import type { MenuItem } from "./components/ui";
 import { chordFor, effectiveBindings } from "./shortcuts";
-import { activeTab, clearSelection, failToast, getState, paneIds, setState, splitsAllowed, type State } from "./store";
-import type { Id, Pane, Repo, Tab, Worktree } from "./types";
+import { clearSelection, failToast, getState, paneIds, setState, type State } from "./store";
+import type { Id, Repo, Tab, Worktree } from "./types";
 
 const sep: MenuItem = { separator: true };
 
@@ -103,25 +104,7 @@ export function overflowMenu(w: Worktree, s: State = getState()): MenuItem[] {
     const items = a.worktreeMenu?.(w, s) ?? [];
     return items.length ? [...items, sep] : [];
   });
-  const tab = activeTab(s, w.id);
-  const multi = tab ? paneIds(tab.layout).length > 1 : false;
-  return [
-    ...acts,
-    ...(splitsAllowed(s)
-      ? [
-          { label: "split right", shortcut: shortcutIn(s, "new_terminal"), run: () => splitPane("horizontal") },
-          { label: "split down", shortcut: shortcutIn(s, "split_vertical"), run: () => splitPane("vertical") },
-        ]
-      : []),
-    ...(splitsAllowed(s) || multi
-      ? [
-          { label: "equalize panes", shortcut: shortcutIn(s, "equalize_panes"), disabled: !multi, run: () => equalizeTab(tab!.id) },
-          { label: "rotate split", shortcut: shortcutIn(s, "rotate_split"), disabled: !multi, run: () => rotateSplit(tab!.id) },
-        ]
-      : []),
-    sep,
-    ...worktreeDetailItems(w, s),
-  ];
+  return [...acts, ...worktreeDetailItems(w, s)];
 }
 
 export function repoMenu(r: Repo, s: State = getState()): MenuItem[] {
@@ -170,8 +153,23 @@ export function tabMenu(t: Tab, rename: () => void, s: State = getState()): Menu
     { label: "move left", shortcut: key("move_tab_left"), disabled: idx <= 0 || tabs[idx - 1].pinned !== t.pinned, run: () => moveTab(t.id, -1) },
     { label: "move right", shortcut: key("move_tab_right"), disabled: idx < 0 || idx >= tabs.length - 1 || tabs[idx + 1].pinned !== t.pinned, run: () => moveTab(t.id, 1) },
     sep,
+    ...agentSleepItems(t, s),
     { label: "close", shortcut: key("close_tab"), run: () => closeTab(t.id) },
     { label: "close others", shortcut: key("close_other_tabs"), disabled: tabs.length < 2, run: () => closeOtherTabs(t.id) },
+  ];
+}
+
+/** Keep awake and Sleep now, for a tab whose pane runs an agent. Sleep now refuses an agent at work. */
+function agentSleepItems(t: Tab, s: State): MenuItem[] {
+  const paneId = shownPane(t);
+  const pane = paneId ? s.panes[paneId] : undefined;
+  const agent = paneId ? s.agents[paneId] : undefined;
+  if (!pane || !agent || agent.state === "exited" || agent.state === "dead") return [];
+  const busy = agent.state === "working" || agent.state === "waiting" || !!agent.sleep;
+  return [
+    { label: "keep awake", checked: pane.keep_awake, run: () => setKeepAwake(pane.id, !pane.keep_awake) },
+    { label: "sleep now", disabled: busy, run: () => sleepPane(pane.id) },
+    sep,
   ];
 }
 
@@ -185,33 +183,12 @@ export function isLastPane(paneId: Id, s: State = getState()): boolean {
 
 const SPAWN_AGENTS = ["claude", "codex", "pi", "opencode"] as const;
 
-/** New tabs first, then splits of the focused pane in the current tab. */
+/** A new tab: a terminal or an agent. */
 export function spawnMenu(worktreeId: Id, s: State = getState()): MenuItem[] {
-  const tab = activeTab(s, worktreeId);
-  const pane = tab?.active_pane_id ?? null;
   return [
     { label: "terminal", shortcut: shortcutIn(s, "new_tab"), run: () => newTabIn(worktreeId) },
-    ...SPAWN_AGENTS.map((kind): MenuItem => ({ label: kind, run: () => spawnAgent(kind, worktreeId, { newTab: true }) })),
-    ...(splitsAllowed(s) ? splitItems(s, worktreeId, pane) : []),
+    ...SPAWN_AGENTS.map((kind): MenuItem => ({ label: kind, run: () => spawnAgent(kind, worktreeId) })),
   ];
-}
-
-function splitItems(s: State, worktreeId: Id, pane: Id | null): MenuItem[] {
-  return [
-    sep,
-    { label: "split right", shortcut: shortcutIn(s, "new_terminal"), disabled: !pane, run: () => splitPaneById(pane!, "horizontal") },
-    { label: "split down", shortcut: shortcutIn(s, "split_vertical"), disabled: !pane, run: () => splitPaneById(pane!, "vertical") },
-    {
-      label: "split with",
-      disabled: !pane,
-      submenu: SPAWN_AGENTS.map((kind): MenuItem => ({ label: kind, run: () => spawnAgent(kind, worktreeId) })),
-    },
-  ];
-}
-
-function sendToItem(s: State, pane: Pane | undefined): MenuItem {
-  const targets = pane ? (s.tabs[pane.worktree_id] ?? []).filter((t) => t.id !== pane.tab_id) : [];
-  return { label: "send to", disabled: targets.length === 0, submenu: targets.map((t) => ({ label: t.title, run: () => sendPaneToTab(pane!.id, t.id) })) };
 }
 
 function paneContext(s: State, paneId: Id) {
@@ -241,34 +218,9 @@ export function terminalMenu(paneId: Id, ops: TerminalOps, s: State = getState()
 }
 
 export function paneMenu(paneId: Id, s: State = getState()): MenuItem[] {
-  const { pane, tab, key } = paneContext(s, paneId);
-  const others = tab ? paneIds(tab.layout).filter((id) => id !== paneId) : [];
-  const zoomed = tab ? s.zoomed[tab.id] === paneId : false;
-  const multi = others.length > 0;
+  const { pane, key } = paneContext(s, paneId);
   return [
-    ...(splitsAllowed(s)
-      ? [
-          { label: "split right", shortcut: key("new_terminal"), run: () => splitPaneById(paneId, "horizontal") },
-          { label: "split down", shortcut: key("split_vertical"), run: () => splitPaneById(paneId, "vertical") },
-        ]
-      : []),
-    ...(splitsAllowed(s) || multi
-      ? [
-          { label: zoomed ? "unzoom" : "zoom", shortcut: key("zoom_pane"), disabled: !zoomed && !multi, run: () => toggleZoom(paneId) },
-          { label: "equalize", shortcut: key("equalize_panes"), disabled: !multi, run: () => equalizeTab(tab!.id) },
-          { label: "rotate", shortcut: key("rotate_split"), disabled: !multi, run: () => rotateSplit(tab!.id) },
-          { label: "swap with", disabled: !multi, submenu: others.map((id) => ({ label: s.panes[id]?.title ?? id, run: () => swapPanes(paneId, id) })) },
-        ]
-      : []),
-    ...(splitsAllowed(s) ? [sep, sendToItem(s, pane)] : []),
-    sep,
-    ...(pane?.agent && pane.agent.state !== "exited"
-      ? [
-          ...(s.agents[paneId]?.sleep === "asleep" ? [{ label: "wake", run: () => wakePane(paneId) }] : []),
-          { label: "keep awake", checked: pane.keep_awake, run: () => setKeepAwake(paneId, !pane.keep_awake) },
-          sep,
-        ]
-      : []),
+    ...(pane?.agent && pane.agent.state !== "exited" && s.agents[paneId]?.sleep === "asleep" ? [{ label: "wake", run: () => wakePane(paneId) }, sep] : []),
     { label: "rename pane...", run: () => renamePane(paneId) },
     copyMenu([
       ["CWD", pane?.cwd],
@@ -309,8 +261,6 @@ export function editorMenu(paneId: Id, s: State = getState()): MenuItem[] {
       ["Path", root && rel ? absolutePath(root, rel) : null],
       ["Relative path", rel.startsWith("/") ? null : rel, "relative path"],
     ]),
-    sep,
-    sendToItem(s, pane),
     sep,
     { label: "close", shortcut: key("close_pane"), disabled: isLastPane(paneId, s), run: () => closePane(paneId) },
   ];

@@ -91,7 +91,7 @@ export async function openHit(hit: SearchHit, text: string): Promise<void> {
       return;
     case "session":
       if (t.pane_id && (await revealPane(t.pane_id))) return;
-      await spawnAgent(t.agent, t.worktree_id, { resume: t.session_id, newTab: true });
+      await spawnAgent(t.agent, t.worktree_id, { resume: t.session_id });
       return;
     case "activity":
       if (t.pane_id && (await revealPane(t.pane_id))) return;

@@ -155,7 +155,6 @@
 [data-look="herdr"] .tab:not(.tab-active) .tab-close { position: absolute; top: 4px; right: 0; background: color-mix(in srgb, var(--fg) 5.5%, var(--chrome)); }
 [data-look="herdr"] .tab:not(.tab-active) .tab-close:hover { background: color-mix(in srgb, var(--fg) 11%, var(--chrome)); }
 [data-look="herdr"] .tab-close .icon { width: 12px; height: 12px; }
-[data-look="herdr"] .tab-newdrop { align-self: center; height: var(--tab-h); border-radius: var(--tab-radius); }
 [data-look="herdr"] .tab-dragging { border-radius: var(--tab-radius); }
 
 /* ---- panes: cards on the canvas, a gap instead of a rule, the focused card framed in the accent */
@@ -166,8 +165,6 @@
 [data-look="herdr"] .center-head :is(.wt-header-name, .center-title) { padding-left: calc(var(--tabbar-pad) + var(--tab-pad)); }
 [data-look="herdr"] .pane-legend .chip { padding-left: var(--tab-pad); }
 [data-look="herdr"] .pane-legend .chip strong { font-weight: 500; }
-[data-look="herdr"] .splitter:hover { background: transparent; }
-[data-look="herdr"] body.resizing-h .splitter-horizontal, [data-look="herdr"] body.resizing-v .splitter-vertical { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 
 /* ---- status bar: plain text on the chrome, no cells */
 [data-look="herdr"] .bottom-strip { box-shadow: inset 0 1px 0 var(--line); }

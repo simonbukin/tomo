@@ -7,7 +7,7 @@ import { attentionToastKey } from "./notifyRoute";
 import { addonViews, builtins, inspectorSections } from "./addons";
 import { sanitizeUi } from "./uiState";
 import type { Diagnostic, ActivityEvent, AgentPresence, AttentionItem, Config, ThemeFile, Frame, Id, Machine, Pane, Repo, Snapshot, SystemStats, Tab, Worktree, WorktreeResources } from "./types";
-import { dismissToastKey, failQuietly, getState, paneIds, setState, setUi, setZoom, toast, DIAGNOSTICS_KEPT, type ToastLevel } from "./store";
+import { dismissToastKey, failQuietly, getState, paneIds, setState, setUi, toast, DIAGNOSTICS_KEPT, type ToastLevel } from "./store";
 
 function groupTabs(tabs: Tab[]): Record<Id, Tab[]> {
   const out: Record<Id, Tab[]> = {};
@@ -65,11 +65,6 @@ export function applyFrame(frame: Frame): void {
       setState((s) => ({ worktrees: s.worktrees.map((w) => (w.id === worktree_id ? { ...w, archiving: true } : w)) }));
       break;
     }
-    case "zoom_request": {
-      const { tab_id, pane_id } = d as { tab_id: Id; pane_id: Id | null };
-      setZoom(tab_id, pane_id);
-      break;
-    }
     case "config_changed":
       setState({ config: (d as { config: Config }).config });
       break;
@@ -92,8 +87,7 @@ export function applyFrame(frame: Frame): void {
         const live = new Set(Object.values(next).flat().flatMap((t) => paneIds(t.layout)));
         const panes = Object.fromEntries(Object.entries(s.panes).filter(([id, p]) => p.worktree_id !== worktree_id || live.has(id)));
         const agents = Object.fromEntries(Object.entries(s.agents).filter(([id]) => panes[id]));
-        const zoomed = Object.fromEntries(Object.entries(s.zoomed).filter(([, paneId]) => live.has(paneId)));
-        return { tabs: next, panes, agents, zoomed };
+        return { tabs: next, panes, agents };
       });
       break;
     }

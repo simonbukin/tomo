@@ -118,7 +118,7 @@ describe("actions topbar", () => {
 describe("actions menus", () => {
   it("puts running and menu actions first in the overflow menu", () => {
     const menu = overflowMenu(worktree, store.getState());
-    expect(labels(menu).slice(0, 4)).toEqual(["Serve", "quick", "—", "split right"]);
+    expect(labels(menu).slice(0, 3)).toEqual(["Serve", "quick", "—"]);
     expect(labels(entry(menu, "Serve").submenu!)).toEqual(["focus logs", "restart", "stop"]);
     expect(entry(menu, "Serve").shortcut).toBe("⇧⌘S");
     entry(menu, "quick").run!();

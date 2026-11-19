@@ -256,12 +256,13 @@ so a branch name from a pull request works with one paste.
   Code, Codex, and Pi insert a newline. The mapping is `keyOverride` in
   `appearance.ts`, with a unit test.
 
-## Tabs, panes, and dividers
+## Tabs and panes
 
-- The `+` after the last tab opens a new tab (terminal, claude, codex, pi)
-  or splits the focused pane of the current tab (`split right`,
-  `split down`, `split with` an agent). Each pane header also
-  has split right and split down buttons.
+- One tab holds one pane. There are no splits, no pane header, no pane
+  zoom, and no drag to split. The daemon still keeps a layout tree per
+  tab; the client shows one leaf of it (`shownPane` in `layoutModel.ts`:
+  the focused leaf, or the first one).
+- The `+` after the last tab opens a new tab: a terminal or an agent.
 - A tab chip shows what leads the tab: the process icon of the agent or the
   command, the file icon when the lead pane is an editor, or the amber dot
   when an agent waits.
@@ -285,39 +286,50 @@ so a branch name from a pull request works with one paste.
   reads into `hook_exit_code` on the pane. It is memory only, so the hook
   mark goes away after a daemon restart.
 - `next_tab` and `prev_tab` include pinned tabs, in strip order. A pinned tab closes with the same confirmation as other tabs.
-- Drag a pane by its title chip in the legend. The terminal body never
-  starts a drag, so text selection works as before. While the drag is
-  active, a translucent shape shows the layout that the drop makes, not the
-  region under the pointer: the box the pane takes, with the box the target
-  keeps as a dashed outline. The outer quarter of each side splits that side
-  (`split left`, `split right`, `split up`, `split down`), and the middle
-  swaps the two panes. The shape moves at `--dur-open` and `--ease-out`, and
-  the region holds until the pointer moves 10 px, so a boundary does not
-  flicker. Escape cancels.
-- Drop a pane on another tab to add it to that tab as a right split. If
-  the pane was the last one of its tab, that empty tab closes; no process
-  stops. A tab that already holds `max_panes_per_tab` panes refuses the
-  drop. Panes never move to another worktree.
+- A pane carries at most one bar, the pane bar (`PaneBar.tsx`). It sits
+  at the foot of a terminal tab and at the top of a file tab. From left to
+  right: an optional `Close`, an icon, the state word in its colour and a
+  detail, then at most two actions. The main action is filled and sits
+  rightmost. The bar is neutral by default, yellow when it waits on you,
+  and red when the line is gone. `paneLife` in `paneBarModel.ts` picks the
+  one bar from the pane's state, most urgent first: a remote line that is
+  down, a review request, waking, asleep, crashed, exited, then restored
+  or resumed.
 - A pane whose agent sleeps shows `SleepView`: the saved terminal in a
-  read-only xterm under a bar that says `asleep · a key or a click wakes the
-  agent`. Scroll, select, copy, and Cmd-K terminal search work. A key or a
-  click (not a drag) calls `pane_wake`; the key is not sent. App shortcuts
-  and Cmd chords still work. While the agent resumes, the bar says
-  `waking…`, and the live terminal comes back at the first hook event. The
-  pane menu has `wake` and a `keep awake` check. In Cmd-K, a sleeping
-  agent shows as `wake Claude · <worktree>`.
-- A drop always calls `pane_move`, which uses the same split-tree
-  functions as the commands. `LayoutDnd.tsx` holds the one drag context
-  for the tab strip and the split layout, and it draws the preview.
-  `layoutModel.ts` holds the pure helpers (drop region from the pointer,
-  the region that holds at a boundary, the box of each pane, the boxes
-  after a move, tab reorder) with unit tests. The preview calls the same
-  `movePane` as the drop, so the picture cannot disagree with the result.
+  read-only xterm, dimmed a little, over the bar `Asleep  press any key to
+  wake claude` with a `Transcript` link. Scroll, select, copy, and Cmd-K
+  terminal search work. A key or a click (not a drag) calls `pane_wake`;
+  the key is not sent. App shortcuts and Cmd chords still work. While the
+  agent resumes, the bar turns blue (`Waking claude  same session` and the
+  seconds). A key pressed while it wakes goes nowhere, and the bar says so.
+  `Transcript` opens the agent's session file. The tab menu has a
+  `keep awake` check and `sleep now`; a kept-awake tab shows a small sun
+  where the zzz would go. In Cmd-K, a sleeping agent shows as
+  `wake Claude · <worktree>`.
+- When an agent or the pane's process ends, the output dims and the bar
+  says `Exited 12m ago` with `Close`, `New session`, and `Resume`. A crash
+  (an agent that died, or an exit by a signal) says `Crashed 2m ago` in red
+  with the signal, `Copy log`, and `Resume`. A plain shell offers `Restart`.
+  `Resume`, `New session`, and `Restart` start the new process in the same
+  tab and close the old pane. The tab shows the red dot.
+- A review request shows as a yellow bar at the foot of the agent's pane:
+  `claude asks for a review` and its age, the message on a second line,
+  `Open app` and `Resolve`. A request that names no pane goes to the pane
+  on screen in its space.
+- After a daemon restart, a blue one-line bar says `Resumed after a
+  restart` or `Restored`, and a rule in the output marks where the old run
+  ends. The bar and the tab's blue dot go on the first key, on `×`, or
+  after 10 s.
+- When the daemon link is lost, every pane dims and takes no keys, so
+  nothing typed is lost. When the machine of a remote space drops, its
+  panes do the same, and the bar names the machine: `jimbo is unreachable`
+  in red, with the blue `reconnecting`.
+- A space whose first tab is still on its way shows an empty pane card
+  that opens with the aperture cover. A new tab opens with the aperture
+  cover too.
 - An editor pane keeps its buffer, its undo history, and its scroll when
-  the tab switches away or the pane moves. The legend and the tab show `●`
+  the tab switches away. The legend and the tab show `●`
   before the file name while the buffer has edits. See [editor.md](editor.md).
-- Dividers are invisible until hover. The grab area is 8 px wider than
-  the line. Double-click a divider to set that split to 50/50.
 - Rest the pointer on a background terminal tab to see the last lines of
   its output (`pane_tail`, plain text, no terminal rendering).
 - Home board: group by `tag` gives one column for each tag and one column
@@ -326,15 +338,12 @@ so a branch name from a pull request works with one paste.
   no-tag column only removes tag A. The order inside a column stays the
   configured sort.
 
-Keyboard parity (palette groups `Tabs` and `Panes`, defaults in
-[data-model.md](data-model.md)): `move_tab_left`, `move_tab_right`,
-`move_pane_left/right/up/down` (swap with the neighbor in that direction),
-and `equalize_panes`.
+Keyboard parity (palette group `Tabs`, defaults in
+[data-model.md](data-model.md)): `move_tab_left` and `move_tab_right`.
 
-The torture page (`#ui-torture`) has a tab strip and a nested pane grid on
-local state. Use it to try every drop region, a drop on self, a cancel, and
-a small window. A line under the grid names the pane under the pointer and
-its region, so you can see the preview and the region together.
+The torture page (`#ui-torture`) has a tab strip on local state, to try a
+tab drag. The terminal lab (`#terminal-lab`) draws one pane for each state
+of the pane bar with `window.lab.grid()`.
 
 ## Status glyphs
 
@@ -622,13 +631,13 @@ its own canvas rides the edge.
 | Change | Motion | Speed |
 |---|---|---|
 | another worktree | the old layout is masked away by an iris from the centre | 420 ms |
-| a new tab | the old layout is masked away by an iris from the click | 420 ms |
+| a new tab | aperture cover over its pane, from the click | 440 ms |
 | another tab | the old layout is swept away toward the tab you go to | 360 ms |
 | the palette | opens through an iris; closes into its centre | 340 ms, 240 ms |
 | a toast | opens through an iris from its corner | 380 ms |
 | the app opens | AppKit draws the mark at once; when the first snapshot loads, an aperture cover opens from the centre | 720 ms |
 | another view | aperture cover: a hexagon that turns as it opens | 440 ms |
-| a new split pane | halftone cover | 340 ms |
+| a pane that takes the place of the old one in its tab | halftone cover | 340 ms |
 | the next tab after a close; a pane that falls asleep or wakes | silk cover: slow noise with a soft band | 460 ms |
 
 A layout that is not kept yet gets the cover in place of the mask.
@@ -688,8 +697,7 @@ reduce` no cover is drawn and text changes at once.
 ## Focus, hit targets, and scroll
 
 - Every control shows a subtle accent ring on `:focus-visible`.
-- The focused pane has an accent border and a 1 px accent halo. The other
-  panes in a split have a quiet border and a dimmed title.
+- The focused pane has an accent border and a 1 px accent halo.
 - An icon button, a text link, and a disclosure toggle get an invisible hit
   area of at least 24 px. The visual size stays compact. Resize handles are
   8 px wide.
@@ -862,7 +870,7 @@ styles/
   layout.css    shell grid and geometry, top strip, worktree header, tabs, inspector, resize handles
   sidebar.css   left navigation and the minimal rails
   home.css      the Home sections, list rows, and board
-  terminal.css  splits and panes
+  terminal.css  the pane and its bar
   ../WorktreeRow.css      the worktree row and its lines, beside Sidebar.tsx and WorktreeLines.tsx
   ../editor/editor.css    editor pane notice bar, compare view, error body
   palette.css   command palette

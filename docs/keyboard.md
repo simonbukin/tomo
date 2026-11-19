@@ -43,7 +43,7 @@ reference.
 
 An editor pane (see [editor.md](editor.md)) is a CodeMirror view. A key
 that has a Tomo binding goes to the window handler first: CodeMirror does
-not see it. So Cmd+D splits the pane, Cmd+W closes it, and Cmd+K opens the
+not see it. So Cmd+W closes the pane, Cmd+T opens a new tab, and Cmd+K opens the
 palette, as in a terminal. `tomoKeys` in `app/src/editor/cm.ts` does this.
 
 The one exception is Shift with an arrow key and no Alt or Ctrl. That key
@@ -131,9 +131,9 @@ store state as a parameter, so tests call them with a fixture state.
 | Object | Items |
 |--------|-------|
 | Worktree | open, new tab, new terminal, new claude, new codex, new pi · tags ›, rename · open in (editor), reveal in finder, copy › (path, branch, worktree id) · archive or restore |
-| Tab | rename, pin tab or unpin tab · move left, move right · close, close others |
-| Pane | split right, split down, zoom, equalize, rotate, swap with › · send to › · rename pane, copy › (cwd, session id) · kill process tree, close |
-| Editor pane | save · open in (editor), reveal in finder, copy › (path, relative path) · send to › · close |
+| Tab | rename, pin tab or unpin tab · move left, move right · keep awake, sleep now (a tab with an agent) · close, close others |
+| Pane | wake (a sleeping agent) · rename pane, copy › (cwd, session id) · kill process tree, close |
+| Editor pane | save · open in (editor), reveal in finder, copy › (path, relative path) · close |
 | File (inspector) | open in pane, open in editor, reveal in finder · copy path, copy relative path |
 | Running Action | open, focus logs, restart, stop · copy › (url, port) |
 | Runtime endpoint row | open, focus logs, restart, stop · copy › (url, port) |
@@ -141,10 +141,11 @@ store state as a parameter, so tests call them with a fixture state.
 `move left` and `move right` call `tab_move` with the new 0-based
 position. They are off at the edge between pinned and unpinned tabs.
 `pin tab` and `unpin tab` call `tab_pin`; the palette has the same two
-commands in the `Tabs` group, with no default key. `send to` lists the other tabs of the worktree and calls
-`pane_move` with `tab_id` and `place: "right"`. A menu item shows a key
-only when the registry command acts on that object: for example, the
-pane menu shows `⌘D` on `split right` only for the focused pane.
+commands in the `Tabs` group, with no default key. `keep awake` is a check
+that calls `pane_keep_awake`; `sleep now` calls `pane_sleep` and is grey while
+the agent works or waits. A menu item shows a key only when the registry
+command acts on that object: for example, the pane menu shows `⌘W` on
+`close` only for the focused pane.
 
 ## Tooltips
 

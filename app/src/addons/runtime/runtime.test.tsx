@@ -8,7 +8,9 @@ import type { Frame } from "../../types";
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ isFocused: async () => true }) }));
 vi.mock("../../api", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../api")>()), rpc: vi.fn(() => Promise.resolve(null)) }));
 
-const { WorktreeHeader, CheckpointBanner } = await import("../../WorktreeHeader");
+const { WorktreeHeader } = await import("../../WorktreeHeader");
+const { PaneLifeBar } = await import("../../PaneBar");
+const { usePaneLife } = await import("../../usePaneLife");
 const { overflowMenu } = await import("../../menus");
 const { paletteEntries, worktreeChildren } = await import("../../paletteSources");
 const { WorktreeLines } = await import("../../WorktreeLines");
@@ -101,25 +103,31 @@ describe("runtime palette and menus", () => {
   it("lists endpoints that no pane source owns at the top of the overflow menu", () => {
     changed([app, db]);
     const menu = overflowMenu(worktree, store.getState());
-    expect(labels(menu).slice(0, 4)).toEqual(["runtime", "open :3000 · node", "—", "split right"]);
+    expect(labels(menu).slice(0, 3)).toEqual(["runtime", "open :3000 · node", "—"]);
     expect(entry(menu, "runtime").disabled).toBe(true);
     changed([]);
-    expect(labels(overflowMenu(worktree, store.getState()))[0]).toBe("split right");
+    expect(labels(overflowMenu(worktree, store.getState()))[0]).not.toBe("runtime");
   });
 });
 
+function CheckpointFoot() {
+  const { life } = usePaneLife("p1", true);
+  return life && <PaneLifeBar paneId="p1" life={life} />;
+}
+
 describe("runtime app link", () => {
-  it("gives the checkpoint banner the first HTTP endpoint when the item has no url", () => {
+  it("gives the checkpoint bar the first HTTP endpoint when the item has no url", () => {
     act(() => store.setState({ attention: [checkpoint(null)] }));
-    const { rerender } = render(<CheckpointBanner worktree={worktree} />);
-    expect(screen.queryByRole("button", { name: "Open App" })).toBeNull();
+    const { rerender } = render(<CheckpointFoot />);
+    expect(screen.getByText("the agent asks for a review")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open app" })).toBeNull();
     changed([db, app]);
-    rerender(<CheckpointBanner worktree={worktree} />);
-    expect(screen.getByRole("button", { name: "Open App" })).toBeInTheDocument();
+    rerender(<CheckpointFoot />);
+    expect(screen.getByRole("button", { name: "Open app" })).toBeInTheDocument();
     changed([db]);
     act(() => store.setState({ attention: [checkpoint("http://localhost:9000")] }));
-    rerender(<CheckpointBanner worktree={worktree} />);
-    expect(screen.getByRole("button", { name: "Open App" })).toBeInTheDocument();
+    rerender(<CheckpointFoot />);
+    expect(screen.getByRole("button", { name: "Open app" })).toBeInTheDocument();
   });
 
   it("gives the checkpoint and endpoint Activity rows the same link", () => {

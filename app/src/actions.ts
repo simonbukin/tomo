@@ -10,9 +10,9 @@ import { stepZoom, type Appearance } from "./appearance";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { RpcFailure, rpc, rpcParsed } from "./api";
 import { isDirty } from "./editor/sessions";
-import {activeTab, agentsOf, clearSelection, errorText, failQuietly, failToast, getState, needsMe, paneIds, setRowError, setState, setUi, showStatus, splitsAllowed, queryContext, toast, type State} from "./store";
-import { focusTerminal, neighbor } from "./terminals";
-import type { AgentKind, CheckpointMode, Id, Machine, SidebarSort, SplitDirection, Tab, Worktree } from "./types";
+import {activeTab, agentsOf, clearSelection, errorText, failQuietly, failToast, getState, needsMe, paneIds, setRowError, setState, setUi, showStatus, queryContext, toast, type State} from "./store";
+import { focusTerminal } from "./terminals";
+import type { AgentKind, CheckpointMode, Id, Machine, SidebarSort, Tab, Worktree } from "./types";
 
 const byId = (id: Id) => getState().worktrees.find((w) => w.id === id) ?? null;
 
@@ -111,20 +111,6 @@ export function focusedPaneId(): Id | null {
 export async function focusPane(paneId: Id): Promise<void> {
   focusTerminal(paneId);
   await rpc("pane_focus", { pane_id: paneId }).catch(failQuietly("pane_focus"));
-}
-
-export async function splitPane(direction: SplitDirection): Promise<void> {
-  const w = currentWorktree();
-  if (!w) return;
-  const pane = focusedPaneId();
-  try {
-    const r = pane
-      ? await rpcParsed("pane_split", paneResultSchema, { pane_id: pane, direction, command: null })
-      : await rpcParsed("pane_create", paneResultSchema, { worktree_id: w.id, tab_id: null, cwd: null, command: null, title: null });
-    window.setTimeout(() => focusPane(r.pane.id), 50);
-  } catch (e) {
-    failToast("Split failed")(e);
-  }
 }
 
 export async function newTab(): Promise<void> {
@@ -241,15 +227,6 @@ export function cycleWorktree(delta: number): void {
   openWorktree(next.id);
 }
 
-export function focusDirection(dir: "left" | "right" | "up" | "down"): void {
-  const s = getState();
-  const tab = activeTab(s, s.ui.activeWorktreeId);
-  const from = tab?.active_pane_id;
-  if (!tab || !from) return;
-  const target = neighbor(from, paneIds(tab.layout), dir);
-  if (target) focusPane(target);
-}
-
 /** Opens the next space that needs you, in the order of the needs-you group, and focuses the agent that waits or died there. */
 export async function goToNextNeedsYou(): Promise<void> {
   const s = getState();
@@ -288,8 +265,6 @@ export async function nextAttention(): Promise<void> {
 export interface SpawnOptions {
   /** Resume this agent session id instead of a fresh one. */
   resume?: string;
-  /** Open the agent in its own tab instead of a split of the focused pane. */
-  newTab?: boolean;
 }
 
 export async function spawnAgent(kind: AgentKind, worktreeId?: Id, opts: SpawnOptions = {}): Promise<void> {
@@ -298,9 +273,8 @@ export async function spawnAgent(kind: AgentKind, worktreeId?: Id, opts: SpawnOp
     toast({ level: "info", title: "Open a worktree first" });
     return;
   }
-  const from = !opts.newTab && splitsAllowed(getState()) && w.id === currentWorktree()?.id ? focusedPaneId() : null;
   try {
-    const r = await rpcParsed("agent_spawn", spawnResultSchema, { kind, worktree_id: w.id, cwd: null, tab_id: null, split_from: from, resume: opts.resume ?? null, new_tab: !!opts.newTab, extra_args: [] });
+    const r = await rpcParsed("agent_spawn", spawnResultSchema, { kind, worktree_id: w.id, cwd: null, tab_id: null, split_from: null, resume: opts.resume ?? null, new_tab: true, extra_args: [] });
     if (w.id !== getState().ui.activeWorktreeId) await openWorktree(w.id);
     window.setTimeout(() => focusPane(r.pane.id), 80);
   } catch (e) {
@@ -398,31 +372,6 @@ export function parseTags(text: string): string[] {
 
 export async function bulkMetadata(ids: Id[], patch: Record<string, unknown>): Promise<void> {
   await Promise.allSettled(ids.map((id) => setMetadata(id, patch)));
-}
-
-function tabOfPane(paneId: Id): Tab | null {
-  const s = getState();
-  const pane = s.panes[paneId];
-  return pane ? Object.values(s.tabs).flat().find((t) => t.id === pane.tab_id) ?? null : null;
-}
-
-export function toggleZoom(paneId?: Id): void {
-  const id = paneId ?? focusedPaneId();
-  const tab = id ? tabOfPane(id) : null;
-  if (!id || !tab) return;
-  rpc("pane_zoom", { pane_id: id, tab_id: tab.id }).catch(failToast("Zoom failed"));
-}
-
-export function equalizeTab(tabId: Id): void {
-  rpc("layout_equalize", { tab_id: tabId }).catch(failToast("Layout change failed"));
-}
-
-export function rotateSplit(tabId: Id): void {
-  rpc("layout_rotate", { tab_id: tabId, split_id: null }).catch(failToast("Layout change failed"));
-}
-
-export function swapPanes(a: Id, b: Id): void {
-  rpc("pane_swap", { pane_a: a, pane_b: b }).catch(failToast("Layout change failed"));
 }
 
 export function bulkAddTag(ids: Id[]): void {
@@ -582,12 +531,6 @@ export function setKeepAwake(paneId: Id, keep: boolean): void {
   rpc("pane_keep_awake", { pane_id: paneId, keep }).catch(failToast("Keep awake failed"));
 }
 
-export function splitPaneById(paneId: Id, direction: SplitDirection): void {
-  rpcParsed("pane_split", paneResultSchema, { pane_id: paneId, direction, command: null })
-    .then((r) => window.setTimeout(() => focusPane(r.pane.id), 50))
-    .catch(failToast("Split failed"));
-}
-
 export async function setMetadata(worktreeId: Id, patch: Record<string, unknown>): Promise<void> {
   try {
     await rpc("metadata_set", { worktree_id: worktreeId, patch });
@@ -651,18 +594,11 @@ export const actions: Action[] = [
   { id: "next_needs_you", label: "Next space that needs you", run: goToNextNeedsYou },
   { id: "prev_worktree", label: "Previous worktree", run: () => cycleWorktree(-1) },
   { id: "next_worktree", label: "Next worktree", run: () => cycleWorktree(1) },
-  { id: "new_terminal", label: "New terminal (split right)", run: () => splitPane("horizontal"), whenWorktree: true, offered: () => splitsAllowed(getState()) },
-  { id: "split_vertical", label: "New terminal (split down)", run: () => splitPane("vertical"), whenWorktree: true, offered: () => splitsAllowed(getState()) },
   { id: "new_tab", label: "New tab", run: newTab, whenWorktree: true },
   { id: "close_pane", label: "Close pane", run: () => closePane(), whenWorktree: true },
-  { id: "zoom_pane", label: "Zoom pane", run: () => toggleZoom(), whenWorktree: true },
   { id: "rename_tab", label: "Rename tab", run: renameCurrentTab, whenWorktree: true },
   { id: "next_tab", label: "Next tab", run: () => cycleTab(1), whenWorktree: true },
   { id: "prev_tab", label: "Previous tab", run: () => cycleTab(-1), whenWorktree: true },
-  { id: "focus_left", label: "Focus pane left", run: () => focusDirection("left"), whenWorktree: true },
-  { id: "focus_right", label: "Focus pane right", run: () => focusDirection("right"), whenWorktree: true },
-  { id: "focus_up", label: "Focus pane up", run: () => focusDirection("up"), whenWorktree: true },
-  { id: "focus_down", label: "Focus pane down", run: () => focusDirection("down"), whenWorktree: true },
   { id: "spawn_claude", label: "Start Claude here", run: () => spawnAgent("claude"), whenWorktree: true },
   { id: "spawn_codex", label: "Start Codex here", run: () => spawnAgent("codex"), whenWorktree: true },
   { id: "spawn_pi", label: "Start Pi here", run: () => spawnAgent("pi"), whenWorktree: true },
@@ -730,14 +666,7 @@ const COMMAND_GROUPS: Record<string, CommandGroup> = {
   next_tab: "Tabs",
   prev_tab: "Tabs",
   close_tab: "Tabs",
-  new_terminal: "Panes",
-  split_vertical: "Panes",
   close_pane: "Panes",
-  zoom_pane: "Panes",
-  focus_left: "Panes",
-  focus_right: "Panes",
-  focus_up: "Panes",
-  focus_down: "Panes",
   kill_pane_tree: "Panes",
   next_attention: "Agents",
   spawn_claude: "Agents",
