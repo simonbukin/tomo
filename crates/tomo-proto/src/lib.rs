@@ -1199,11 +1199,18 @@ pub struct NotificationSettings {
     pub desktop: bool,
     /// Sounds for rare moments only: a human checkpoint.
     pub sounds: bool,
+    /// The number of spaces that need you, on the dock icon.
+    #[serde(default = "default_true")]
+    pub dock_badge: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Default for NotificationSettings {
     fn default() -> Self {
-        NotificationSettings { desktop: true, sounds: false }
+        NotificationSettings { desktop: true, sounds: false, dock_badge: true }
     }
 }
 

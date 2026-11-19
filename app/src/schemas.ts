@@ -118,7 +118,8 @@ export const checkpointSpecSchema = z.object({
 
 export const notificationSettingsSchema = z.object({
     desktop: z.boolean(),
-    sounds: z.boolean()
+    sounds: z.boolean(),
+    dock_badge: z.boolean()
 });
 
 export const predictiveEchoSchema = z.union([z.literal("off"), z.literal("auto"), z.literal("always")]);

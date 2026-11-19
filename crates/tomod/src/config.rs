@@ -131,6 +131,7 @@ struct FileConfig {
 struct NotificationsFile {
     desktop: Option<bool>,
     sounds: Option<bool>,
+    dock_badge: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -217,6 +218,7 @@ command = "rm -rf node_modules target dist .next .turbo .venv build"
 # [notifications]
 # desktop = true
 # sounds = false
+# dock_badge = true   # the number of spaces that need you, on the dock icon
 "#;
 
 pub const DEFAULT_FONT_FAMILY: &str = "CommitMono, Menlo, monospace";
@@ -431,7 +433,11 @@ fn merge(file: FileConfig, themes: &[String]) -> (Config, Vec<ConfigIssue>) {
         keybindings,
         agents,
         hooks,
-        notifications: NotificationSettings { desktop: file.notifications.desktop.unwrap_or(true), sounds: file.notifications.sounds.unwrap_or(false) },
+        notifications: NotificationSettings {
+            desktop: file.notifications.desktop.unwrap_or(true),
+            sounds: file.notifications.sounds.unwrap_or(false),
+            dock_badge: file.notifications.dock_badge.unwrap_or(true),
+        },
     };
     let states_issue = file.states.map(|_| issue(IssueLevel::Warning, "states", "workflow states are gone; tags replace them. Remove [[states]]."));
     let panes_issue = file
@@ -965,11 +971,12 @@ mod tests {
         let out = set_value(&out, "theme.name", &json!("slab-light")).unwrap();
         let out = set_value(&out, "terminal.font_size", &json!(15)).unwrap();
         let out = set_value(&out, "notifications.sounds", &json!(true)).unwrap();
+        let out = set_value(&out, "notifications.dock_badge", &json!(false)).unwrap();
         assert!(out.starts_with(&COMMENTED.replace("\"mod+j\"", "\"mod+shift+h\"")), "{out}");
         assert!(out.contains("[theme]\nname = \"slab-light\"\n"), "{out}");
         let (cfg, issues) = parse(&out);
         assert!(issues.is_empty(), "{issues:?}");
-        assert_eq!((cfg.theme.name.as_str(), cfg.font_size, cfg.notifications.sounds), ("slab-light", 15, true));
+        assert_eq!((cfg.theme.name.as_str(), cfg.font_size, cfg.notifications.sounds, cfg.notifications.dock_badge), ("slab-light", 15, true, false));
         assert_eq!(cfg.keybindings["home"], "mod+shift+h");
         let removed = set_value(&out, "keybindings.home", &serde_json::Value::Null).unwrap();
         assert!(!removed.contains("mod+shift+h") && removed.contains("# keys I like"), "{removed}");

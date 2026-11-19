@@ -12,8 +12,9 @@ function setBadge(count: number | undefined): void {
   } catch {}
 }
 
-/** Keeps the dock badge at the number of spaces that need you. */
+/** Keeps the dock badge at the number of spaces that need you, unless `notifications.dock_badge` is off. */
 export function useDockBadge(): void {
   const count = useStore((s) => needsYouOf(s).length);
-  useEffect(() => setBadge(badgeCount(count)), [count]);
+  const shown = useStore((s) => s.config?.notifications.dock_badge ?? true);
+  useEffect(() => setBadge(shown ? badgeCount(count) : undefined), [count, shown]);
 }
