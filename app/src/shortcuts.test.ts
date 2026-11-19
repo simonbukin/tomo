@@ -22,14 +22,22 @@ describe("shortcut reference", () => {
 
   it("filters by label, group, binding text, and every word", () => {
     expect(filterShortcuts(rows, "tab").map((r) => r.id)).toEqual(["new_tab"]);
-    expect(filterShortcuts(rows, "navigation").map((r) => r.id)).toEqual(["home"]);
+    expect(filterShortcuts(rows, "go").map((r) => r.id)).toEqual(["home"]);
     expect(filterShortcuts(rows, "mod+h").map((r) => r.id)).toEqual(["home"]);
-    expect(filterShortcuts(rows, "zoom general").map((r) => r.id)).toEqual(["zoom_in"]);
+    expect(filterShortcuts(rows, "zoom layout").map((r) => r.id)).toEqual(["zoom_in"]);
     expect(filterShortcuts(rows, "zoom tabs")).toEqual([]);
   });
 
   it("groups in the fixed order and skips empty groups", () => {
-    expect(groupShortcuts(rows).map((g) => g.group)).toEqual(["Navigation", "Tabs", "General"]);
+    expect(groupShortcuts(rows).map((g) => g.group)).toEqual(["Go", "Make", "Layout"]);
+  });
+
+  it("uses the sheet's short names", () => {
+    const named = shortcutRows([{ id: "toggle_right_sidebar", label: "Toggle right sidebar", group: "Navigation" }, { id: "diagnostics", label: "Diagnostics...", group: "General" }], { toggle_right_sidebar: "mod+shift+b", diagnostics: "mod+i" });
+    expect(named.map((r) => [r.label, r.group])).toEqual([
+      ["Right panel", "Layout"],
+      ["Diagnostics", "More"],
+    ]);
   });
 
   it("gives every registry command a known group", () => {
