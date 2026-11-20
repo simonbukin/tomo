@@ -20,6 +20,7 @@ import { usePaneLife } from "./usePaneLife";
 import { SleepView } from "./SleepView";
 import { attachEchoLayer } from "./echoLayer";
 import { echoEnabled } from "./predictiveEcho";
+import { attachEdgeGround } from "./edgeGround";
 import { machineOf } from "./spaces";
 import type { Id } from "./types";
 import "@xterm/xterm/css/xterm.css";
@@ -61,6 +62,7 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
     term.loadAddon(new UnicodeGraphemesAddon());
     term.open(host);
     const stopLinks = registerTerminalLinks(term, paneId, host);
+    const stopEdge = attachEdgeGround(term, host);
     const stopFileDrop = listenFileDrop(host, paneId, { isShown: () => shown.current, isInert: () => inert.current });
     try {
       const webgl = new WebglAddon();
@@ -150,6 +152,7 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
     return () => {
       host.removeEventListener("mousedown", onFocus);
       stopLinks();
+      stopEdge();
       stopFileDrop();
       observer.disconnect();
       window.clearTimeout(settle);

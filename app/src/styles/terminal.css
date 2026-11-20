@@ -8,8 +8,11 @@
 .layout-root[data-leaving] { visibility: visible; z-index: 3; }
 
 .pane-wrap { flex: 1; display: flex; min-width: 0; min-height: 0; }
-.pane { container-type: inline-size; position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); border-radius: var(--pane-radius); box-shadow: var(--pane-frame); }
+.pane { container-type: inline-size; position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: clip; background: var(--bg); border-radius: var(--pane-radius); box-shadow: var(--pane-frame); }
 .pane-active { box-shadow: var(--pane-frame-active); }
+/* The frame is also drawn above the content, so a ground painted to the edge (edgeGround.ts) never covers it. */
+.pane::after { content: ""; position: absolute; inset: 0; z-index: 3; border-radius: inherit; box-shadow: var(--pane-frame); pointer-events: none; }
+.pane-active::after { box-shadow: var(--pane-frame-active); }
 .pane-legend { display: flex; align-items: stretch; flex: none; height: var(--legend-h); box-shadow: inset 0 -1px 0 var(--line); font-family: var(--legend-font); font-size: var(--fs-0); color: var(--fg-3); transition: color var(--dur-hover) var(--ease-out); }
 .pane-active .pane-legend { color: var(--fg); }
 .pane-legend .chip { display: inline-flex; align-items: center; gap: 6px; height: auto; min-width: 0; max-width: 60%; padding: 0 var(--sp-2) 0 var(--inset); background: none; border: none; box-shadow: none; color: inherit; font-family: inherit; font-size: inherit; }
@@ -22,7 +25,7 @@
 .pane:hover .pane-legend .chip.right .btn-icon, .pane-legend .chip.right .btn-icon:focus-visible { opacity: 1; }
 @container (max-width: 320px) { .pane-legend .chip.right span, .pane-legend .chip .agent-state, .pane-legend .chip .pane-note { display: none; } .pane-legend .chip { max-width: 80%; } }
 .pane-note { color: var(--fg-3); }
-.pane-body { flex: 1; min-height: 0; padding: var(--term-pad); user-select: text; overflow: hidden; }
+.pane-body { flex: 1; min-height: 0; padding: var(--term-pad); user-select: text; overflow: hidden; background: var(--edge-ground, transparent); }
 .pane-body .xterm { height: 100%; }
 .pane-body .xterm-viewport { overflow-y: auto; }
 /* xterm.css paints the viewport black, and xterm 6 paints the theme background only on the rows it lays out.
