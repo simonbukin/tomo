@@ -55,7 +55,7 @@ export function CenterHead({ worktree, layout }: { worktree: Worktree | null; la
     <header className="column-head center-head" data-left={layout.left} data-view={worktree ? "space" : view} data-tauri-drag-region>
       {layout.left === "closed" && <SidebarToggle side="left" mode="closed" />}
       {worktree ? (
-        <WorktreeHeader worktree={worktree} sidebarOpen={layout.left === "open"} />
+        <WorktreeHeader worktree={worktree} sidebarOpen={layout.left !== "closed"} />
       ) : (
         <span className="center-title" data-tauri-drag-region>
           <GlyphText text={viewTitle(view)} dragRegion />

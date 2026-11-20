@@ -7,7 +7,7 @@
 .sidebar { grid-area: left; display: flex; flex-direction: column; background: var(--chrome); border-right: 1px solid var(--line); overflow: hidden; }
 .sidebar-scroll { position: relative; overflow-y: auto; scrollbar-width: none; flex: 1; }
 .sidebar-scroll::-webkit-scrollbar { display: none; }
-.sidebar-list { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 4px 10px 12px; }
+.sidebar-list { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 12px 10px; }
 .sidebar-list > .glide { border-radius: var(--row-radius); }
 .sidebar-list > .glide[data-ready] { transition-duration: var(--dur-select), var(--dur-select), var(--dur-select), var(--dur-fast); }
 .sidebar-empty { padding: var(--sp-3) 10px; color: var(--fg-2); line-height: 20px; font-size: var(--fs-2); }
