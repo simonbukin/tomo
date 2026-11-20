@@ -23,7 +23,7 @@ import { useDaemonLine } from "./useDaemonHealth";
 
 /**
  * The fixed bottom strip. Its left part is as wide as the sidebar: the New menu, help and settings. The rest holds
- * the status line at its left end, then addon items, this Mac's load and the version. When the daemon is lost, the
+ * the addon items at its left end, so they never move, then the status line, this Mac's load and the version. When the daemon is lost, the
  * daemon line takes the place of the status line and the load, and the bar takes its only colour.
  * `left` is the mode on screen from `shellLayout`, which can differ from the saved mode.
  */
@@ -33,10 +33,10 @@ export function BottomStrip({ left }: { left: SidebarMode }) {
     <footer className="bottom-strip" data-left={left} data-daemon={line?.kind}>
       <BottomLeft left={left} />
       <div className="bottom-middle">
-        <div className="bottom-status">{line ? <DaemonStatus line={line} /> : <StatusSlot />}</div>
         <div className="bottom-items">
           {builtins.map(({ id, bottomItem: Item }) => Item && <Item key={id} />)}
         </div>
+        <div className="bottom-status">{line ? <DaemonStatus line={line} /> : <StatusSlot />}</div>
         {line?.kind !== "lost" && <SystemMetrics />}
       </div>
       <div className="bottom-right">

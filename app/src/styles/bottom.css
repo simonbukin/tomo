@@ -30,6 +30,7 @@
 .bottom-status { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
 .bottom-items, .bottom-metrics { display: flex; align-items: stretch; flex: none; min-width: 0; overflow: hidden; }
 .bottom-metrics { justify-content: flex-end; }
+.bottom-items:empty { display: none; }
 
 .bottom-status .glyph-complete { color: var(--success); }
 
@@ -83,7 +84,7 @@
 .diag-actions { display: flex; justify-content: flex-end; margin-top: var(--sp-2); }
 .diagnostics-dialog { display: grid; gap: var(--sp-2); max-height: 60vh; overflow: auto; overscroll-behavior: contain; font-size: var(--fs-1); }
 
-.frame-meter { display: inline-flex; align-items: center; height: var(--u); padding: 0 var(--sp-2); border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.frame-meter { display: inline-flex; align-items: center; align-self: stretch; height: auto; padding: 0 var(--sp-2); border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .frame-meter:hover .num { color: var(--fg); }
 
 [data-look="herdr"] .app { --status-h: 34px; }
