@@ -212,7 +212,7 @@ export function CreateWorktree({ close, prefill, machine }: { close: () => void;
   return (
     <>
       <div className="dialog-title-row">
-        <DialogTitle>New worktree</DialogTitle>
+        <DialogTitle>New worktree in</DialogTitle>
         <select aria-label="Repository" className="title-picker" value={repo} onChange={(e) => setRepo(e.target.value)}>
           {repos.map((x) => (
             <option key={x.id} value={x.id}>
@@ -229,7 +229,7 @@ export function CreateWorktree({ close, prefill, machine }: { close: () => void;
           value={branch}
           items={branches.map((b) => b.name)}
           detail={(name) => branchPlan(name, branches).chip}
-          placeholder={`${r?.branch_prefix ?? ""}<name>`}
+          placeholder={`${r?.branch_prefix ?? ""}branch-name`}
           empty="No branch matches"
           onValueChange={setBranch}
           onSelect={setBranch}
