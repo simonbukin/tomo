@@ -1,5 +1,4 @@
 import { IconButton } from "../components/ui";
-import { SidebarToggle } from "./TopStrip";
 import { railSectionsFor, sectionMarkers } from "../rail";
 import { getState, setUi, useStore } from "../store";
 import type { RightSection, Worktree } from "../types";
@@ -16,9 +15,7 @@ export function RightRail({ worktree: w }: { worktree: Worktree }) {
   const markers = useStore((s) => sectionMarkers(s, w));
   return (
     <nav className="rail rail-right" aria-label="Right panel">
-      <div className="column-head rail-head" data-tauri-drag-region>
-        <SidebarToggle side="right" mode="minimal" />
-      </div>
+      <div className="column-head rail-head" data-tauri-drag-region />
       {sections.map(({ id, label, icon: Icon }) => {
         const marker = markers[id];
         return (

@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "tauri": "tauri",
     "test": "vitest run",
-    "gen:schemas": "node scripts/gen-schemas.mjs"
+    "gen:schemas": "node scripts/gen-schemas.mjs",
+    "screens": "VITE_SCREENS=1 vite build --base ./ --outDir dist-screens --emptyOutDir && mv dist-screens/index.html dist-screens/app.html && cp screens/index.html dist-screens/screens.html"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.11.4",
