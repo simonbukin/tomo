@@ -24,13 +24,26 @@ export function SidebarToggle({ side, mode }: { side: Side; mode: SidebarMode })
   const id = side === "left" ? "toggle_left_sidebar" : "toggle_right_sidebar";
   const Icon = TOGGLE_ICON[side][mode];
   return (
-    <IconButton label={side === "left" ? "Toggle sidebar" : "Toggle right panel"} shortcut={shortcut(id)} className="side-toggle" data-mode={mode} onClick={() => runAction(id, "button")}>
+    <IconButton label={side === "left" ? "Toggle sidebar" : "Toggle right panel"} shortcut={shortcut(id)} className={`side-toggle window-toggle window-toggle-${side}`} data-mode={mode} onClick={() => runAction(id, "button")}>
       <Icon className="icon" />
     </IconButton>
   );
 }
 
-/** The open sidebar's head row: the traffic-light space, the Tomo mark, and the sidebar control. */
+/**
+ * The two panel controls, pinned to the window so they never move: the left one just after the traffic lights, the
+ * right one in the top right corner while a space shows. The column heads leave room for them in every mode.
+ */
+export function WindowToggles({ layout, right }: { layout: ShellLayout; right: boolean }) {
+  return (
+    <>
+      <SidebarToggle side="left" mode={layout.left} />
+      {right && <SidebarToggle side="right" mode={layout.right} />}
+    </>
+  );
+}
+
+/** The open sidebar's head row: the room for the traffic lights and the sidebar control, then the Tomo mark. */
 export function SidebarHead() {
   const shortcut = useShortcuts();
   return (
@@ -39,21 +52,19 @@ export function SidebarHead() {
         <Mark size={15} />
         <Wordmark height={13} />
       </button>
-      <SidebarToggle side="left" mode="open" />
     </div>
   );
 }
 
 /**
  * The center column's head row. A space's head holds who, the tabs and the actions in one row; Home's holds its
- * name and the New menu; another view, its title. When the sidebar is closed, the row starts past the traffic
- * lights and carries the sidebar control; a rail keeps its control in its own column.
+ * name and the New menu; another view, its title. The row starts past the traffic lights and the left panel control
+ * when the sidebar is not open, and ends before the right control when no right column holds it.
  */
 export function CenterHead({ worktree, layout }: { worktree: Worktree | null; layout: ShellLayout }) {
   const view = useStore((s) => s.ui.view);
   return (
     <header className="column-head center-head" data-left={layout.left} data-view={worktree ? "space" : view} data-tauri-drag-region>
-      {layout.left === "closed" && <SidebarToggle side="left" mode="closed" />}
       {worktree ? (
         <WorktreeHeader worktree={worktree} sidebarOpen={layout.left !== "closed"} />
       ) : (
@@ -62,7 +73,6 @@ export function CenterHead({ worktree, layout }: { worktree: Worktree | null; la
         </span>
       )}
       {!worktree && view === "home" && <NewMenu className="center-new" />}
-      {worktree && <SidebarToggle side="right" mode={layout.right} />}
     </header>
   );
 }

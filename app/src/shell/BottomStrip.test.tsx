@@ -45,10 +45,10 @@ describe("bottom strip", () => {
     expect(screen.queryByText(/GPU/)).toBeNull();
   });
 
-  it("under a rail, holds only the sidebar control in a cell one rail wide", () => {
+  it("under a rail, keeps its left cell one rail wide and empty", () => {
     const { container } = show("minimal");
     expect(container.querySelector(".bottom-strip")).toHaveAttribute("data-left", "minimal");
-    expect([...container.querySelectorAll(".bottom-left button")].map((b) => b.getAttribute("aria-label"))).toEqual(["Toggle sidebar"]);
+    expect(container.querySelectorAll(".bottom-left button")).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
   });
 

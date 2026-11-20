@@ -28,16 +28,20 @@
 :root[data-fullscreen] .app { --traffic-inset: var(--inset); }
 
 .column-head { display: flex; align-items: stretch; flex: none; height: var(--head-h); min-width: 0; box-shadow: inset 0 -1px 0 var(--line); background: var(--chrome); }
-.column-head .side-toggle { flex: none; }
-.side-head { padding-left: var(--traffic-inset); }
+/* The panel controls are pinned to the window (WindowToggles); every head leaves room for them, so nothing moves
+   when a sidebar opens, becomes a rail or closes. */
+.app { --toggle-room: calc(var(--traffic-inset) + 28px + var(--sp-2)); }
+.window-toggle.btn-icon { position: fixed; top: calc((var(--head-h) - 28px) / 2); z-index: var(--z-toggle, 5); width: 28px; height: 28px; border-radius: var(--control-radius, var(--radius-sm)); }
+.window-toggle-left.btn-icon { left: var(--traffic-inset); }
+.window-toggle-right.btn-icon { right: var(--sp-2); }
+.side-head { padding-left: var(--toggle-room); }
 .side-head .top-brand { margin-inline: auto; }
 .top-brand { display: inline-flex; align-items: center; gap: 6px; flex: none; height: var(--head-h); padding: 0 var(--sp-2); background: none; color: var(--fg); font-weight: 700; }
 .top-brand:hover { background: var(--bg-2); }
-.center-head { padding-left: max(0px, calc(var(--traffic-inset) - var(--left-col))); }
+.center-head { padding-left: max(0px, calc(var(--toggle-room) - var(--left-col))); }
+.app[data-right-toggle] .center-head { padding-right: max(0px, calc(28px + 2 * var(--sp-2) - var(--right-col))); }
 .center-title { display: flex; align-items: center; padding: 0 var(--inset); font-size: var(--fs-3); font-weight: 700; color: var(--fg); }
-.center-head .side-toggle + .center-title, .center-head .side-toggle + .wt-header { box-shadow: inset 1px 0 0 var(--line); }
 .inspector-head .inspector-title { display: flex; align-items: center; flex: 1; min-width: 0; padding: 0 var(--inset); font-size: var(--fs-1); color: var(--fg-2); }
-.inspector-head .side-toggle { box-shadow: inset 1px 0 0 var(--line); }
 
 
 .center { grid-area: center; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
@@ -53,8 +57,6 @@
 .actionbar { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
 .actionbar .action-btn { gap: var(--sp-2); height: var(--tab-h); padding: 0 var(--sp-3); border-radius: var(--control-radius, var(--radius-sm)); font-size: var(--fs-1); font-weight: 400; }
 .actionbar .btn-icon { width: 30px; height: 30px; border-radius: var(--tab-radius); }
-.center-head > .side-toggle { align-self: center; width: 30px; height: 30px; border-radius: var(--tab-radius); }
-.center-head > .side-toggle:last-child { margin-left: 2px; margin-right: var(--sp-2); }
 .center-head .center-new { align-self: center; width: 30px; height: 30px; margin-left: auto; margin-right: var(--sp-2); border-radius: var(--tab-radius); }
 .action-slot { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 11px; height: 11px; color: var(--fg-3); }
 .action-slot .icon { width: 11px; height: 11px; }
@@ -64,7 +66,6 @@
 .action-live { display: inline-flex; color: var(--fg-2); margin-left: 1px; }
 .action-live .icon { width: 11px; height: 11px; }
 
-[data-look="herdr"] .center-head .side-toggle + :is(.center-title, .wt-header) { box-shadow: none; }
 [data-look="herdr"] .center-title { padding-left: var(--inset); font-size: var(--fs-2); }
 [data-look="herdr"] .actionbar .action-btn { height: 28px; background: var(--tint); font-size: var(--fs-2); }
 [data-look="herdr"] .actionbar .action-btn:hover { background: color-mix(in srgb, var(--fg) 13%, transparent); }
