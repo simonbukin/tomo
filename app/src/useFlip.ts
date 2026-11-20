@@ -12,11 +12,12 @@ interface Box {
 const SHUT = "inset(0 0 100% 0)";
 const OPEN = "inset(0 0 0 0)";
 
-const MOVE = "flip-move";
+/** The id of a slide that moves an item to its new place. Other motion, such as the selection block, can follow it. */
+export const FLIP_MOVE = "flip-move";
 
 /** Stops a slide that is still running and returns where it had got to, so the next slide starts there. */
 function settle(node: HTMLElement): { x: number; y: number } {
-  const running = node.getAnimations?.().filter((a) => a.id === MOVE) ?? [];
+  const running = node.getAnimations?.().filter((a) => a.id === FLIP_MOVE) ?? [];
   if (!running.length) return { x: 0, y: 0 };
   const m = new DOMMatrixReadOnly(getComputedStyle(node).transform);
   running.forEach((a) => a.cancel());
@@ -115,7 +116,7 @@ export function useFlip(ref: React.RefObject<HTMLElement | null>, deps?: unknown
       const dx = (d?.dx ?? 0) + o.x;
       const dy = (d?.dy ?? 0) + o.y;
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
-      box.node.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { ...timing, id: MOVE });
+      box.node.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { ...timing, id: FLIP_MOVE });
     }
   }, deps);
   useLayoutEffect(() => () => ghosts.current.forEach((run) => run.cancel()), []);
