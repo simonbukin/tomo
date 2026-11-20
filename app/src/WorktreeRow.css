@@ -14,8 +14,8 @@
   grid-template-columns: 22px minmax(0, 1fr) minmax(44px, auto);
   column-gap: 12px;
   align-items: start;
-  min-height: 44px;
-  padding: 8px 10px;
+  min-height: 42px;
+  padding: 10px;
   border-radius: var(--row-radius);
   font-size: var(--fs-2);
   cursor: pointer;
