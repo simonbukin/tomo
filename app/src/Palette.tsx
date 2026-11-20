@@ -6,7 +6,7 @@ import { Dialog, DialogContent } from "./components/ui";
 import { useGlide } from "./glide";
 import { playMask } from "./glyphMaskPlay";
 import { rankEntries, remembered, type Lead, type PaletteEntry } from "./paletteModel";
-import { fileEntries, hitEntry, localGroups, openingGroups } from "./paletteSources";
+import { closedEntries, fileEntries, hitEntry, localGroups, openingGroups } from "./paletteSources";
 import { ago } from "./previewModel";
 import { ProcessIcon } from "./ProcessIcon";
 import { fsEntrySchema } from "./schemas";
@@ -133,12 +133,21 @@ interface Frame {
   title: string;
   lead?: Lead;
   entries: PaletteEntry[];
+  /** What an empty list says, before any filter. */
+  none?: string;
+  placeholder?: string;
 }
+
+const CLOSED_TITLE = "Closed spaces";
 
 const DAEMON_GROUPS: readonly string[] = SOURCES.all;
 
 const placeholderOf = (scope: Scope): string =>
   scope === "all" ? "Search spaces, commands, files, sessions" : scope === "terminal" ? "Search terminal output" : `Search ${scopeTitle(scope).toLowerCase()}`;
+
+function frameEmpty(frame: Frame, text: string): ReactNode {
+  return <p className="palette-empty-line">{text ? `No matches for "${text}"` : (frame.none ?? "Nothing here")}</p>;
+}
 
 function emptyText(scope: Scope, text: string, busy: boolean): ReactNode {
   if (scope === "terminal" && text.length < CONTENT_MIN) return <p className="palette-empty-line">Keep typing, terminal search starts at {CONTENT_MIN}</p>;
@@ -196,7 +205,7 @@ export function Palette() {
   const index = Math.max(0, rows.findIndex((r) => r.key === selected));
   const busy = searching && !short && text !== "" && SOURCES[scope].some((source) => !results[source]?.done);
   const count = resultCount(groups);
-  const empty = rows.length === 0 ? emptyText(scope, text, busy) : null;
+  const empty = rows.length === 0 ? (top ? frameEmpty(top, text) : emptyText(scope, text, busy)) : null;
   const nothing = searching && rows.length === 0 && !busy && text !== "";
 
   useEffect(() => {
@@ -204,7 +213,7 @@ export function Palette() {
     setQuery("");
     setScope(open === "files" ? "files" : "all");
     setSelected(null);
-    setStack([]);
+    setStack(typeof open === "object" ? [{ title: CLOSED_TITLE, entries: closedEntries(getState(), open.closedOn), none: "No closed spaces. A space closes when its last tab does.", placeholder: "Filter by name, branch or repo" }] : []);
     setExpanded([]);
   }, [open]);
 
@@ -305,7 +314,7 @@ export function Palette() {
             ref={inputRef}
             value={query}
             aria-label="Search commands"
-            placeholder={top ? "Actions" : placeholderOf(scope)}
+            placeholder={top ? (top.placeholder ?? "Actions") : placeholderOf(scope)}
             onChange={(e) => onInput(e.target.value)}
             onKeyDown={onKey}
             spellCheck={false}

@@ -1,5 +1,6 @@
 import { rpcParsed } from "./api";
 import { openWorktree } from "./actions";
+import { openPalette } from "./paletteSources";
 import { worktreeSchema } from "./schemas";
 import { machineOf } from "./spaces";
 import { failToast, getState, setState, type State } from "./store";
@@ -27,7 +28,7 @@ export async function newSpace(machine: string | null = lookedAtMachine(getState
 }
 
 /** Opens the list of closed spaces of a machine, to open one again. */
-export const openReopenSpaces = (machine: string | null = null): void => setState({ dialog: { kind: "reopen-space", machine } });
+export const openReopenSpaces = (machine: string | null = null): void => openPalette({ closedOn: machine });
 
 /** Opens the agent sessions of a machine that Tomo does not run, to resume one in a space. */
 export const openImportSessions = (machine: string | null = null): void => setState({ dialog: { kind: "import-session", machine } });

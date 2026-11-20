@@ -11,8 +11,8 @@ import { needsContextOf, needsYouOf, spaceNeed } from "./needsYou";
 import { question } from "./rowModel";
 import type { LocalGroup, Scope } from "./searchModel";
 import { chordFor, effectiveBindings } from "./shortcuts";
-import { machineOf } from "./spaces";
-import { agentsOf, getState, repoName, setState, setUi, visibleRepos, type State } from "./store";
+import { closedSpaces, machineOf } from "./spaces";
+import { agentsOf, getState, repoName, setState, setUi, visibleRepos, type PaletteStart, type State } from "./store";
 import { KIND_LABEL, type FsEntry, type Worktree } from "./types";
 import type { SearchHit } from "./generated";
 
@@ -201,7 +201,21 @@ export function localGroups(s: State, scope: Scope): LocalGroup[] {
   return [{ id: "spaces", label: "Spaces", entries: placeEntries(s) }, commands, ...addons];
 }
 
-export function openPalette(start: true | "files" = true): void {
+/** A machine's closed spaces, the most recently used first; picking one opens it again. */
+export function closedEntries(s: State, machine: string | null): PaletteEntry[] {
+  return closedSpaces(s.worktrees.filter((w) => machineOf(w.id) === machine)).map((w) => ({
+    key: `closed:${w.id}`,
+    label: w.name,
+    sub: w.branch ?? undefined,
+    subMono: true,
+    hint: [repoName(s, w.repo_id), w.branch, ...w.metadata.tags.map((t) => `#${t}`)].filter(Boolean).join(" "),
+    lead: { kind: "space", id: w.id, name: w.name },
+    at: w.last_active_ms ?? undefined,
+    run: () => void openWorktree(w.id),
+  }));
+}
+
+export function openPalette(start: true | PaletteStart = true): void {
   track("palette.opened");
   setUi({});
   setState({ paletteOpen: start });

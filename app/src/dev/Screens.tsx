@@ -37,7 +37,7 @@ const SCREENS: Screen[] = [
   { id: "shortcuts", label: "Shortcuts", group: "Overlays", show: () => ({ shortcutsOpen: true }) },
   { id: "new-worktree", label: "New worktree", group: "Dialogs", show: () => dialog({ kind: "create-worktree", repoId: "tomo" }) },
   { id: "add-repo", label: "Add repo", group: "Dialogs", show: () => dialog({ kind: "add-repo" }) },
-  { id: "reopen", label: "Reopen space", group: "Dialogs", show: () => dialog({ kind: "reopen-space" }) },
+  { id: "reopen", label: "Reopen space", group: "Overlays", show: () => ({ paletteOpen: { closedOn: null } }) },
   { id: "confirm", label: "Confirm", group: "Dialogs", show: () => dialog({ kind: "confirm", title: "Archive Higashiura?", body: "The branch and its commits stay. The worktree folder and its tabs close.", confirmLabel: "Archive", destructive: true, onConfirm: () => {} }) },
   { id: "diagnostics", label: "Diagnostics", group: "Dialogs", show: () => dialog({ kind: "diagnostics" }) },
 ];

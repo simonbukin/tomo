@@ -53,6 +53,9 @@ const SPACES: Worktree[] = [
   space("scratch", null, "scratch", null, { last_active_ms: NOW - 3 * 60 * MIN }),
   space("jimbo/oita", TOMO, "Ōita", "feat/linux-units", { last_active_ms: NOW - 12 * MIN }),
   space("jimbo/beppu", TOMO, "Beppu", "feat/remote-echo", { last_active_ms: NOW - DAY }),
+  space("kumejima", TOMO, "Kumejima", "you/tab-trail-marks", { tab_count: 0, last_active_ms: NOW - 2 * DAY }),
+  space("hachijo", NOTES, "Hachijō", "you/release-notes", { tab_count: 0, last_active_ms: NOW - 5 * DAY, metadata: { display_name: null, tags: ["docs"] } }),
+  space("izu", null, "izu", null, { tab_count: 0, last_active_ms: NOW - 9 * DAY }),
 ];
 
 const agent = (worktreeId: string, kind: AgentKind, state: AgentState, patch: Partial<AgentPresence> = {}): AgentPresence => ({

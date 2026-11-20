@@ -147,10 +147,6 @@ label:has(> input[type="checkbox"]), input[type="checkbox"] { cursor: pointer; }
 .field-note { margin-top: 0; margin-bottom: 0; font-size: var(--fs-0); color: var(--fg-3); }
 .reopen-list > .field-note { margin: 0; padding: var(--sp-2); }
 .reopen-list { display: flex; flex-direction: column; max-height: 320px; overflow: auto; box-shadow: inset 0 0 0 1px var(--line); }
-.reopen-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--sp-2); justify-content: stretch; height: var(--u); padding: 0 var(--sp-2); border-radius: 0; text-align: left; font-weight: 400; }
-.reopen-row + .reopen-row { box-shadow: inset 0 1px 0 var(--line); }
-.reopen-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
-.reopen-where, .reopen-branch { font-size: var(--fs-0); color: var(--fg-3); }
 .import-list { max-height: 392px; }
 .import-group { display: flex; flex-direction: column; }
 .import-group + .import-group { box-shadow: inset 0 1px 0 var(--line-strong); }

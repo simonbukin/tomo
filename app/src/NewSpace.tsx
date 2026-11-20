@@ -7,48 +7,8 @@ import { ProcessIcon } from "./ProcessIcon";
 import { ago } from "./previewModel";
 import { scannedSessionSchema, spaceImportedSchema } from "./schemas";
 import { agentName, chosenSession, filterSessions, groupByFolder, importableRows, moveSelection, sessionKey, splitFolder } from "./sessionImport";
-import { closedSpaces, machineOf } from "./spaces";
 import { InlineError } from "./states";
-import { useStore } from "./store";
-import type { ScannedSession, SpaceImported, Worktree } from "./types";
-
-/** The closed spaces of a machine, newest first; Return opens the first match. */
-export function ReopenSpaces({ close, machine }: { close: () => void; machine: string | null }) {
-  const all = useStore((s) => s.worktrees);
-  const worktrees = useMemo(() => all.filter((w) => machineOf(w.id) === machine), [all, machine]);
-  const repos = useStore((s) => s.repos);
-  const [query, setQuery] = useState("");
-  const closed = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return closedSpaces(worktrees).filter((w) => !q || w.name.toLowerCase().includes(q) || (w.branch ?? "").toLowerCase().includes(q)).slice(0, 50);
-  }, [worktrees, query]);
-  const open = (w: Worktree) => {
-    close();
-    void openWorktree(w.id);
-  };
-  const where = (w: Worktree) => (w.kind === "loose" ? "space" : (repos.find((r) => r.id === w.repo_id)?.name ?? ""));
-  return (
-    <>
-      <DialogTitle>Reopen a space</DialogTitle>
-      <input autoFocus value={query} placeholder="Filter by name or branch" onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && closed[0] && open(closed[0])} />
-      <div className="reopen-list" role="listbox" aria-label="Closed spaces">
-        {closed.length === 0 && <p className="field-note">No closed space matches.</p>}
-        {closed.map((w) => (
-          <button key={w.id} type="button" role="option" aria-selected={false} className="reopen-row" onClick={() => open(w)}>
-            <span className="reopen-name">{w.name}</span>
-            <span className="reopen-where">{where(w)}</span>
-            {w.kind === "worktree" && <span className="reopen-branch mono">{w.branch}</span>}
-          </button>
-        ))}
-      </div>
-      <DialogActions>
-        <Button variant="ghost" onClick={close}>
-          Cancel
-        </Button>
-      </DialogActions>
-    </>
-  );
-}
+import type { ScannedSession, SpaceImported } from "./types";
 
 const SCAN_LIMIT = 300;
 
