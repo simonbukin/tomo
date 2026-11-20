@@ -5,7 +5,7 @@
  */
 
 .sidebar { grid-area: left; display: flex; flex-direction: column; background: var(--chrome); border-right: 1px solid var(--line); overflow: hidden; }
-.sidebar-scroll { position: relative; overflow-y: auto; flex: 1; }
+.sidebar-scroll { position: relative; overflow-y: auto; scrollbar-gutter: stable; flex: 1; }
 .sidebar-list { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 4px 10px 12px; }
 .sidebar-list > .glide { border-radius: var(--row-radius); }
 .sidebar-list > .glide[data-ready] { transition-duration: var(--dur-select), var(--dur-select), var(--dur-select), var(--dur-fast); }
@@ -40,7 +40,7 @@
 .group-clear:hover { background: var(--bg-2); color: var(--fg); }
 
 /* The rows of a group fold with an eased height: open slower than they close. */
-.group-body { display: flex; flex-direction: column; gap: 2px; padding-top: 2px; height: var(--collapsible-panel-height); transition: height var(--dur-open) var(--ease-out); }
+.group-body { display: flex; flex-direction: column; gap: 2px; padding-top: 2px; overflow: hidden; height: var(--collapsible-panel-height); transition: height var(--dur-open) var(--ease-out); }
 .group-body[data-starting-style] { height: 0; }
 .group-body[data-ending-style] { height: 0; transition: height var(--dur-select) var(--ease-in); }
 .side-group > section { display: flex; flex-direction: column; }
