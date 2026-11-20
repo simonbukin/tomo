@@ -229,7 +229,7 @@ commented copy when the file is missing.
 | `scrollback_lines`    | `10000`                                   | xterm scrollback                        |
 | `max_panes_per_tab`   | gone                                      | A tab holds one terminal, so a split or a spawn opens a new tab. A value above 1 gives a warning |
 | `sleep_after_minutes` | `60`                                      | An idle agent sleeps after this many minutes. `0` turns sleeping off. See [sleeping-agents.md](sleeping-agents.md) |
-| `[theme]`             | `name = "system"`, slab light and dark | Base theme, `light`/`dark` for system mode, and color overrides. See [theming.md](theming.md) |
+| `[theme]`             | `name = "catppuccin-frappe"`, slab light and Frappé for system | Base theme, `light`/`dark` for system mode, and color overrides. See [theming.md](theming.md) |
 | `[terminal]`          | `font_family = "CommitMono, Menlo, monospace"`, `font_size = 13` | Terminal font. The older top-level `font_family`, `font_size`, and `theme = "dark"` still work |
 | `[notifications]`     | `desktop = true`, `sounds = false`, `dock_badge = true` | Desktop notifications, rare sounds and the dock badge |
 | `[keybindings]`       | see below                                 | Overrides merge with the defaults       |
