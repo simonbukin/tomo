@@ -3,7 +3,7 @@ import { openWorktree } from "./actions";
 import { openPalette } from "./paletteSources";
 import { worktreeSchema } from "./schemas";
 import { machineOf } from "./spaces";
-import { failToast, getState, setState, type State } from "./store";
+import { failToast, getState, setState, setUi, type StartAt, type State } from "./store";
 import type { Worktree } from "./types";
 
 /** The machine the window looks at: the one of the open space, else this Mac. */
@@ -25,6 +25,15 @@ export async function newSpace(machine: string | null = lookedAtMachine(getState
   } catch (e) {
     failToast(machine ? `No new space on ${machine}` : "No new space")(e);
   }
+}
+
+/**
+ * ⌘N and the New menu: the Start in screen, which asks where the new space starts and what runs there. `repoId` opens
+ * it at a new branch in that repo; Esc there makes a plain space on `machine`.
+ */
+export function openStartIn(at: StartAt = {}): void {
+  setState({ startAt: { machine: lookedAtMachine(getState()), ...at } });
+  setUi({ view: "start" });
 }
 
 /** Opens the list of closed spaces of a machine, to open one again. */

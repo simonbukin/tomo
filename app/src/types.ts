@@ -116,6 +116,8 @@ export interface UiState {
   paletteRecent: string[];
   /** The last time a person had Home in front of them, or had the window focused. The "since you left" summary starts here. */
   homeSeenMs: number | null;
+  /** What the Start in screen starts in a new space: the last choice made there. */
+  startWith: StartWith;
 }
 
 /** A property of a space that Home filters on. */
@@ -165,3 +167,7 @@ export interface HomeOptions {
 export type Frame = { seq: number; event: string; data?: unknown };
 
 export const KIND_LABEL: Record<AgentKind, string> = { claude: "Claude", codex: "Codex", pi: "Pi", opencode: "OpenCode" };
+
+/** What a new space starts with: a plain terminal, or one agent. */
+export type StartWith = "terminal" | AgentKind;
+export const START_WITH: readonly StartWith[] = ["terminal", "claude", "codex", "opencode", "pi"];

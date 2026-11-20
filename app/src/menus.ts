@@ -1,4 +1,5 @@
 import { archiveWorktree, bulkAddTag, bulkArchive, bulkPromptTags, bulkRestore, closeOtherTabs, closePane, closeSpace, closeTab, copyText, killPaneTree, newTabIn, openExternalFor, openExternalUrl, openWorktree, promptMetadata, removeRepo, renamePane, restoreWorktree, setKeepAwake, setMetadata, setPinned, setRepoHidden, spawnAgent, wakePane } from "./actions";
+import { openStartIn } from "./spaceOpeners";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { Archive, ArchiveRestore, ArrowRight, Check, Copy, ExternalLink, Folder, Pencil, Pin, PinOff, Plus, Tag, Terminal, X, type LucideIcon } from "lucide-react";
 import { createElement, type ReactNode } from "react";
@@ -14,7 +15,7 @@ import { shownPane } from "./layoutModel";
 import type { MenuItem } from "./components/ui";
 import { ProcessIcon } from "./ProcessIcon";
 import { chordFor, effectiveBindings } from "./shortcuts";
-import { clearSelection, failToast, getState, paneIds, setState, setUi, type State } from "./store";
+import { clearSelection, failToast, getState, paneIds, setUi, type State } from "./store";
 import type { AgentKind, Id, Pane, Repo, Tab, Worktree } from "./types";
 
 const sep: MenuItem = { separator: true };
@@ -188,7 +189,7 @@ export function repoMenu(r: Repo, s: State = getState()): MenuItem[] {
   const hidden = s.ui.hiddenRepos.includes(r.id);
   const machine = machineOf(r.id);
   return [
-    { label: "New worktree…", icon: icon(Plus), run: () => setState({ dialog: { kind: "create-worktree", repoId: r.id } }) },
+    { label: "New worktree…", icon: icon(Plus), run: () => openStartIn({ repoId: r.id }) },
     sep,
     ...(machine ? [] : [{ label: "Reveal in Finder", icon: icon(Folder), run: () => revealRepo(r) }]),
     { label: machine ? `Copy path on ${machine}` : "Copy path", icon: icon(Copy), run: () => copyText(r.path) },

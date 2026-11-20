@@ -1,0 +1,44 @@
+/* Start in: the screen a new space opens on. One field, the places under it, Start with and the keys at the foot,
+   all on one left edge. In herdr it is a card on the canvas like Home; in slab it sits flush. */
+.start { flex: 1; min-height: 0; overflow: auto; display: flex; justify-content: center; background: var(--bg); }
+[data-look="herdr"] .start { margin: var(--pane-pad); border-radius: var(--pane-radius); box-shadow: var(--pane-frame); }
+.start-inner { display: flex; flex-direction: column; gap: 4px; width: min(600px, calc(100% - 48px)); padding: 12vh 0 48px; }
+
+.start-field { display: flex; flex: none; box-sizing: border-box; cursor: text; align-items: center; gap: 10px; height: 46px; margin-bottom: 10px; padding: 0 14px; border-radius: var(--control-radius, var(--radius-sm)); background: color-mix(in srgb, var(--fg) 5%, var(--bg)); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--fg-3); }
+.start-field:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
+.start-field .icon { width: 16px; height: 16px; flex: none; }
+.start .start-field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; outline: 0; appearance: none; background: transparent; box-shadow: none; color: var(--fg); font: inherit; font-size: var(--fs-3); }
+.start .start-field input:focus, .start .start-field input:focus-visible { outline: 0; box-shadow: none; }
+.start .start-field input.mono { font-family: var(--mono); }
+.start-field input::placeholder { color: var(--fg-3); }
+.start-chip { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 26px; padding: 0 9px; border-radius: var(--control-radius, var(--radius-sm)); background: var(--bg-2); color: var(--fg); font-size: var(--fs-1); white-space: nowrap; }
+.start-chip .icon { width: 13px; height: 13px; }
+.start-prefix { flex: none; font-size: var(--fs-2); color: var(--fg-3); }
+.start-error { margin: 0 10px 6px; font-size: var(--fs-1); color: var(--danger); }
+
+.start-group { display: flex; flex-direction: column; gap: 2px; }
+.start-group-label { margin: 10px 10px 4px; font-size: var(--fs-0); color: var(--fg-3); }
+.start-row { display: grid; grid-template-columns: 22px auto minmax(0, 1fr) auto; align-items: center; column-gap: 12px; height: 38px; padding: 0 10px; border-radius: var(--row-radius); cursor: pointer; }
+.start-row[aria-selected="true"] { background: var(--select-bg); }
+.start-lead { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; color: var(--fg-2); }
+.start-lead-icon { width: 15px; height: 15px; }
+.start-label { font-size: var(--fs-2); color: var(--fg); white-space: nowrap; }
+.start-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-0); color: var(--fg-3); }
+.start-side { font-size: var(--fs-0); color: var(--fg-3); white-space: nowrap; }
+
+.start-foot { display: flex; flex-direction: column; gap: 14px; margin-top: 26px; padding: 20px 10px 0; box-shadow: inset 0 1px 0 var(--line); }
+.start-with { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.start-foot-label { font-size: var(--fs-1); color: var(--fg-3); }
+.start-seg { display: flex; gap: 4px; padding: 4px; border-radius: calc(var(--control-radius, var(--radius-sm)) + 3px); background: var(--chrome); }
+.start-seg-item { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 14px; border: 0; border-radius: var(--control-radius, var(--radius-sm)); background: transparent; color: var(--fg-2); font: inherit; font-size: var(--fs-1); cursor: pointer; }
+.start-seg-item .icon { width: 13px; height: 13px; }
+.start-seg-item[aria-checked="true"] { background: var(--bg-2); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.start-keys { display: flex; gap: 28px; font-size: var(--fs-0); color: var(--fg-3); }
+.start-keys kbd { margin-right: 8px; padding: 2px 7px; border-radius: 5px; background: var(--bg-2); color: var(--fg); font-family: inherit; }
+
+.start-busy { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 30vh; text-align: center; }
+.start-spin { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: start-spin 0.9s linear infinite; }
+@keyframes start-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .start-spin { animation: none; } }
+.start-busy-title { font-size: var(--fs-3); color: var(--fg); }
+.start-busy-note { font-size: var(--fs-1); color: var(--fg-3); }

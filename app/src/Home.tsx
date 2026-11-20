@@ -1,4 +1,5 @@
 import { ChevronDown, ListFilter, Plus, Search, SlidersHorizontal, Star, X } from "lucide-react";
+import { openStartIn } from "./spaceOpeners";
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { worktreeLinks } from "./addons";
@@ -192,7 +193,7 @@ export function Home() {
           <EmptyState title="No repositories yet." detail="Add a Git repository. Tomo finds its worktrees." action={<Button variant="default" onClick={() => setState({ dialog: { kind: "add-repo" } })}>Add repository</Button>} />
         </div>
       )}
-      {empty === "no-worktrees" && overview && <EmptyState title="No active spaces." action={<Button variant="default" onClick={() => setState({ dialog: { kind: "create-worktree" } })}>New worktree…</Button>} />}
+      {empty === "no-worktrees" && overview && <EmptyState title="No active spaces." action={<Button variant="default" onClick={() => openStartIn()}>New space</Button>} />}
       {empty !== "no-repos" && visible.length === 0 && !overview && <EmptyState title="No spaces match." action={<Button variant="link" onClick={() => set({ chips: [], query: "" })}>Clear filters</Button>} />}
       {visible.length > 0 && (o.layout === "board" ? <Board groups={groups} o={o} /> : <SpaceList groups={groups} o={o} set={set} />)}
       {overview && empty !== "no-repos" && <ReopenSection />}
