@@ -540,7 +540,7 @@ function InsightsSection() {
   );
 }
 
-const commandLabel = (id: string): string | undefined => allActions().find((a) => a.id === id)?.label;
+const commandLabel = (id: string): string | undefined => allActions({ withUnoffered: true }).find((a) => a.id === id)?.label.replace(/\.{3}$|…$/, "");
 
 function ConfigSection({ config, issues, path }: { config: Config; issues: ConfigIssue[]; path: string }) {
   const [request, setRequest] = useState("");
