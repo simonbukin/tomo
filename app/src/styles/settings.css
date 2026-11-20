@@ -4,8 +4,7 @@
 /* ---- the page: a section list on the left, the section on the right, a head row that names config.toml */
 .settings-page { display: grid; grid-template-columns: 230px minmax(0, 1fr); height: 100%; min-height: 0; background: var(--chrome); color: var(--fg); }
 .settings-side { display: flex; flex-direction: column; min-height: 0; box-shadow: inset -1px 0 0 var(--line); }
-.settings-side-head { display: flex; align-items: center; flex: none; height: 52px; padding: 0 20px; font-size: var(--fs-3); font-weight: 500; }
-.settings-nav { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 10px 10px; }
+.settings-nav { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 10px; }
 .settings-nav > .glide { border-radius: var(--row-radius); }
 .settings-nav > .glide[data-ready] { transition: transform var(--dur-select) var(--ease-out), height var(--dur-select) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
 .settings-tab { position: relative; z-index: 1; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 10px; justify-content: stretch; align-items: center; height: 32px; padding: 0 10px; border-radius: var(--row-radius); background: none; color: var(--fg-1); font-size: var(--fs-2); font-weight: 400; text-align: left; transition: color var(--dur-select) var(--ease-out); }
@@ -186,8 +185,9 @@
 .diag-empty { padding: 12px 14px; font-size: var(--fs-1); color: var(--fg-3); }
 
 /* ---- herdr: a card on the canvas, pill rows, round controls; dialogs drop their rules */
-[data-look="herdr"] .settings-page { margin: var(--pane-pad); height: calc(100% - 2 * var(--pane-pad)); overflow: hidden; border-radius: var(--pane-radius); box-shadow: var(--pane-frame); }
+[data-look="herdr"] .settings-page { margin: var(--pane-pad); height: calc(100% - 2 * var(--pane-pad)); overflow: hidden; background: var(--bg); border-radius: var(--pane-radius); box-shadow: var(--pane-frame); }
 [data-look="herdr"] .settings-nav > .glide { background: var(--tint); }
+[data-look="herdr"] .settings-page :is(.look-preview, .look-card-name, .theme-card-name) { background: var(--canvas); }
 [data-look="herdr"] .settings-tab[aria-current="page"], [data-look="herdr"] .settings-tab[aria-current="page"]:hover { background: none; color: var(--fg); }
 [data-look="herdr"] .settings-page .settings-body :is(input:not([type="checkbox"], [type="radio"], [type="color"]), select) { background-color: var(--bg); box-shadow: inset 0 0 0 1px var(--line-strong); }
 [data-look="herdr"] .settings-page .settings-body :is(input, select):focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
