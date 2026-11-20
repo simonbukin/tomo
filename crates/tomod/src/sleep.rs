@@ -476,11 +476,17 @@ pub fn send_input(daemon: &Arc<Daemon>, inner: &mut Inner, pane_id: &str, bytes:
 fn write_input(inner: &mut Inner, pane_id: &str, bytes: &[u8]) -> Result<(), RpcError> {
     let pane = inner.panes.get_mut(pane_id).ok_or_else(|| err(ErrorCode::NotFound, "pane not found"))?;
     let pty = pane.pty.clone().ok_or_else(|| err(ErrorCode::NotFound, "pane not live"))?;
+    let sent_line = draft_after(bytes) == Some(false);
     if let Some(draft) = draft_after(bytes) {
         pane.sleep.draft = draft;
         pane.sleep.input_at_ms = now_ms();
     }
-    pty.write(bytes).map_err(internal)
+    let worktree_id = pane.row.worktree_id.clone();
+    pty.write(bytes).map_err(internal)?;
+    if sent_line {
+        Daemon::touch(inner, &worktree_id);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

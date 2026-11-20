@@ -34,7 +34,7 @@ No table stores a branch name.
 | `state`          | —        | Unused. A value that is still there reads as a tag; the next write sets NULL |
 | `priority`       | —        | Unused since Phase 2.5; always written as NULL          |
 | `tags`           | A        | JSON array of strings; unparsable text reads as `[]`. No leading `#`, no duplicates |
-| `last_active_ms` | R        | Set when a worktree is opened or a pane is focused      |
+| `last_active_ms` | R        | Set by work: a new tab or pane, an agent state change, or a line sent to a pane. Opening a worktree or focusing a pane does not set it |
 | `first_seen_ms`  | C        | When discovery first saw the worktree                   |
 | `archived_at_ms` | C        | Set by `worktree archive`; NULL once the path exists again |
 | `archived_branch`| C        | Branch at archive time; used by `worktree restore`      |
