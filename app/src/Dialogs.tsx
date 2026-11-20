@@ -10,7 +10,7 @@ import { Button, Collapsible, CollapsiblePanel, CollapsibleTrigger, Combobox, Co
 import { AgentHooks } from "./Settings";
 import { DiagnosticsDialog } from "./shell/Diagnostics";
 import type { DiagTab } from "./shell/diagnosticsModel";
-import { ImportSession, ReopenSpaces } from "./NewSpace";
+import { ImportSession } from "./NewSpace";
 import { machineOf } from "./spaces";
 import { setState, showStatus, useStore, type Dialog as DialogSpec } from "./store";
 import type { Branch, WorktreePrefill } from "./types";
@@ -38,7 +38,6 @@ export function Dialogs() {
       <DialogContent width={WIDTH[shown.kind]} className={`dialog-${shown.kind}`}>
         {shown.kind === "add-repo" && <AddRepo close={close} />}
         {shown.kind === "create-worktree" && <CreateWorktree close={close} prefill={shown} />}
-        {shown.kind === "reopen-space" && <ReopenSpaces close={close} machine={shown.machine ?? null} />}
         {shown.kind === "import-session" && <ImportSession close={close} machine={shown.machine ?? null} />}
         {shown.kind === "prompt" && <Prompt close={close} title={shown.title} initial={shown.initial} placeholder={shown.placeholder} onSubmit={shown.onSubmit} />}
         {shown.kind === "integrations" && <IntegrationsDialog close={close} />}

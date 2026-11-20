@@ -93,3 +93,31 @@ describe("palette, just opened", () => {
     expect(optionLabels()).toEqual(["aogashima"]);
   });
 });
+
+describe("palette at closed spaces", () => {
+  const closed = { ...worktree, id: "w2", name: "kumejima", tab_count: 0, last_active_ms: 2 } as unknown as Worktree;
+  const open = { ...worktree, tab_count: 1 } as unknown as Worktree;
+  const archived = { ...worktree, id: "w3", name: "hachijo", tab_count: 0, archived_at_ms: 5 } as unknown as Worktree;
+  const openAtClosed = async (worktrees: Worktree[]) => {
+    const user = userEvent.setup();
+    act(() => setState({ worktrees }));
+    render(<Palette />);
+    act(() => setState({ paletteOpen: { closedOn: null } }));
+    const input = await screen.findByRole("textbox", { name: "Search commands" });
+    return { user, input };
+  };
+
+  it("lists only the closed spaces under one crumb, and Enter opens one again", async () => {
+    const { user, input } = await openAtClosed([open, closed, archived]);
+    expect(crumbs()).toEqual(["Closed spaces"]);
+    expect(optionLabels()).toEqual(["kumejima"]);
+    await user.type(input, "{Enter}");
+    expect(getState().paletteOpen).toBe(false);
+    expect(getState().ui.activeWorktreeId).toBe("w2");
+  });
+
+  it("says why the list is empty", async () => {
+    await openAtClosed([open]);
+    expect(screen.getByText("No closed spaces. A space closes when its last tab does.")).toBeInTheDocument();
+  });
+});

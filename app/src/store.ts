@@ -56,8 +56,8 @@ export interface State {
   daemonStatus: Status | null;
   /** The last `system_stats` sample. */
   system: SystemStats | null;
-  /** `files` opens the palette at the file list of the worktree on screen. */
-  paletteOpen: boolean | "files";
+  /** `files` opens the palette at the file list of the worktree on screen; `closedOn` at a machine's closed spaces. */
+  paletteOpen: boolean | PaletteStart;
   shortcutsOpen: boolean;
   dialog: Dialog | null;
   connectionNonce: number;
@@ -79,10 +79,11 @@ export interface State {
 /** A failed action of one space, shown on its row. `retry` runs the action again. */
 export type RowError = { op: string; message: string; retry?: () => void };
 
+export type PaletteStart = "files" | { closedOn: string | null };
+
 export type Dialog =
   | { kind: "add-repo" }
   | ({ kind: "create-worktree" } & WorktreePrefill)
-  | { kind: "reopen-space"; machine?: string | null }
   | { kind: "import-session"; machine?: string | null }
   | { kind: "confirm"; title: string; body: string; confirmLabel: string; destructive?: boolean; check?: string; onConfirm: (checked: boolean) => void }
   | { kind: "prompt"; title: string; initial: string; placeholder?: string; onSubmit: (value: string) => void }

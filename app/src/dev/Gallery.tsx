@@ -393,7 +393,6 @@ const MOTION: { label: string; run: () => void }[] = [
 /** Every dialog the app opens, so each one can be read in each theme. */
 const DIALOGS: { label: string; dialog: Dialog }[] = [
   { label: "import", dialog: { kind: "import-session" } },
-  { label: "reopen", dialog: { kind: "reopen-space" } },
   { label: "add repo", dialog: { kind: "add-repo" } },
   { label: "create worktree", dialog: { kind: "create-worktree" } },
   { label: "confirm", dialog: { kind: "confirm", title: "Close the tab?", body: "The shell in this tab stops.", confirmLabel: "Close", onConfirm: () => {} } },
