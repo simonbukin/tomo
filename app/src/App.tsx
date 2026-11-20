@@ -35,7 +35,7 @@ import { ResizeHandle } from "./shell/ResizeHandle";
 import { RightRail } from "./shell/RightRail";
 import { shellLayout } from "./shell/sidebarMode";
 import { ToastDock } from "./shell/ToastDock";
-import { CenterHead } from "./shell/TopStrip";
+import { CenterHead, WindowToggles } from "./shell/TopStrip";
 import { ShellLoading } from "./states";
 import { useWindowChrome, useWindowWidth } from "./windowChrome";
 import { useAgentSeen } from "./agentSeen";
@@ -188,7 +188,7 @@ export function ShellFrame() {
   const leftShown = useLinger(layout.left === "open");
   const rightShown = useLinger(layout.right === "open");
   return (
-    <div className="app" data-left={layout.left} data-right={layout.right} style={{ ["--left-col" as string]: `${layout.leftCol}px`, ["--right-col" as string]: `${layout.rightCol}px`, ["--left-open" as string]: `${ui.leftWidth}px`, ["--right-open" as string]: `${ui.rightWidth}px` }}>
+    <div className="app" data-left={layout.left} data-right={layout.right} data-right-toggle={showWorktree ? "" : undefined} style={{ ["--left-col" as string]: `${layout.leftCol}px`, ["--right-col" as string]: `${layout.rightCol}px`, ["--left-open" as string]: `${ui.leftWidth}px`, ["--right-open" as string]: `${ui.rightWidth}px` }}>
       {layout.left === "minimal" && <LeftRail />}
       <div className="shell-keep" hidden={!leftShown}>
         <Sidebar />
@@ -223,6 +223,7 @@ export function ShellFrame() {
       {builtins.map((a) => a.mount && <a.mount key={a.id} />)}
       <EditorHost />
       <BottomStrip left={layout.left} />
+      <WindowToggles layout={layout} right={!!showWorktree} />
       <ToastDock />
     </div>
   );

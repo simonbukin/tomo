@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getState, setState } from "../store";
@@ -9,7 +9,7 @@ vi.mock("../api", async (importOriginal) => ({ ...(await importOriginal<typeof i
 
 const { LeftRail } = await import("./LeftRail");
 const { RightRail } = await import("./RightRail");
-const { CenterHead, SidebarHead } = await import("./TopStrip");
+const { CenterHead, SidebarHead, WindowToggles } = await import("./TopStrip");
 
 const repo = { id: "r1", name: "acme", path: "/src/acme", exists: true, remote_url: null } as Repo;
 const wt = (id: string, name: string): Worktree => ({ id, name, repo_id: "r1", path: `/src/${name}`, branch: `feat/${name}`, head: "abc1234", detached: false, exists: true, archived_at_ms: null, archiving: false, kind: "worktree", tab_count: 1, is_main: false, git: null, metadata: { state: null, tags: [], project: null, display_name: null } }) as unknown as Worktree;
@@ -64,24 +64,34 @@ describe("minimal right rail", () => {
 });
 
 describe("column heads", () => {
-  it("goes Home from the mark and cycles the sidebar from the toggle", async () => {
+  it("goes Home from the mark, and the sidebar head holds no toggle of its own", async () => {
     const user = userEvent.setup();
     render(<SidebarHead />);
     await user.click(screen.getByRole("button", { name: "Home" }));
     expect(getState().ui.view).toBe("home");
+    expect(screen.queryByRole("button", { name: "Toggle sidebar" })).toBeNull();
+  });
+
+  it("pins one toggle per side to the window in every mode, and the right one only while a space shows", async () => {
+    const user = userEvent.setup();
+    const modes = ["open", "minimal", "closed"] as const;
+    for (const left of modes) {
+      const { unmount } = render(<WindowToggles layout={{ left, right: "open", leftCol: 0, rightCol: 0 }} right />);
+      expect(screen.getByRole("button", { name: "Toggle sidebar" })).toHaveClass("window-toggle-left");
+      expect(screen.getByRole("button", { name: "Toggle right panel" })).toHaveClass("window-toggle-right");
+      unmount();
+    }
+    render(<WindowToggles layout={{ left: "open", right: "closed", leftCol: 280, rightCol: 0 }} right={false} />);
+    expect(screen.queryByRole("button", { name: "Toggle right panel" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Toggle sidebar" }));
     expect(getState().ui.leftMode).toBe("minimal");
   });
 
-  it("carries the sidebar control in the center head only when the sidebar is closed", async () => {
-    const user = userEvent.setup();
+  it("holds no panel toggle in the center head in any mode", () => {
     setState({ ui: { ...getState().ui, view: "home", leftMode: "closed" } });
-    const { rerender } = render(<CenterHead worktree={null} layout={{ left: "closed", right: "closed", leftCol: 0, rightCol: 0 }} />);
+    render(<CenterHead worktree={null} layout={{ left: "closed", right: "closed", leftCol: 0, rightCol: 0 }} />);
     expect(screen.getByText("Home")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Toggle sidebar" })).toHaveAttribute("data-mode", "closed");
-    await user.click(screen.getByRole("button", { name: "Toggle sidebar" }));
-    expect(getState().ui.leftMode).toBe("open");
-    act(() => rerender(<CenterHead worktree={null} layout={{ left: "minimal", right: "closed", leftCol: 48, rightCol: 0 }} />));
-    expect(screen.queryByRole("button", { name: "Toggle sidebar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Toggle/ })).toBeNull();
   });
+
 });

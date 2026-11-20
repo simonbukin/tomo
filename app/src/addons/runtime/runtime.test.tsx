@@ -234,7 +234,7 @@ describe("a port of another machine", () => {
     vi.mocked(rpc).mockClear();
     render(<PortsSection worktree={there} />);
     const rows = [...document.querySelectorAll(".port-silent")];
-    expect(rows.map((r) => r.textContent)).toEqual(["5173Forwarded no serverStop"]);
+    expect(rows.map((r) => r.textContent)).toEqual(["5173Stop"]);
     fireEvent.click(screen.getByRole("button", { name: "Stop forward" }));
     expect(vi.mocked(rpc)).toHaveBeenCalledWith("port_unforward", { worktree_id: "studio/w2", port: 5173 });
     cleanup();

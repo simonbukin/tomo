@@ -143,7 +143,6 @@
 [data-look="herdr"] .space-avatar-badge { right: -3px; bottom: -3px; padding: 0; border-radius: 50%; background: var(--chrome); box-shadow: 0 0 0 2px var(--chrome); }
 
 /* ---- heads: one dark band. The space head, the tabs and the bottom bar have their herdr rules in layout.css and bottom.css. */
-[data-look="herdr"] .side-head .side-toggle { width: 28px; height: 28px; align-self: center; margin-right: calc(var(--row-inset) + var(--lead-pad) + var(--lead) / 2 - 14px); border-radius: var(--control-radius); }
 [data-look="herdr"] .top-brand { margin-block: 6px; height: 28px; border-radius: var(--control-radius); }
 
 /* ---- panes: cards on the canvas, a gap instead of a rule, the focused card framed in the accent */
@@ -253,7 +252,6 @@
 /* ---- the inspector: the sidebar grid again. A section head is a pill with its icon in the lead column and its
    chevron in the trail column, and the rows of a section start on the text edge at x=44. */
 [data-look="herdr"] .inspector-head .inspector-title { padding-left: calc(var(--row-inset) + var(--lead-pad)); font-family: var(--font-ui); font-size: 11.5px; font-weight: 500; color: var(--fg-3); }
-[data-look="herdr"] .inspector-head .side-toggle { width: 28px; height: 28px; align-self: center; margin-right: calc(var(--row-inset) + var(--lead-pad) + var(--lead) / 2 - 14px); border-radius: var(--control-radius); box-shadow: none; }
 [data-look="herdr"] .side-section { padding: 2px 0 6px; box-shadow: none; }
 [data-look="herdr"] .side-section > .section-label { height: 30px; gap: 4px; margin: 0 var(--row-inset); padding: 0 var(--lead-pad); border-radius: var(--row-radius); font-size: var(--fs-2); font-weight: 500; color: var(--fg-2); }
 [data-look="herdr"] .side-section > .section-label:hover { background: var(--tint-hover); color: var(--fg); }

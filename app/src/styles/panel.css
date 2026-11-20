@@ -74,6 +74,7 @@ button.panel-row:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(
 /* Ports: the number in green, what serves it, one action. The panel and the top bar draw the same row. */
 .port-row { display: flex; align-items: center; gap: var(--sp-3); height: var(--panel-row-h, 26px); font-size: var(--fs-1); color: var(--fg-1); }
 .port-number { flex: none; min-width: 34px; font-family: var(--mono); color: var(--success); font-variant-numeric: tabular-nums; }
+.port-number.port-idle { color: var(--fg-3); }
 .port-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .port-label { color: var(--fg); }
 .port-where { color: var(--fg-3); }
