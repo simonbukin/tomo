@@ -97,5 +97,23 @@ export function Screens() {
       window.removeEventListener("hashchange", apply);
     };
   }, [labReady]);
-  return <WindowLab />;
+  return (
+    <>
+      <WindowLab />
+      <TrafficLights />
+    </>
+  );
+}
+
+const LIGHTS = ["#ff5f57", "#febc2e", "#28c840"];
+
+/** The macOS window controls, drawn where the real ones sit, so a captured screen shows what the window shows. */
+function TrafficLights() {
+  return (
+    <div aria-hidden style={{ position: "fixed", top: "calc((var(--head-h) - 12px) / 2)", left: 13, zIndex: 9, display: "flex", gap: 8, pointerEvents: "none" }}>
+      {LIGHTS.map((c) => (
+        <span key={c} style={{ width: 12, height: 12, borderRadius: "50%", background: c, boxShadow: "inset 0 0 0 0.5px rgb(0 0 0 / 0.2)" }} />
+      ))}
+    </div>
+  );
 }

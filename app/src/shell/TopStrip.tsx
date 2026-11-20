@@ -31,8 +31,8 @@ export function SidebarToggle({ side, mode }: { side: Side; mode: SidebarMode })
 }
 
 /**
- * The two panel controls, pinned to the window so they never move: the left one just after the traffic lights, the
- * right one in the top right corner while a space shows. The column heads leave room for them in every mode.
+ * The two panel controls, on the window above the heads: the left one at the open sidebar's right edge, or just after
+ * the traffic lights when the sidebar is a rail or closed; the right one in the top right corner while a space shows.
  */
 export function WindowToggles({ layout, right }: { layout: ShellLayout; right: boolean }) {
   return (

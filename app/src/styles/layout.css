@@ -28,13 +28,13 @@
 :root[data-fullscreen] .app { --traffic-inset: var(--inset); }
 
 .column-head { display: flex; align-items: stretch; flex: none; height: var(--head-h); min-width: 0; box-shadow: inset 0 -1px 0 var(--line); background: var(--chrome); }
-/* The panel controls are pinned to the window (WindowToggles); every head leaves room for them, so nothing moves
-   when a sidebar opens, becomes a rail or closes. */
+/* The panel controls sit on the window (WindowToggles). The left one rides the open sidebar's right edge and rests
+   after the traffic lights when the sidebar is a rail or closed; the heads leave room for both in every mode. */
 .app { --toggle-room: calc(var(--traffic-inset) + 28px + var(--sp-2)); }
 .window-toggle.btn-icon { position: fixed; top: calc((var(--head-h) - 28px) / 2); z-index: var(--z-toggle, 5); width: 28px; height: 28px; border-radius: var(--control-radius, var(--radius-sm)); }
-.window-toggle-left.btn-icon { left: var(--traffic-inset); }
-.window-toggle-right.btn-icon { right: var(--sp-2); }
-.side-head { padding-left: var(--toggle-room); }
+.window-toggle-left.btn-icon { left: max(var(--traffic-inset), calc(var(--left-col) - 28px - 10px)); }
+.window-toggle-right.btn-icon { right: 10px; }
+.side-head { padding-left: var(--traffic-inset); padding-right: calc(28px + 10px); }
 .side-head .top-brand { margin-inline: auto; }
 .top-brand { display: inline-flex; align-items: center; gap: 6px; flex: none; height: var(--head-h); padding: 0 var(--sp-2); background: none; color: var(--fg); font-weight: 700; }
 .top-brand:hover { background: var(--bg-2); }
