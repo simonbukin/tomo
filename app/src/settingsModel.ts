@@ -1,5 +1,5 @@
 import { describeBinding } from "./keys";
-import type { ActivityEvent, AgentKind, Config, ConfigIssue, IntegrationStatus, Machine } from "./types";
+import type { AgentKind, Config, ConfigIssue, IntegrationStatus, Machine } from "./types";
 
 export const SETTINGS_SECTIONS = ["appearance", "notifications", "keyboard", "machines", "integrations", "insights", "config"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
@@ -100,37 +100,6 @@ const AGENT_NAME: Record<AgentKind, string> = { claude: "Claude Code", codex: "C
 export const AGENT_ORDER: readonly AgentKind[] = ["claude", "codex", "opencode", "pi"];
 
 export const agentName = (kind: AgentKind): string => AGENT_NAME[kind];
-
-/** Milliseconds each agent ran since `since`: from each `agent_started` in a pane to its `agent_exited`, or to now. */
-export function agentTime(events: readonly ActivityEvent[], since: number, now: number): Record<AgentKind, number> {
-  const zero: Record<AgentKind, number> = { claude: 0, codex: 0, opencode: 0, pi: 0 };
-  type Open = Record<string, { kind: AgentKind; from: number }>;
-  const ordered = events.filter((e) => e.agent_kind && e.pane_id && (e.kind === "agent_started" || e.kind === "agent_exited")).sort((a, b) => a.occurred_at_ms - b.occurred_at_ms);
-  const add = (total: Record<AgentKind, number>, kind: AgentKind, from: number, to: number) => ({ ...total, [kind]: total[kind] + Math.max(0, to - Math.max(from, since)) });
-  const { total, open } = ordered.reduce<{ total: Record<AgentKind, number>; open: Open }>(
-    (acc, e) => {
-      const pane = e.pane_id!;
-      const running = acc.open[pane];
-      if (e.kind === "agent_started") return running ? acc : { ...acc, open: { ...acc.open, [pane]: { kind: e.agent_kind!, from: e.occurred_at_ms } } };
-      if (!running) return acc;
-      const { [pane]: _closed, ...rest } = acc.open;
-      return { total: add(acc.total, running.kind, running.from, e.occurred_at_ms), open: rest };
-    },
-    { total: zero, open: {} },
-  );
-  return Object.values(open).reduce((t, o) => add(t, o.kind, o.from, now), total);
-}
-
-const HOUR = 3_600_000;
-
-/** `31h`, or `40m` under an hour. */
-export const hoursLabel = (ms: number): string => (ms >= HOUR ? `${Math.round(ms / HOUR)}h` : `${Math.max(1, Math.round(ms / 60_000))}m`);
-
-/** A sentence that names the agents with no time, or null when every agent ran. */
-export function unusedAgents(time: Readonly<Record<AgentKind, number>>): string | null {
-  const idle = AGENT_ORDER.filter((k) => time[k] === 0).map(agentName);
-  return idle.length ? `Not used this week: ${idle.join(", ")}.` : null;
-}
 
 export type Tone = "quiet" | "ok" | "warn" | "danger";
 
