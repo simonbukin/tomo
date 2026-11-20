@@ -24,9 +24,19 @@ const ui = (patch: Partial<State["ui"]>): Partial<State> => ({ ui: { ...getState
 const dialog = (d: Dialog): Partial<State> => ({ dialog: d });
 const SETTINGS_LABELS: Record<SettingsSection, string> = { appearance: "Appearance", notifications: "Notifications", keyboard: "Keyboard", machines: "Machines", integrations: "Integrations", insights: "Insights", config: "Config file" };
 
+/** A space made a moment ago, with no tab yet: the ground the "Start in" prototype is drawn on. */
+const newSpace = (): Partial<State> => {
+  const s = getState();
+  const base = s.worktrees.find((w) => w.kind === "loose");
+  if (!base) return {};
+  const fresh = { ...base, id: "new-space", name: "New space", path: "/Users/you", tab_count: 0, pane_count: 0, last_active_ms: Date.now() };
+  return { worktrees: [...s.worktrees, fresh], ...ui({ view: "worktree", activeWorktreeId: "new-space", rightMode: "closed" }) };
+};
+
 const SCREENS: Screen[] = [
   { id: "space", label: "Space", group: "Window", show: () => ui({ view: "worktree" }) },
   { id: "home", label: "Home", group: "Window", show: () => ui({ view: "home" }) },
+  { id: "new-space", label: "New space", group: "Window", show: newSpace },
   { id: "rail", label: "Sidebar as rail", group: "Window", show: () => ui({ view: "worktree", leftMode: "minimal" }) },
   { id: "rails", label: "Both as rails", group: "Window", show: () => ui({ view: "worktree", leftMode: "minimal", rightMode: "minimal" }) },
   { id: "bare", label: "Both sides closed", group: "Window", show: () => ui({ view: "worktree", leftMode: "closed", rightMode: "closed" }) },
