@@ -162,7 +162,31 @@ export const CLAUDE_OUT = [
   "",
 ].join("\r\n");
 
-const CONFIG = { shell: "/bin/zsh", font_family: "Menlo, monospace", font_size: 12, scrollback_lines: 1000, editor_command: ["zed", "{path}"], branch_prefix: "you/", keybindings: {}, agents: {}, hooks: [], notifications: { desktop: true, sounds: false, dock_badge: true }, sleep_after_minutes: 60, predictive_echo: "auto", theme: { name: "dusk", light: "slab-light", dark: "dusk", colors: {}, look: null } } as unknown as Config;
+/** The daemon's default bindings (crates/tomod/src/config.rs, default_keybindings), as a fresh config holds them. */
+const KEYBINDINGS = {
+  home: "mod+h",
+  palette: "mod+k",
+  settings: "mod+,",
+  next_attention: "mod+shift+a",
+  next_needs_you: "mod+j",
+  prev_worktree: "mod+shift+[",
+  next_worktree: "mod+shift+]",
+  new_tab: "mod+t",
+  new_space: "mod+n",
+  create_worktree: "mod+shift+n",
+  close_pane: "mod+w",
+  toggle_left_sidebar: "mod+b",
+  toggle_right_sidebar: "mod+shift+b",
+  next_tab: "mod+shift+right",
+  prev_tab: "mod+shift+left",
+  move_tab_left: "mod+alt+shift+left",
+  move_tab_right: "mod+alt+shift+right",
+  reopen_tab: "mod+shift+t",
+  open_file: "mod+p",
+  editor_save: "mod+s",
+};
+
+const CONFIG = { shell: "/bin/zsh", font_family: "Menlo, monospace", font_size: 12, scrollback_lines: 1000, editor_command: ["zed", "{path}"], branch_prefix: "you/", keybindings: KEYBINDINGS, agents: {}, hooks: [], notifications: { desktop: true, sounds: false, dock_badge: true }, sleep_after_minutes: 60, predictive_echo: "auto", theme: { name: "dusk", light: "slab-light", dark: "dusk", colors: {}, look: null } } as unknown as Config;
 
 function seed(): void {
   replaceActionSets(ACTION_SETS);
