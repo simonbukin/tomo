@@ -5,4 +5,3 @@ app/src-tauri/gen/
 *.log
 .DS_Store
 .claude/worktrees/
-/app/dist-screens/

@@ -3,7 +3,7 @@ import { getState, setState, type Dialog, type State } from "../store";
 import { applyTheme, resolveTheme, type Look } from "../theme";
 import { SETTINGS_SECTIONS, type SettingsSection } from "../settingsModel";
 import type { Config, ThemeFile } from "../types";
-import { WindowLab } from "./WindowLab";
+import { CLAUDE_OUT, WindowLab } from "./WindowLab";
 
 const THEME_CSS = import.meta.glob<string>("../../../crates/tomod/themes/*.css", { query: "?raw", import: "default", eager: true });
 
@@ -69,8 +69,7 @@ const menu = () => ({
 
 /**
  * Dev-only: one screen of the window, drawn by the real components from the window lab fixtures. Open the dev server
- * with `#screen?screen=settings-appearance&theme=dusk&look=herdr`. The page in `screens/index.html` frames it and
- * picks the screen; `pnpm screens` builds both as static files to publish.
+ * with `#screen?screen=settings-appearance&theme=dusk&look=herdr`; a headless browser captures each screen for review.
  */
 export function Screens() {
   const [labReady, setLabReady] = useState(false);
@@ -84,11 +83,19 @@ export function Screens() {
   }, []);
   useEffect(() => {
     if (!labReady) return;
-    const apply = () => show(readPick());
+    let rewrite = 0;
+    const apply = () => {
+      show(readPick());
+      window.clearTimeout(rewrite);
+      rewrite = window.setTimeout(() => window.windowLab?.write("higashiura-claude", `\x1bc${CLAUDE_OUT}`), 500);
+    };
     apply();
     window.parent.postMessage(menu(), "*");
     window.addEventListener("hashchange", apply);
-    return () => window.removeEventListener("hashchange", apply);
+    return () => {
+      window.clearTimeout(rewrite);
+      window.removeEventListener("hashchange", apply);
+    };
   }, [labReady]);
   return <WindowLab />;
 }

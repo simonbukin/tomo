@@ -145,7 +145,7 @@ const ENDPOINTS: RuntimeEndpoint[] = [
   { id: "4242:5173", worktree_id: "higashiura", pane_id: "higashiura-dev", action_id: "dev", source: null, pid: 4242, process: "node", protocol: "http", status: 200, probing: false, host: "localhost", port: 5173, label: "vite dev server", discovered_at_ms: NOW - 30 * MIN } as unknown as RuntimeEndpoint,
 ];
 
-const CLAUDE_OUT = [
+export const CLAUDE_OUT = [
   "\x1b[32m●\x1b[0m \x1b[1mRead\x1b[0m(app/src/Sidebar.tsx) \x1b[2m(412 lines)\x1b[0m",
   "\x1b[32m●\x1b[0m \x1b[1mUpdate\x1b[0m(app/src/styles/sidebar.css)",
   "  \x1b[2m⎿\x1b[0m  Updated with \x1b[32m14 additions\x1b[0m and \x1b[31m9 removals\x1b[0m",

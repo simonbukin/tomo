@@ -54,7 +54,7 @@ const DEV_ROUTES: Record<string, () => Promise<{ default: ComponentType }>> = {
   "#screen": () => import("./dev/Screens").then((m) => ({ default: m.Screens })),
 };
 
-const devRoute = import.meta.env.DEV || import.meta.env.VITE_SCREENS === "1" ? DEV_ROUTES[window.location.hash.split("?")[0]] : undefined;
+const devRoute = import.meta.env.DEV ? DEV_ROUTES[window.location.hash.split("?")[0]] : undefined;
 const DevHarness = devRoute ? lazy(devRoute) : () => null;
 
 /** The core views that fill the centre instead of Home. Home renders when no entry and no addon claims the view. */
