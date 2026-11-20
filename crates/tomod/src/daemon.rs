@@ -991,6 +991,8 @@ impl Daemon {
         checkout.or_else(loose).map(|w| w.id.clone())
     }
 
+    /// Marks a space as worked in now: a new tab or pane, an agent that changed state, or a line the person sent.
+    /// Opening a space or focusing a pane does not count, so a visit never moves a space in a list ordered by activity.
     pub(crate) fn touch(inner: &mut Inner, worktree_id: &str) {
         let now = now_ms();
         if let Some(w) = inner.worktrees.get_mut(worktree_id) {
@@ -1749,6 +1751,7 @@ impl Daemon {
             Self::record_agent(inner, CoreActivity::AgentStarted, &next, "started");
         }
         if previous != Some(next.state) && next.state != AgentState::Unknown {
+            Self::touch(inner, &worktree_id);
             let name = if previous.is_none() { "agent.started".to_string() } else { format!("agent.{}", next.state.name()) };
             let mut ev = events::envelope(inner, &name, Some(&worktree_id));
             ev.pane = inner.panes.get(&report.pane_id).map(|p| HookPane { id: p.row.id.clone(), tab_id: p.row.tab_id.clone(), cwd: p.row.cwd.clone() });
@@ -2415,7 +2418,6 @@ impl Daemon {
         for t in &changed {
             let _ = inner.store.tab_upsert(t);
         }
-        Self::touch(&mut inner, &worktree_id);
         for id in inner.store.attention_view_pane(&pane_id, now_ms()).unwrap_or_default() {
             Self::emit(&mut inner, Event::AttentionViewed { id });
         }
@@ -2551,7 +2553,6 @@ impl Daemon {
             let cwd = inner.worktrees[&worktree_id].path.clone();
             self.spawn_in_worktree(&mut inner, &worktree_id, cwd, SpawnSpec::default())?;
         }
-        Self::touch(&mut inner, &worktree_id);
         let w = Self::worktree_view(&inner, &inner.worktrees[&worktree_id]);
         let tabs = Self::tabs_of(&inner, &worktree_id);
         let handle = self.clone();

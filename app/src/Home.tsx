@@ -253,7 +253,7 @@ function ViewTabs({ o, list, ctx, set }: { o: HomeOptions; list: readonly Worktr
 }
 
 /** A name edited in place: Return keeps it, Escape and a click away drop it. */
-function NameField({ initial, label, onDone }: { initial: string; label: string; onDone: (name: string | null) => void }) {
+export function NameField({ initial, label, onDone }: { initial: string; label: string; onDone: (name: string | null) => void }) {
   const [name, setName] = useState(initial);
   const done = useRef(false);
   const finish = (value: string | null) => {

@@ -1,4 +1,6 @@
 import { dismissal, needsYouOf, needsYouPane, nextNeedsYou } from "./needsYou";
+import { worktreeLinks } from "./addons";
+import { prFactOf, type HomeContext, type PrFact } from "./homeQuery";
 import { defaultRepoId } from "./createWorktree";
 import { flatSpaces, sidebarList, type SidebarList } from "./sidebarList";
 import { isOpenSpace, machineOf } from "./spaces";
@@ -215,16 +217,42 @@ export function cycleTab(delta: number): void {
 /** The parts of the store that the sidebar list reads. */
 export type SidebarInput = Pick<State, "worktrees" | "ui" | "machines" | "repos" | "agents" | "attention">;
 
-/** The sidebar as the store has it now: the open spaces, and the spaces that need you, in sidebar order. */
-export function sidebarOf(s: SidebarInput): SidebarList {
+/** The spaces the sidebar can show, before its filter: the open ones, and the one in front of the person. */
+export const sidebarOpenSpaces = (s: Pick<State, "worktrees" | "ui">): Worktree[] => {
   const active = s.ui.view === "worktree" ? s.ui.activeWorktreeId : null;
+  return s.worktrees.filter((w) => isOpenSpace(w, active));
+};
+
+/**
+ * The pull request of each open space, for a sidebar filter on pull requests. Empty while no chip asks for one, so the
+ * sidebar does not read every space's links on each change.
+ */
+export const sidebarPulls = (s: State): Readonly<Record<Id, PrFact>> =>
+  s.ui.sidebar.chips.some((c) => c.field === "pr")
+    ? Object.fromEntries(sidebarOpenSpaces(s).flatMap((w) => {
+        const pr = prFactOf(worktreeLinks(s, w));
+        return pr ? [[w.id, pr]] : [];
+      }))
+    : {};
+
+/** What the sidebar's filter and grouping read about the spaces. */
+export const sidebarContext = (s: SidebarInput, pulls: Readonly<Record<Id, PrFact>> = {}): HomeContext => ({ ...queryContext(s), pulls, machines: s.machines.map((m) => m.name), nowMs: Date.now() });
+
+/** The sidebar as the store has it now: the open spaces, and the spaces that need you, in sidebar order. */
+export function sidebarOf(s: SidebarInput, pulls: Readonly<Record<Id, PrFact>> = {}): SidebarList {
   const ui = s.ui;
-  return sidebarList(s.worktrees.filter((w) => isOpenSpace(w, active)), needsYouOf(s), queryContext(s), {
+  const d = ui.sidebar;
+  return sidebarList(sidebarOpenSpaces(s), needsYouOf(s), sidebarContext(s, pulls), {
     sort: ui.sidebarSort,
     manualOrder: ui.manualOrder,
     pinned: ui.pinned,
     machines: s.machines.map((m) => m.name),
     hiddenRepos: ui.showHiddenRepos ? [] : ui.hiddenRepos,
+    group: d.group,
+    chips: d.chips,
+    showMain: d.showMain,
+    inboxOnTop: d.inboxOnTop,
+    pinnedOnTop: d.pinnedOnTop,
   });
 }
 

@@ -118,6 +118,7 @@ export interface UiState {
   homeSeenMs: number | null;
   /** What the Start in screen starts in a new space: the last choice made there. */
   startWith: StartWith;
+  sidebar: SidebarDisplay;
 }
 
 /** A property of a space that Home filters on. */
@@ -136,6 +137,32 @@ export type HomeOrder = "recent" | "created" | "name";
 
 /** A column of a Home row and a line of a Home card. */
 export type HomeProperty = "repo" | "branch" | "agents" | "pr" | "tags" | "machine" | "active" | "town" | "ticket" | "diff";
+
+/** What a sidebar row shows besides its name and state glyph. */
+export type SidebarProperty = "repo" | "branch" | "agents" | "status";
+
+/** A saved sidebar view: its filter chips, grouping, order and row properties. A view with no order keeps the person's. */
+export interface SidebarView {
+  id: string;
+  name: string;
+  chips: HomeChip[];
+  group: HomeGroup;
+  sort?: SidebarSort;
+  properties: SidebarProperty[];
+}
+
+/** How the sidebar shows the open spaces. The order is `UiState.sidebarSort`. */
+export interface SidebarDisplay {
+  /** The view the display started from. The chips, grouping, order or properties can differ from it until saved. */
+  view: string;
+  chips: HomeChip[];
+  group: HomeGroup;
+  properties: SidebarProperty[];
+  showMain: boolean;
+  inboxOnTop: boolean;
+  pinnedOnTop: boolean;
+  views: SidebarView[];
+}
 
 /** A saved filter: a tab across the top of Home. */
 export interface HomeView {

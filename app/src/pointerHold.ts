@@ -3,7 +3,10 @@ import { useEffect, useState, type RefObject } from "react";
 /** A pointer that rests longer than this no longer holds the list. */
 export const HOLD_IDLE_MS = 8000;
 
-/** After a click or a key anywhere, the list follows the store this long, so the result of the action shows. */
+/**
+ * After a click outside the list, such as a menu item, or a key anywhere, the list follows the store this long, so the
+ * result of the action shows. A click in the list itself, such as opening a space, keeps the hold.
+ */
 export const ACTION_MS = 1200;
 
 export interface PointerFacts {
@@ -49,7 +52,8 @@ export function usePointerHold(ref: RefObject<HTMLElement | null>): boolean {
       facts.inside = false;
       update();
     };
-    const act = () => {
+    const act = (e: Event) => {
+      if (e.type !== "keydown" && e.target instanceof Node && el.contains(e.target)) return;
       facts.lastActionMs = performance.now();
       update();
     };
