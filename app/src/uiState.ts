@@ -1,5 +1,5 @@
 import { defaultAppearance, sanitizeAppearance } from "./appearance";
-import type { CoreSection, HomeChip, HomeField, HomeGroup, HomeOptions, HomeOrder, HomeProperty, HomeView, Id, SidebarMode, SidebarSort, UiState } from "./types";
+import { START_WITH, type CoreSection, type HomeChip, type HomeField, type HomeGroup, type HomeOptions, type HomeOrder, type HomeProperty, type HomeView, type Id, type SidebarMode, type SidebarSort, type UiState } from "./types";
 
 export const HOME_PROPERTIES: readonly HomeProperty[] = ["repo", "branch", "agents", "pr", "tags", "machine", "active", "town", "ticket", "diff"];
 
@@ -11,7 +11,7 @@ export const NEEDS_VIEW = "needs";
 
 export const defaultHome: HomeOptions = { query: "", view: ALL_VIEW, chips: [], group: "state", order: "recent", properties: [...DEFAULT_PROPERTIES], layout: "list", showArchived: false, showEmpty: false, views: [], collapsed: [] };
 
-export const defaultUi: UiState = { view: "home", activeWorktreeId: null, leftMode: "open", rightMode: "open", leftWidth: 280, rightWidth: 290, rightSection: null, sidebarSort: "name", showMain: false, showArchivedInSidebar: false, closedSections: ["processes", "sessions"], foldedGroups: [], hiddenRepos: [], showHiddenRepos: false, home: defaultHome, manualOrder: {}, pinned: [], appearance: defaultAppearance, paletteRecent: [], homeSeenMs: null };
+export const defaultUi: UiState = { view: "home", activeWorktreeId: null, leftMode: "open", rightMode: "open", leftWidth: 280, rightWidth: 290, rightSection: null, sidebarSort: "name", showMain: false, showArchivedInSidebar: false, closedSections: ["processes", "sessions"], foldedGroups: [], hiddenRepos: [], showHiddenRepos: false, home: defaultHome, manualOrder: {}, pinned: [], appearance: defaultAppearance, paletteRecent: [], homeSeenMs: null, startWith: "terminal" };
 
 export const SIDEBAR_MIN_WIDTH = 180;
 export const SIDEBAR_MAX_WIDTH = 480;
@@ -159,5 +159,6 @@ export function sanitizeUi(saved: unknown, worktreeIds: readonly Id[], addonView
     appearance: sanitizeAppearance(s.appearance),
     paletteRecent: strings(s.paletteRecent).slice(0, 12),
     homeSeenMs: typeof s.homeSeenMs === "number" && Number.isFinite(s.homeSeenMs) && s.homeSeenMs > 0 ? s.homeSeenMs : null,
+    startWith: oneOf(START_WITH, s.startWith, defaultUi.startWith),
   };
 }

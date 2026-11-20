@@ -1,4 +1,5 @@
 import { dismissal, needsYouOf, needsYouPane, nextNeedsYou } from "./needsYou";
+import { defaultRepoId } from "./createWorktree";
 import { flatSpaces, sidebarList, type SidebarList } from "./sidebarList";
 import { isOpenSpace, machineOf } from "./spaces";
 import { track, type Via } from "./insights";
@@ -11,7 +12,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { RpcFailure, rpc, rpcParsed } from "./api";
 import { isDirty } from "./editor/sessions";
 import {activeTab, agentsOf, clearSelection, errorText, failQuietly, failToast, getState, needsMe, paneIds, setRowError, setState, setUi, showStatus, queryContext, toast, type State} from "./store";
-import { newSpace, openImportSessions, openReopenSpaces } from "./spaceOpeners";
+import { openImportSessions, openReopenSpaces, openStartIn } from "./spaceOpeners";
 import { archiveBody } from "./createWorktree";
 import { focusTerminal } from "./terminals";
 import type { AgentKind, CheckpointMode, Id, Machine, SidebarSort, Tab, Worktree } from "./types";
@@ -97,6 +98,12 @@ export function closeSpace(w: Worktree | null): void {
       },
     },
   });
+}
+
+/** The repo a new worktree goes to when the window shows no space: the repo of the space used last. */
+function defaultRepo(): string | undefined {
+  const s = getState();
+  return defaultRepoId(s.repos, s.worktrees, s.ui.activeWorktreeId) || undefined;
 }
 
 export function currentWorktree(): Worktree | null {
@@ -606,11 +613,11 @@ export const actions: Action[] = [
   { id: "spawn_pi", label: "Start Pi here", run: () => spawnAgent("pi"), whenWorktree: true },
   { id: "spawn_opencode", label: "Start OpenCode here", run: () => spawnAgent("opencode"), whenWorktree: true },
   { id: "add_repo", label: "Add repository...", run: () => setState({ dialog: { kind: "add-repo" } }) },
-  { id: "new_space", label: "New space", run: () => void newSpace() },
+  { id: "new_space", label: "New space", run: () => openStartIn() },
   { id: "reopen_space", label: "Reopen a space…", run: () => openReopenSpaces() },
   { id: "import_session", label: "Import a session…", run: () => openImportSessions() },
   { id: "close_space", label: "Close this space", whenWorktree: true, run: () => closeSpace(currentWorktree()) },
-  { id: "create_worktree", label: "Create worktree...", run: () => setState({ dialog: { kind: "create-worktree", repoId: currentWorktree()?.repo_id } }) },
+  { id: "create_worktree", label: "New worktree...", run: () => openStartIn({ repoId: currentWorktree()?.repo_id ?? defaultRepo() }) },
   { id: "refresh", label: "Refresh repositories and worktrees", run: () => rpc("worktree_refresh").then(() => undefined) },
   { id: "integrations", label: "Integration status...", run: () => setState({ dialog: { kind: "integrations" } }) },
   { id: "config_check", label: "Check config...", run: () => setState({ dialog: { kind: "config-check" } }) },
@@ -626,7 +633,7 @@ export const actions: Action[] = [
   { id: "close_tab", label: "Close tab", run: () => { const t = activeTab(getState(), getState().ui.activeWorktreeId); if (t) closeTab(t.id); }, whenWorktree: true },
   { id: "kill_pane_tree", label: "Kill process tree in pane", run: () => { const p = focusedPaneId(); if (p) killPaneTree(p); }, whenWorktree: true },
   { id: "refresh_git", label: "Refresh git status", run: () => rpc("git_summary", { worktree_id: currentWorktree()!.id }).then(() => undefined), whenWorktree: true },
-  { id: "new_worktree_here", label: "New worktree in this repo...", run: () => setState({ dialog: { kind: "create-worktree", repoId: currentWorktree()!.repo_id } }), whenWorktree: true },
+  { id: "new_worktree_here", label: "New worktree in this repo...", run: () => openStartIn({ repoId: currentWorktree()!.repo_id }), whenWorktree: true },
   { id: "hide_repo", label: "Hide this repo", run: () => setRepoHidden(currentWorktree()!.repo_id, true), whenWorktree: true, when: () => !getState().ui.hiddenRepos.includes(currentWorktree()?.repo_id ?? "") },
   { id: "unhide_repo", label: "Unhide this repo", run: () => setRepoHidden(currentWorktree()!.repo_id, false), whenWorktree: true, when: () => getState().ui.hiddenRepos.includes(currentWorktree()?.repo_id ?? "") },
   { id: "toggle_board", label: "Home: toggle board / list", run: () => setUi({ home: { ...getState().ui.home, layout: getState().ui.home.layout === "board" ? "list" : "board" }, view: "home" }) },

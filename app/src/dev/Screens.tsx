@@ -37,6 +37,8 @@ const SCREENS: Screen[] = [
   { id: "space", label: "Space", group: "Window", show: () => ui({ view: "worktree" }) },
   { id: "home", label: "Home", group: "Window", show: () => ui({ view: "home" }) },
   { id: "new-space", label: "New space", group: "Window", show: newSpace },
+  { id: "start", label: "Start in", group: "Window", show: () => ui({ view: "start" }) },
+  { id: "start-branch", label: "Start in, new branch", group: "Window", show: () => ({ startAt: { repoId: "tomo" }, ...ui({ view: "start" }) }) },
   { id: "rail", label: "Sidebar as rail", group: "Window", show: () => ui({ view: "worktree", leftMode: "minimal" }) },
   { id: "rails", label: "Both as rails", group: "Window", show: () => ui({ view: "worktree", leftMode: "minimal", rightMode: "minimal" }) },
   { id: "bare", label: "Both sides closed", group: "Window", show: () => ui({ view: "worktree", leftMode: "closed", rightMode: "closed" }) },

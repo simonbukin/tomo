@@ -74,10 +74,15 @@ export interface State {
   rowErrors: Record<Id, RowError>;
   /** The Settings section to open next, set by a command that opens Settings at one section. */
   settingsAt?: SettingsSection;
+  /** How the next Start in screen opens: at one repo's branch name, or on a machine. Set by the command that opens it. */
+  startAt?: StartAt;
 }
 
 /** A failed action of one space, shown on its row. `retry` runs the action again. */
 export type RowError = { op: string; message: string; retry?: () => void };
+
+/** How a Start in screen opens: in branch mode for one repo, and the machine a plain terminal goes to. */
+export type StartAt = { repoId?: Id; machine?: string | null };
 
 export type PaletteStart = "files" | { closedOn: string | null };
 

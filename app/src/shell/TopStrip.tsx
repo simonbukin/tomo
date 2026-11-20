@@ -11,7 +11,7 @@ import { WorktreeHeader } from "../WorktreeHeader";
 import { NewMenu } from "./NewMenu";
 import type { ShellLayout, Side } from "./sidebarMode";
 
-const VIEW_TITLE: Record<string, string> = { home: "Home", settings: "Settings", worktree: "Worktree" };
+const VIEW_TITLE: Record<string, string> = { home: "Home", settings: "Settings", worktree: "Worktree", start: "New space" };
 const viewTitle = (view: string) => VIEW_TITLE[view] ?? addonViews().find((v) => v.id === view)?.title ?? "Home";
 
 const TOGGLE_ICON: Record<Side, Record<SidebarMode, LucideIcon>> = {

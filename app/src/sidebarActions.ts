@@ -1,4 +1,4 @@
-import { newSpace } from "./spaceOpeners";
+import { openStartIn } from "./spaceOpeners";
 import { dialMachine, removeMachine } from "./actions";
 import type { MenuItem } from "./components/ui";
 import { openMenu } from "./contextMenu";
@@ -17,7 +17,7 @@ export const RENAME_EVENT = "tomo:rename-space";
  */
 export const renameInPlace = (id: Id): boolean => !window.dispatchEvent(new CustomEvent(RENAME_EVENT, { detail: id, cancelable: true }));
 
-export const newSpaceOn = (name: string | null): void => void newSpace(name);
+export const newSpaceOn = (name: string | null): void => openStartIn({ machine: name });
 
 /** The colour of a machine state: green connected, blue coming back, yellow a fix waits for you, red down. */
 export const MACHINE_TONE: Record<MachineState, "ok" | "back" | "busy" | "bad"> = { connected: "ok", connecting: "back", needs_login: "busy", needs_update: "busy", unreachable: "bad" };

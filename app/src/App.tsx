@@ -1,4 +1,5 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { StartIn } from "./StartIn";
 import { lazy, Suspense, useEffect, type ComponentType } from "react";
 import { addonViews, builtins } from "./addons";
 import { onConnection, onFrame, rpc, rpcParsed, startEventPump } from "./api";
@@ -58,7 +59,7 @@ const devRoute = import.meta.env.DEV ? DEV_ROUTES[window.location.hash.split("?"
 const DevHarness = devRoute ? lazy(devRoute) : () => null;
 
 /** The core views that fill the centre instead of Home. Home renders when no entry and no addon claims the view. */
-const CORE_CENTER: Record<string, ComponentType> = { settings: Settings };
+const CORE_CENTER: Record<string, ComponentType> = { settings: Settings, start: StartIn };
 
 export function App() {
   useEffect(() => {
