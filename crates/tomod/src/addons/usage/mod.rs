@@ -122,14 +122,22 @@ pub fn parse_claude(bytes: &[u8], now: u64) -> UsageSnapshot {
     }
 }
 
+/// One keychain item of Claude Code's, for the given account or the first one of the service.
+fn keychain_item(account: Option<&str>) -> Option<Vec<u8>> {
+    let mut command = Command::new("security");
+    command.args(["find-generic-password", "-s", "Claude Code-credentials", "-w"]);
+    if let Some(account) = account {
+        command.args(["-a", account]);
+    }
+    command.stderr(Stdio::null()).output().ok().filter(|o| o.status.success()).map(|o| o.stdout)
+}
+
+/// Claude Code can keep several items under its service, one per account: an item with only MCP logins can come first,
+/// so the item of the user's own account is tried before any item, and the first that holds a Claude token wins.
 fn claude_token() -> Option<String> {
-    let keychain = Command::new("security")
-        .args(["find-generic-password", "-s", "Claude Code-credentials", "-w"])
-        .stderr(Stdio::null())
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .and_then(|o| parse_claude_token(&o.stdout));
+    let user = std::env::var("USER").ok();
+    let accounts = [user.as_deref(), None];
+    let keychain = accounts.into_iter().find_map(|account| keychain_item(account).and_then(|b| parse_claude_token(&b)));
     keychain.or_else(|| dirs::home_dir().and_then(|h| std::fs::read(h.join(".claude/.credentials.json")).ok()).and_then(|b| parse_claude_token(&b)))
 }
 
