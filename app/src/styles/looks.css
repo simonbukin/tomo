@@ -44,7 +44,7 @@
   --pane-frame-active: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent);
   --legend-h: 30px;
   --legend-font: var(--font-ui);
-  --term-pad: 0;
+  --term-pad: 6px 8px;
   --control-radius: 6px;
   --float-radius: 10px;
   --radius-sm: 5px;
