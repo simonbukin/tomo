@@ -64,8 +64,6 @@
 .action-live { display: inline-flex; color: var(--fg-2); margin-left: 1px; }
 .action-live .icon { width: 11px; height: 11px; }
 
-/* The herdr head is 8px taller than the sidebar head, so the pane cards start under a gap and the rows line up. */
-[data-look="herdr"] .center-head { height: calc(var(--head-h) + 8px); padding-bottom: 8px; box-shadow: none; }
 [data-look="herdr"] .center-head .side-toggle + :is(.center-title, .wt-header) { box-shadow: none; }
 [data-look="herdr"] .center-title { padding-left: var(--inset); font-size: var(--fs-2); }
 [data-look="herdr"] .actionbar .action-btn { height: 28px; background: var(--tint); font-size: var(--fs-2); }

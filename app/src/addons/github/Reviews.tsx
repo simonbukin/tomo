@@ -122,7 +122,7 @@ export function Reviews() {
     <>
       <div className="home-sec-head">
         <span className="home-sec-label">
-          PRs
+          Pull requests
           {list && !block && <span className="home-sec-n">{mine.length}</span>}
         </span>
         <span className="home-sec-aside">
