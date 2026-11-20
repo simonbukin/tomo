@@ -12,6 +12,7 @@ import { StateGlyph } from "../SpaceRowParts";
 import { setUi, type State, useStore } from "../store";
 import type { Machine, Worktree } from "../types";
 import { WorktreePreview } from "../WorktreePreview";
+import { LeftTools } from "./BottomStrip";
 
 /** One run of the rail: the Inbox, the pinned spaces, or the spaces of one machine with the machine's dot above. */
 interface RailRun {
@@ -57,6 +58,9 @@ export function LeftRail() {
             ))}
           </Fragment>
         ))}
+      </div>
+      <div className="rail-foot">
+        <LeftTools side="right" />
       </div>
     </nav>
   );

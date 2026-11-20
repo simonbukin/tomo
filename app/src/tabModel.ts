@@ -58,21 +58,3 @@ export const scrollEdges = (scrollLeft: number, clientWidth: number, scrollWidth
   end: scrollLeft + clientWidth < scrollWidth - 1,
 });
 
-export interface Span {
-  left: number;
-  width: number;
-}
-
-/**
- * Where the strip scrolls when an edge arrow is clicked: the next tab that is cut by that edge comes fully into view,
- * clear of the fade. Spans are in the strip's scroll coordinates.
- */
-export function scrollStep(spans: readonly Span[], scrollLeft: number, clientWidth: number, side: "start" | "end", fade: number): number {
-  const view = { from: scrollLeft + fade, to: scrollLeft + clientWidth - fade };
-  if (side === "end") {
-    const next = spans.find((s) => s.left + s.width > view.to + 1);
-    return next ? next.left + next.width - clientWidth + fade : scrollLeft;
-  }
-  const prev = [...spans].reverse().find((s) => s.left < view.from - 1);
-  return prev ? Math.max(0, prev.left - fade) : scrollLeft;
-}

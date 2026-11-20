@@ -30,7 +30,7 @@
 .column-head { display: flex; align-items: stretch; flex: none; height: var(--head-h); min-width: 0; box-shadow: inset 0 -1px 0 var(--line); background: var(--chrome); }
 .column-head .side-toggle { flex: none; }
 .side-head { padding-left: var(--traffic-inset); }
-.side-head .side-toggle { margin-left: auto; }
+.side-head .top-brand { margin-inline: auto; }
 .top-brand { display: inline-flex; align-items: center; gap: 6px; flex: none; height: var(--head-h); padding: 0 var(--sp-2); background: none; color: var(--fg); font-weight: 700; }
 .top-brand:hover { background: var(--bg-2); }
 .center-head { padding-left: max(0px, calc(var(--traffic-inset) - var(--left-col))); }
@@ -85,7 +85,7 @@
 .checkpoint-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- tabs: pills that fit their label, one trailing mark slot that the close button takes on hover, so a tab
-   never grows. The strip scrolls sideways; an edge that hides tabs fades, and holds an arrow on hover. */
+   never grows. The strip scrolls sideways; an edge that hides tabs fades. */
 .tab-strip { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; gap: var(--sp-1); }
 .tab-view { position: relative; display: flex; flex: 0 1 auto; min-width: 0; height: 100%; align-items: center; }
 .tab-scroll { min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
@@ -93,11 +93,6 @@
 .tab-view[data-fade-start] .tab-scroll { mask-image: linear-gradient(to right, transparent 0, black 32px); }
 .tab-view[data-fade-end] .tab-scroll { mask-image: linear-gradient(to left, transparent 0, black 32px); }
 .tab-view[data-fade-start][data-fade-end] .tab-scroll { mask-image: linear-gradient(to right, transparent 0, black 32px, black calc(100% - 32px), transparent 100%); }
-.tab-edge.btn-icon { position: absolute; top: 50%; width: 22px; height: 22px; translate: 0 -50%; border-radius: var(--radius-sm); background: var(--raised, var(--bg-2)); box-shadow: inset 0 0 0 1px var(--line); color: var(--fg-2); opacity: 0; transition: opacity var(--dur-fast) var(--ease-out); }
-.tab-edge .icon { width: 13px; height: 13px; }
-.tab-edge-start { left: 2px; }
-.tab-edge-end { right: 2px; }
-.tab-view:hover .tab-edge, .tab-edge:focus-visible { opacity: 1; }
 .tabbar { position: relative; display: flex; align-items: center; gap: 6px; width: max-content; height: var(--tab-h); }
 .tab { position: relative; z-index: 1; display: flex; align-items: center; flex: none; height: var(--tab-h); gap: var(--sp-2); padding: 0 6px 0 var(--tab-pad); border-radius: var(--tab-radius); color: var(--fg-2); font-size: var(--fs-1); white-space: nowrap; cursor: pointer; transition: color var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
 .tab:hover { color: var(--fg); background: var(--bg-1); }

@@ -105,7 +105,7 @@
 
 /* ---- the overview of the All view: since you left, beside the sections of addons */
 .home-overview { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); padding: var(--sp-4); }
-.home-overview[data-addons] { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
+.home-overview[data-addons] { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: stretch; }
 @container (max-width: 860px) { .home-overview[data-addons] { grid-template-columns: minmax(0, 1fr); } }
 .home-card-sec { border-radius: calc(var(--pane-radius) + 2px); background: var(--home-ground); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
 .home-sec-head { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px 0 14px; box-shadow: inset 0 -1px 0 var(--line); font-size: var(--fs-2); font-weight: 500; color: var(--fg); }

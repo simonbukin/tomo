@@ -2,12 +2,9 @@ import { Ellipsis } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { machineOf } from "./spaces";
 import { builtins } from "./addons";
-import { openExternalFor } from "./actions";
-import { ActionSlot } from "./ActionSlot";
-import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, IconButton, MenuItems, Tooltip } from "./components/ui";
-import { editorName, overflowMenu } from "./menus";
-import { branchOf, capitalized, foldedMenu, foldsActions, machineTip } from "./headModel";
-import { useShortcuts } from "./shortcuts";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, IconButton, MenuItems, Tooltip } from "./components/ui";
+import { overflowMenu } from "./menus";
+import { branchOf, foldedMenu, foldsActions, machineTip } from "./headModel";
 import { RowError } from "./RowError";
 import { GlyphText } from "./GlyphText";
 import { SpaceAvatar } from "./SpaceAvatar";
@@ -59,7 +56,6 @@ function MachineChip({ name }: { name: string }) {
 }
 
 function HeaderControls({ worktree: w, fold }: { worktree: Worktree; fold: boolean }) {
-  const editor = useStore((s) => capitalized(editorName(s.config?.editor_command)));
   return (
     <div className="actionbar" role="group" aria-label="Actions" data-tauri-drag-region>
       {!fold &&
@@ -67,8 +63,6 @@ function HeaderControls({ worktree: w, fold }: { worktree: Worktree; fold: boole
           const Buttons = a.topbar?.buttons;
           return Buttons && <Buttons key={a.id} worktree={w} />;
         })}
-      {!fold && <EditorButton worktree={w} label={editor} />}
-      {!fold && !machineOf(w.id) && <FinderButton worktree={w} />}
       {builtins.map((a) => {
         const Marks = a.topbar?.marks;
         return Marks && <Marks key={a.id} worktree={w} />;
@@ -85,29 +79,4 @@ function HeaderControls({ worktree: w, fold }: { worktree: Worktree; fold: boole
   );
 }
 
-function EditorButton({ worktree: w, label }: { worktree: Worktree; label: string }) {
-  const shortcut = useShortcuts();
-  const key = shortcut("open_editor");
-  const machine = machineOf(w.id);
-  return (
-    <Tooltip content={<span className="tip-row">Open in {label}{machine ? ` on ${machine}` : ""}, outside Tomo{key && <kbd className="tip-kbd">{key}</kbd>}</span>}>
-      <Button variant="subtle" size="sm" className="action-btn" aria-label={label} onClick={() => openExternalFor(w.id, "editor")}>
-        {label}
-        <ActionSlot kind="outside" />
-      </Button>
-    </Tooltip>
-  );
-}
 
-function FinderButton({ worktree: w }: { worktree: Worktree }) {
-  const shortcut = useShortcuts();
-  const key = shortcut("reveal_finder");
-  return (
-    <Tooltip content={<span className="tip-row">Reveal in Finder{key && <kbd className="tip-kbd">{key}</kbd>}</span>}>
-      <Button variant="subtle" size="sm" className="action-btn" aria-label="Finder" onClick={() => openExternalFor(w.id, "finder")}>
-        Finder
-        <ActionSlot kind="outside" />
-      </Button>
-    </Tooltip>
-  );
-}

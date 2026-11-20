@@ -70,14 +70,18 @@ function PortRow({ worktreeId, endpoint: e }: { worktreeId: Id; endpoint: Runtim
   );
 }
 
-/** A forward that a space asked for whose port nobody serves yet, under the rule: why that address is dead. */
+/** A forward that a space asked for whose port nobody serves yet, as a port row under the rule. */
 function NobodyListens({ forwards }: { forwards: PortForward[] }) {
   return forwards.map((f) => (
     <div key={`${f.machine}:${f.remote_port}`} className="port-row port-silent">
-      <span className="port-silent-text">Nothing listens on :{f.remote_port} yet</span>
+      <span className="port-number">{f.remote_port}</span>
+      <span className="port-what">
+        <span className="port-label">Forwarded</span>
+        <span className="port-where"> no server</span>
+      </span>
       <Tooltip content={forwardText(f)}>
-        <button type="button" className="port-stop" onClick={stopForward({ worktree_id: f.worktree_id, port: f.remote_port })}>
-          Stop forward
+        <button type="button" className="port-stop" aria-label="Stop forward" onClick={stopForward({ worktree_id: f.worktree_id, port: f.remote_port })}>
+          Stop
         </button>
       </Tooltip>
     </div>

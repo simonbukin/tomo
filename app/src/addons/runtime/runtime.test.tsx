@@ -53,10 +53,10 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("runtime header popover", () => {
-  it("appears from the snapshot after the editor button, lists each endpoint, and goes away when the list empties", async () => {
+  it("appears from the snapshot, lists each endpoint, and goes away when the list empties", async () => {
     act(() => store.applySnapshot(snapshot([app, db])));
     render(<WorktreeHeader worktree={worktree} />);
-    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["New tab", "Zed", "Finder", "Ports in aogashima", "More actions"]);
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["New tab", "Ports in aogashima", "More actions"]);
     await userEvent.setup().click(screen.getByRole("button", { name: "Ports in aogashima" }));
     await screen.findByText("Ports in aogashima");
     const rows = [...document.querySelectorAll(".port-row")];
@@ -234,7 +234,7 @@ describe("a port of another machine", () => {
     vi.mocked(rpc).mockClear();
     render(<PortsSection worktree={there} />);
     const rows = [...document.querySelectorAll(".port-silent")];
-    expect(rows.map((r) => r.textContent)).toEqual(["Nothing listens on :5173 yetStop forward"]);
+    expect(rows.map((r) => r.textContent)).toEqual(["5173Forwarded no serverStop"]);
     fireEvent.click(screen.getByRole("button", { name: "Stop forward" }));
     expect(vi.mocked(rpc)).toHaveBeenCalledWith("port_unforward", { worktree_id: "studio/w2", port: 5173 });
     cleanup();
