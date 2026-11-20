@@ -34,6 +34,7 @@
 .window-toggle.btn-icon { position: fixed; top: calc((var(--head-h) - 28px) / 2); z-index: var(--z-toggle, 5); width: 28px; height: 28px; border-radius: var(--control-radius, var(--radius-sm)); }
 .window-toggle-left.btn-icon { left: max(var(--traffic-inset), calc(var(--left-col) - 28px - 10px)); }
 .window-toggle-right.btn-icon { right: 10px; }
+.app[data-right="minimal"] .window-toggle-right.btn-icon { right: calc((var(--right-col) - 28px) / 2); }
 .side-head { padding-left: var(--traffic-inset); padding-right: calc(28px + 10px); }
 .side-head .top-brand { margin-inline: auto; }
 .top-brand { display: inline-flex; align-items: center; gap: 6px; flex: none; height: var(--head-h); padding: 0 var(--sp-2); background: none; color: var(--fg); font-weight: 700; }

@@ -85,8 +85,13 @@
 /* ---- the collapsed rail: Home, then a tile per space in sidebar order, with a rule between runs. Each machine's
    run starts with its dot. A tile's state is a badge on its corner. */
 .rail { display: flex; flex-direction: column; align-items: stretch; min-width: 0; background: var(--chrome); overflow: hidden; }
-.rail-left { grid-area: left; align-items: center; border-right: 1px solid var(--line); }
-.rail-right { grid-area: right; border-left: 1px solid var(--line); }
+.rail-left { grid-area: left; align-items: center; }
+.rail-right { grid-area: right; }
+/* A rail's edge rule starts under the head, so the head row reads as one band behind the traffic lights and toggles. */
+.rail { position: relative; }
+.rail::after { content: ""; position: absolute; top: var(--head-h); bottom: 0; width: 1px; background: var(--line); pointer-events: none; }
+.rail-left::after { right: 0; }
+.rail-right::after { left: 0; }
 .rail-btn.btn-icon { width: 100%; height: var(--u); flex: none; }
 .rail-btn[aria-current] { background: var(--select-bg); color: var(--select-fg); }
 .rail-left .rail-btn.btn-icon { width: 32px; height: 32px; margin-top: 4px; border-radius: var(--row-radius); }
