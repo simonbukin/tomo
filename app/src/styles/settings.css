@@ -31,6 +31,9 @@
 .set-row-note { font-size: var(--fs-1); color: var(--fg-3); }
 .set-row-control { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); }
 .settings-note { margin: var(--sp-2) 0 0; font-size: var(--fs-1); line-height: 1.5; color: var(--fg-3); }
+.copy-prompt { align-self: flex-start; gap: var(--sp-2); margin-top: var(--sp-3); }
+.copy-prompt .icon { width: 12px; height: 12px; }
+.copy-prompt-tip { display: block; max-width: 420px; font-size: var(--fs-0); line-height: 1.5; white-space: pre-wrap; }
 .settings-note .btn-link { font-size: inherit; color: var(--fg-2); text-decoration: underline; text-underline-offset: 2px; }
 .settings-body :is(input:not([type="checkbox"], [type="radio"], [type="color"]), select) { height: var(--u); background-color: var(--bg); font-size: var(--fs-1); }
 
@@ -89,12 +92,6 @@
 .key-cap.recording { color: var(--waiting); box-shadow: inset 0 0 0 1px var(--waiting); }
 
 /* ---- the one agent handoff: the exact prompt in mono and one Copy prompt button */
-.copy-prompt { display: flex; flex-direction: column; gap: var(--sp-2); max-width: 560px; margin-top: var(--sp-3); padding: 10px 12px; border-radius: var(--radius); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
-.copy-prompt-head { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-1); color: var(--fg-3); }
-.copy-prompt-head .icon { width: 12px; height: 12px; }
-.copy-prompt-text { margin: 0; font-size: var(--fs-0); line-height: 1.55; color: var(--fg-1); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-.copy-prompt-actions { display: flex; gap: 6px; }
-.copy-prompt-actions .btn { height: 26px; }
 
 .machine-row { grid-template-columns: 8px minmax(0, 1fr) auto; column-gap: 10px; }
 .machine-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--fg-3); }
@@ -116,14 +113,13 @@
 .dialog-hooks { display: flex; flex-direction: column; }
 
 /* ---- Insights: one bar per agent, in its colour */
-.usage-bars { display: flex; flex-direction: column; max-width: 560px; }
-.usage-bar { display: grid; grid-template-columns: 110px minmax(0, 1fr) 44px; column-gap: 10px; align-items: center; padding: 6px 0; font-size: var(--fs-1); --usage: var(--fg-2); }
-.usage-bar[data-agent="claude"] { --usage: var(--agent-claude, var(--fg-2)); }
-.usage-bar[data-agent="codex"] { --usage: var(--agent-codex, var(--fg-2)); }
-.usage-bar[data-agent="pi"] { --usage: var(--agent-pi-2, var(--fg-2)); }
+.usage-bars { display: flex; flex-direction: column; max-width: 680px; }
+.usage-bar { display: grid; grid-template-columns: 170px minmax(0, 1fr) 40px 96px; column-gap: 10px; align-items: center; padding: 6px 0; font-size: var(--fs-1); --usage: var(--accent); }
 .usage-track { height: 6px; overflow: hidden; border-radius: min(3px, var(--radius-sm)); background: var(--line); }
 .usage-track > span { display: block; height: 100%; background: var(--usage); }
 .usage-value { text-align: right; font-size: var(--fs-0); color: var(--fg-3); }
+.usage-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usage-who { font-size: var(--fs-0); color: var(--fg-3); white-space: nowrap; }
 
 /* ---- Config file: the read-only list, and a request that becomes a prompt */
 .config-split { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; gap: 24px; }
@@ -181,13 +177,11 @@
 .diag-out-line { grid-column: 3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-0); color: var(--fg-3); }
 .diag-out { grid-column: 3; display: flex; flex-direction: column; gap: var(--sp-2); padding: 6px 0 4px; }
 .diag-out pre { max-height: 180px; margin: 0; overflow: auto; padding: 8px 10px; border-radius: var(--radius); background: var(--bg-1); font-size: var(--fs-0); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg-1); user-select: text; }
-.diag-out .copy-prompt { margin-top: 0; max-width: none; }
 .diag-empty { padding: 12px 14px; font-size: var(--fs-1); color: var(--fg-3); }
 
-/* ---- herdr: a card on the canvas, pill rows, round controls; dialogs drop their rules */
-[data-look="herdr"] .settings-page { margin: var(--pane-pad); height: calc(100% - 2 * var(--pane-pad)); overflow: hidden; background: var(--bg); border-radius: var(--pane-radius); box-shadow: var(--pane-frame); }
+/* ---- herdr: flush on the canvas like the rest of the centre, pill rows, round controls; dialogs drop their rules */
+[data-look="herdr"] .settings-page { background: var(--canvas); }
 [data-look="herdr"] .settings-nav > .glide { background: var(--tint); }
-[data-look="herdr"] .settings-page :is(.look-preview, .look-card-name, .theme-card-name) { background: var(--canvas); }
 [data-look="herdr"] .settings-tab[aria-current="page"], [data-look="herdr"] .settings-tab[aria-current="page"]:hover { background: none; color: var(--fg); }
 [data-look="herdr"] .settings-page .settings-body :is(input:not([type="checkbox"], [type="radio"], [type="color"]), select) { background-color: var(--bg); box-shadow: inset 0 0 0 1px var(--line-strong); }
 [data-look="herdr"] .settings-page .settings-body :is(input, select):focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }

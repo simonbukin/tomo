@@ -200,15 +200,15 @@ command = "rm -rf node_modules target dist .next .turbo .venv build"
 # command = "claude"
 # args = []
 
-# Theme. name: system | slab-dark | slab-light.
+# Theme. name: catppuccin-frappe (the default) | system | any built-in or own theme.
 # With system, Tomo follows the macOS appearance and uses `light` or `dark`.
 # Color keys override the base theme: bg, surface, surface_hover, fg,
 # fg_muted, fg_faint, border, border_strong, accent, accent_soft, working,
 # waiting, danger, success. Use #rgb or #rrggbb.
 # [theme]
-# name = "system"
+# name = "catppuccin-frappe"
 # light = "slab-light"
-# dark = "slab-dark"
+# dark = "catppuccin-frappe"
 
 # [terminal]
 # font_family = "CommitMono, Menlo, monospace"
@@ -500,7 +500,10 @@ fn parse_theme(value: Option<&toml::Value>, themes: &[String]) -> (ThemeConfig, 
         Some(toml::Value::String(s)) => {
             return match theme_id(s, themes) {
                 Some(id) => (ThemeConfig { name: id, ..base }, vec![]),
-                None => (base, vec![issue(IssueLevel::Error, "theme", format!("unknown theme {s:?}; Tomo uses system"))]),
+                None => {
+                    let message = format!("unknown theme {s:?}; Tomo uses {}", base.name);
+                    (base, vec![issue(IssueLevel::Error, "theme", message)])
+                }
             }
         }
         Some(toml::Value::Table(t)) => t,
@@ -890,8 +893,8 @@ mod tests {
     fn partial_theme_override_keeps_the_base_for_the_rest() {
         let (cfg, issues) = parse("[theme]\naccent = \"#abc\"\n");
         assert!(issues.is_empty(), "{issues:?}");
-        assert_eq!(cfg.theme.name, "system");
-        assert_eq!(cfg.theme.dark, "slab-dark");
+        assert_eq!(cfg.theme.name, "catppuccin-frappe");
+        assert_eq!(cfg.theme.dark, "catppuccin-frappe");
         assert_eq!(cfg.theme.colors.len(), 1);
     }
 
@@ -905,10 +908,10 @@ mod tests {
     }
 
     #[test]
-    fn malformed_theme_falls_back_to_slab_and_keeps_the_rest_of_the_file() {
+    fn malformed_theme_falls_back_to_the_default_and_keeps_the_rest_of_the_file() {
         let (cfg, issues) = parse("[theme]\nname = \"neon\"\ndark = \"system\"\nbg = \"blue\"\nfg = 5\naccent = \"#12345\"\nsparkle = \"#fff\"\nborder = \"#FFF\"\n\n[terminal]\nfont_size = 400\nligatures = true\n\n[keybindings]\nhome = \"mod+j\"\n");
-        assert_eq!(cfg.theme.name, "system");
-        assert_eq!(cfg.theme.dark, "slab-dark");
+        assert_eq!(cfg.theme.name, "catppuccin-frappe");
+        assert_eq!(cfg.theme.dark, "catppuccin-frappe");
         assert_eq!(cfg.theme.colors.keys().collect::<Vec<_>>(), vec!["border"]);
         assert_eq!(cfg.font_size, 13);
         assert_eq!(cfg.keybindings["home"], "mod+j");

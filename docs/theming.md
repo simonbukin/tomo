@@ -23,9 +23,9 @@ view and the file edit the same values.
 
 ```toml
 [theme]
-name = "system"      # system, or the name of a theme (see Built-in themes)
-light = "slab-light" # used when name = "system" and macOS is light
-dark = "slab-dark"   # used when name = "system" and macOS is dark
+name = "catppuccin-frappe" # system, or the name of a theme (see Built-in themes)
+light = "slab-light"       # used when name = "system" and macOS is light
+dark = "catppuccin-frappe" # used when name = "system" and macOS is dark
 
 # Every color key is optional. A key overrides the base theme.
 # These are the slab-dark values.
@@ -61,14 +61,15 @@ the accent and `bg`. The accent presets (`murasaki`, `sora`, `sakura`,
 
 ## Built-in themes
 
-A theme is one CSS file. The daemon has eight built in, and reads more from
+A theme is one CSS file. The daemon has nine built in, and reads more from
 the themes folder, `themes/` in the data dir. `Open themes folder` in
 Settings opens it. The `README.md` there tells how to write a theme. A file
 in the folder with a built-in name replaces that built-in.
 
 | Name | Scheme | Look |
 |---|---|---|
-| `slab-dark` | dark | the default: light ink on a near-black ground, square, selection inverts |
+| `catppuccin-frappe` | dark | the default: the Frappé flavour of Catppuccin, mauve accent, in the herdr look |
+| `slab-dark` | dark | light ink on a near-black ground, square, selection inverts |
 | `slab-light` | light | dark ink on a warm grey ground, square, selection inverts |
 | `graphite` | dark | cool grey, rounded panes as cards on a darker ground, tinted selection |
 | `porcelain` | light | white panes on a cool ground, rounded, tinted selection |
@@ -210,7 +211,7 @@ shows the layout shift of each state that moves more than 0.01.
 A bad value never stops Tomo. Each problem shows in `tomo config check` and
 in the Settings header, and Tomo uses the fallback:
 
-- an unknown theme name uses the default (`system` with the slab themes);
+- an unknown theme name uses the default, `catppuccin-frappe`;
 - a color that is not `#rgb` or `#rrggbb` is ignored and the base color
   stays;
 - an unknown key in `[theme]` or `[terminal]` is a warning and is ignored;

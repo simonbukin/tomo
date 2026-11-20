@@ -1289,7 +1289,7 @@ pub struct ThemeConfig {
 
 impl Default for ThemeConfig {
     fn default() -> Self {
-        ThemeConfig { name: "system".into(), light: "slab-light".into(), dark: "slab-dark".into(), colors: BTreeMap::new(), look: None }
+        ThemeConfig { name: "catppuccin-frappe".into(), light: "slab-light".into(), dark: "catppuccin-frappe".into(), colors: BTreeMap::new(), look: None }
     }
 }
 

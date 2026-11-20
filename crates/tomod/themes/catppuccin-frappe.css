@@ -1,0 +1,35 @@
+/* label: Catppuccin Frappé · scheme: dark · look: herdr
+ * The Frappé flavour of Catppuccin (https://catppuccin.com/palette), mauve accent, in the herdr look.
+ * The quiet text steps use subtext1 and a step above it, so they pass 4.5:1 on the raised ground. */
+:root {
+  --bg: #303446;
+  --surface: #414559;
+  --surface-hover: #51576d;
+  --fg: #c6d0f5;
+  --fg-muted: #bdc7eb;
+  --fg-faint: #b5bfe2;
+  --border: #414559;
+  --border-strong: #51576d;
+  --accent: #ca9ee6;
+  --accent-soft: #4f4966;
+  --working: #e5c890;
+  --waiting: #e5c890;
+  --danger: #e78284;
+  --success: #a6d189;
+  --ansi-0: #51576d;
+  --ansi-1: #e78284;
+  --ansi-2: #a6d189;
+  --ansi-3: #e5c890;
+  --ansi-4: #8caaee;
+  --ansi-5: #f4b8e4;
+  --ansi-6: #81c8be;
+  --ansi-7: #b5bfe2;
+  --ansi-8: #626880;
+  --ansi-9: #e78284;
+  --ansi-10: #a6d189;
+  --ansi-11: #e5c890;
+  --ansi-12: #8caaee;
+  --ansi-13: #f4b8e4;
+  --ansi-14: #81c8be;
+  --ansi-15: #a5adce;
+}

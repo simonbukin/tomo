@@ -65,5 +65,5 @@ change one part of a look, set its token on `:root`, for example
 or a control at least 28px tall, and do not hide controls: a theme changes how Tomo looks, not what
 it does.
 
-The built-in themes are slab-dark, slab-light, graphite, porcelain, moss,
-dusk, sand, and contrast. A file here with one of those names replaces it.
+The built-in themes are catppuccin-frappe (the default), slab-dark, slab-light,
+graphite, porcelain, moss, dusk, sand, and contrast. A file here with one of those names replaces it.

@@ -1,10 +1,11 @@
-import { Copy } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "./button";
 import { cx } from "./cx";
+import { Tooltip } from "./tooltip";
 
 export interface CopyPromptProps {
-  /** The exact text an agent gets. It shows in full, in mono. */
+  /** The exact text an agent gets. The button's tooltip shows it in full. */
   prompt: string;
   /** Called after the prompt is on the clipboard, or with the error when the copy failed. */
   onCopied?: (error?: unknown) => void;
@@ -13,7 +14,7 @@ export interface CopyPromptProps {
 
 const COPIED_MS = 1600;
 
-/** The one agent handoff: the exact prompt and one Copy prompt button. It never picks the agent or opens a tab. */
+/** The one agent handoff: one Copy prompt button. It never picks the agent or opens a tab. */
 export function CopyPrompt({ prompt, onCopied, className }: CopyPromptProps) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -30,17 +31,11 @@ export function CopyPrompt({ prompt, onCopied, className }: CopyPromptProps) {
       (e: unknown) => onCopied?.(e),
     );
   return (
-    <div className={cx("copy-prompt", className)}>
-      <div className="copy-prompt-head">
-        <Copy className="icon" aria-hidden />
-        Or hand it to an agent
-      </div>
-      <p className="copy-prompt-text mono">{`"${prompt}"`}</p>
-      <div className="copy-prompt-actions">
-        <Button variant="default" size="sm" onClick={copy}>
-          {copied ? "Copied" : "Copy prompt"}
-        </Button>
-      </div>
-    </div>
+    <Tooltip content={<span className="copy-prompt-tip mono">{prompt}</span>}>
+      <Button variant="subtle" size="sm" className={cx("copy-prompt", className)} onClick={copy}>
+        {copied ? <Check className="icon" aria-hidden /> : <Copy className="icon" aria-hidden />}
+        {copied ? "Copied" : "Copy prompt"}
+      </Button>
+    </Tooltip>
   );
 }

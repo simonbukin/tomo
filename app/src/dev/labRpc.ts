@@ -15,6 +15,21 @@ const activity = (now: number) =>
     ...e,
   }));
 
+const used = (name: string, times: number, source: string, props: Record<string, string> = {}) => ({ name, times, source, props });
+
+const usage = (now: number) =>
+  [
+    used("command.ran", 46, "app", { command: "new_tab" }),
+    used("palette.opened", 38, "app"),
+    used("command.ran", 21, "app", { command: "home" }),
+    used("call.pane_swap", 17, "agent"),
+    used("command.ran", 12, "app", { command: "toggle_left_sidebar" }),
+    used("menu.opened", 9, "app", { menu: "row" }),
+    used("command.ran", 6, "cli", { command: "new_tab" }),
+    used("settings.section", 4, "app", { section: "appearance" }),
+    used("theme.picked", 2, "app", { theme: "catppuccin-frappe" }),
+  ].flatMap((u, i) => Array.from({ length: u.times }, (_, n) => ({ at_ms: now - (i * 7 + n) * 37 * MIN, name: u.name, source: u.source, props: u.props })));
+
 const replies = (now: number): Record<string, unknown> => ({
   status: {
     protocol: 1,
@@ -41,6 +56,8 @@ const replies = (now: number): Record<string, unknown> => ({
     { kind: "pi", level: "process_only", binary: "/usr/local/bin/pi", lifecycle: false, resume: false, reason: "the extension is not installed" },
   ],
   activity_list: activity(now),
+  insights_events: usage(now),
+  insights_report: { since_ms: now - 7 * 24 * HOUR, first_ms: now - 30 * 24 * HOUR, counts: [], unused: ["command:reopen_space", "command:import_session", "command:toggle_right_sidebar", "palette.opened"] },
   diagnostics_list: [
     { at_ms: now - 11 * MIN, level: "info", source: "daemon", message: "daemon restarted; 6 tabs resumed, 1 restored" },
     { at_ms: now - 100 * MIN, level: "info", source: "machines", message: "jimbo connected, Tomo 0.1.0" },

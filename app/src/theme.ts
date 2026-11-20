@@ -36,7 +36,7 @@ export const THEMES: Record<BaseThemeId, { scheme: Scheme; palette: Palette }> =
   },
 };
 
-export const defaultThemeConfig: ThemeConfig = { name: "system", light: "slab-light", dark: "slab-dark", colors: {}, look: null };
+export const defaultThemeConfig: ThemeConfig = { name: "catppuccin-frappe", light: "slab-light", dark: "catppuccin-frappe", colors: {}, look: null };
 
 /** Until the daemon answers, the two slab themes are all there is. */
 export const FALLBACK_THEMES: ThemeFile[] = BASE_THEMES.map((name) => ({ name, label: name.replace("-", " "), scheme: THEMES[name].scheme, css: "", builtin: true }));

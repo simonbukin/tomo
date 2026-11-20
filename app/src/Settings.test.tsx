@@ -1,15 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const H = 3_600_000;
 const now = Date.now();
-const activity = [
-  { id: "1", kind: "agent_started", occurred_at_ms: now - 31 * H, worktree_id: null, pane_id: "p1", agent_kind: "claude", title: "", detail: null, payload: null, attention_id: null },
-  { id: "2", kind: "agent_started", occurred_at_ms: now - 6 * H, worktree_id: null, pane_id: "p2", agent_kind: "codex", title: "", detail: null, payload: null, attention_id: null },
-  { id: "3", kind: "agent_exited", occurred_at_ms: now, worktree_id: null, pane_id: "p2", agent_kind: "codex", title: "", detail: null, payload: null, attention_id: null },
-];
+const used = (name: string, source: string, props: Record<string, string> = {}) => ({ at_ms: now - 1000, name, source, props });
 const replies: Record<string, unknown> = {
-  activity_list: activity,
+  insights_events: [used("command.ran", "app", { command: "home" }), used("command.ran", "app", { command: "home" }), used("command.ran", "agent", { command: "home" }), used("palette.opened", "app")],
+  insights_report: { since_ms: 0, first_ms: 0, counts: [], unused: ["command:keyboard_shortcuts", "menu.opened"] },
   config_check: [{ level: "error", key: "sleep_after_minutes", message: '"sixty" must be a number' }],
 };
 const rpc = vi.fn((method: string) => Promise.resolve(replies[method] ?? null));
@@ -106,13 +102,16 @@ describe("settings", () => {
     await waitFor(() => expect(configSets()).toEqual([{ key: "keybindings.new_space", value: "mod+k" }, { key: "keybindings.palette", value: "mod+n" }]));
   });
 
-  it("shows agent time for the last seven days and the agents that did not run", async () => {
+  it("shows the features used this week, the most used first, and the commands never run", async () => {
     render(<Settings />);
     section("Insights");
-    await waitFor(() => expect(screen.getByText("Claude Code")).toBeTruthy());
-    expect(screen.getByText("31h")).toBeTruthy();
-    expect(screen.getByText("6h")).toBeTruthy();
-    expect(screen.getByText("Not used this week: OpenCode, Pi.")).toBeTruthy();
+    await waitFor(() => expect(document.querySelectorAll(".usage-bar")).toHaveLength(2));
+    const rows = [...document.querySelectorAll(".usage-bar")].map((r) => [...r.children].map((c) => c.textContent));
+    expect(rows).toEqual([
+      ["Home", "", "3", "1 by agents"],
+      ["Palette", "", "1", ""],
+    ]);
+    expect(screen.getByText(/Never run this week: Keyboard shortcuts\./)).toBeTruthy();
   });
 
   it("lists config.toml read-only, marks a bad value, and turns a request into a prompt", async () => {

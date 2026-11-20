@@ -1,4 +1,5 @@
-import { activityEventSchema, configIssueSchema, integrationStatusSchema, statusSchema } from "./schemas";
+import { configIssueSchema, insightEventSchema, insightsReportSchema, integrationStatusSchema, statusSchema } from "./schemas";
+import { featureLabel, featureUsage } from "./insightsUsage";
 import { z, type ZodType } from "zod";
 import { Bell, ChartNoAxesColumn, Check, FileText, Keyboard, Minus, Monitor, Palette, Plug, Plus } from "lucide-react";
 import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
@@ -12,14 +13,12 @@ import { describeBinding } from "./keys";
 import {
   AGENT_ORDER,
   agentName,
-  agentTime,
   bindingFromEvent,
   clashOf,
   configPrompt,
   configRows,
   hookState,
   hooksPrompt,
-  hoursLabel,
   keysPrompt,
   machinePrompt,
   machineState,
@@ -29,7 +28,6 @@ import {
   splitList,
   swapWrites,
   tildePath,
-  unusedAgents,
   type SettingsSection,
 } from "./settingsModel";
 import { InlineError } from "./states";
@@ -501,34 +499,48 @@ function EditorField({ value }: { value: string[] }) {
 
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 
+const SHOWN_FEATURES = 14;
+const SHOWN_UNUSED = 8;
+
+/** Feature usage of the last seven days, from the local insights: the features used most, then the commands never run. */
 function InsightsSection() {
-  const [now] = useState(() => Date.now());
-  const events = useDaemon("activity_list", z.array(activityEventSchema), { limit: 5000, before_ms: null, worktree_id: null, needs_me: false }, []);
+  const [since] = useState(() => Date.now() - WEEK_MS);
+  const events = useDaemon("insights_events", z.array(insightEventSchema), { since_ms: since, name: null, limit: 10_000 }, [since]);
+  const report = useDaemon("insights_report", insightsReportSchema, { since_ms: since }, [since]);
   if (events === "loading") return <p className="settings-note">Reading the last seven days</p>;
-  if (events === "failed") return <InlineError>Tomo could not read the activity of the last seven days.</InlineError>;
-  const time = agentTime(events, now - WEEK_MS, now);
-  const used = AGENT_ORDER.filter((k) => time[k] > 0).sort((a, b) => time[b] - time[a]);
-  const most = Math.max(1, ...used.map((k) => time[k]));
-  const unused = unusedAgents(time);
+  if (events === "failed") return <InlineError>Tomo could not read the feature use of the last seven days.</InlineError>;
+  const label = (key: string) => featureLabel(key, commandLabel);
+  const uses = featureUsage(events);
+  const most = Math.max(1, ...uses.map((u) => u.count));
+  const unused = report === "loading" || report === "failed" ? [] : report.unused.filter((k) => k.startsWith("command:")).map(label);
   return (
-    <Group title="The last seven days">
+    <Group title="Features used in the last seven days">
+      {uses.length === 0 && <p className="settings-note">Nothing recorded this week.</p>}
       <div className="usage-bars">
-        {used.map((k) => (
-          <div key={k} className="usage-bar" data-agent={k}>
-            <span className="usage-name">{agentName(k)}</span>
+        {uses.slice(0, SHOWN_FEATURES).map((u) => (
+          <div key={u.key} className="usage-bar">
+            <span className="usage-name">{label(u.key)}</span>
             <span className="usage-track" aria-hidden>
-              <span style={{ width: `${(time[k] / most) * 100}%` }} />
+              <span style={{ width: `${(u.count / most) * 100}%` }} />
             </span>
-            <span className="usage-value mono">{hoursLabel(time[k])}</span>
+            <span className="usage-value mono">{u.count}</span>
+            <span className="usage-who">{u.byAgents > 0 ? `${u.byAgents} by agents` : ""}</span>
           </div>
         ))}
       </div>
-      {used.length === 0 && <p className="settings-note">No agent ran this week.</p>}
-      {unused && <p className="settings-note">{unused}</p>}
-      <p className="settings-note">Recorded on this Mac only. Run tomo insights for the features you use.</p>
+      {uses.length > SHOWN_FEATURES && <p className="settings-note">{uses.length - SHOWN_FEATURES} more. Run tomo insights for all of them.</p>}
+      {unused.length > 0 && (
+        <p className="settings-note">
+          Never run this week: {unused.slice(0, SHOWN_UNUSED).join(", ")}
+          {unused.length > SHOWN_UNUSED ? `, and ${unused.length - SHOWN_UNUSED} more` : ""}.
+        </p>
+      )}
+      <p className="settings-note">Recorded on this Mac only.</p>
     </Group>
   );
 }
+
+const commandLabel = (id: string): string | undefined => allActions().find((a) => a.id === id)?.label;
 
 function ConfigSection({ config, issues, path }: { config: Config; issues: ConfigIssue[]; path: string }) {
   const [request, setRequest] = useState("");

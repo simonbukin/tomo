@@ -7,7 +7,8 @@ use std::path::Path;
 use std::sync::Arc;
 use tomo_proto::{Event, ThemeFile};
 
-const BUILTIN: [(&str, &str); 8] = [
+const BUILTIN: [(&str, &str); 9] = [
+    ("catppuccin-frappe", include_str!("../themes/catppuccin-frappe.css")),
     ("slab-dark", include_str!("../themes/slab-dark.css")),
     ("slab-light", include_str!("../themes/slab-light.css")),
     ("graphite", include_str!("../themes/graphite.css")),
