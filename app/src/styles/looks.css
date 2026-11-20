@@ -183,7 +183,7 @@
 [data-look="herdr"] .dialog-title { height: 48px; padding: 0 20px; font-size: var(--fs-3); font-weight: 500; }
 [data-look="herdr"] .dialog > * { margin-left: 20px; margin-right: 20px; }
 [data-look="herdr"] .dialog > .dialog-title, [data-look="herdr"] .dialog > .dialog-actions { margin-left: 0; margin-right: 0; }
-[data-look="herdr"] .dialog-actions { gap: 8px; height: auto; margin-top: var(--sp-4); padding: 12px 20px; background: transparent; box-shadow: inset 0 1px 0 var(--line); }
+[data-look="herdr"] .dialog-actions { gap: 8px; height: auto; margin-top: var(--sp-2); padding: 12px 20px; background: transparent; box-shadow: inset 0 1px 0 var(--line); }
 [data-look="herdr"] .dialog-actions > * { height: 32px; padding: 0 14px; border-radius: var(--control-radius); box-shadow: none; }
 [data-look="herdr"] .dialog-actions > :not(.primary, .btn-default, .btn-danger, .danger) { background: transparent; color: var(--fg-2); }
 [data-look="herdr"] .dialog-actions > :not(.primary, .btn-default, .btn-danger, .danger):hover { background: var(--tint-hover); color: var(--fg); }

@@ -129,7 +129,7 @@ describe("new worktree dialog", () => {
   it("with a name field, an empty branch box shows the default name and still creates", async () => {
     nameField.current = () => null;
     const user = await openDialog();
-    expect(branchBox()).toHaveAttribute("placeholder", "you/<name>");
+    expect(branchBox()).toHaveAttribute("placeholder", "you/branch-name");
     await user.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(created()).toMatchObject({ branch: "", new_branch: true }));
     expect(created()?.metadata).toBeUndefined();
