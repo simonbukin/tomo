@@ -110,9 +110,12 @@ in `app/src/sidebarList.ts`):
 
 1. **Home**: a 32 px head row. At the right it counts the things that are
    new since the person last left Home (`3 new`).
-2. **Inbox**, when a space needs the person.
-3. **Pinned**, the pinned spaces from any machine.
-4. One group per machine: **This Mac**, then each other machine by name.
+2. **The view line** (`SidebarBar` in `app/src/SidebarBar.tsx`): the view
+   button, then Filter and Display. See "Sidebar views".
+3. **Inbox**, when a space needs the person.
+4. **Pinned**, the pinned spaces from any machine.
+5. One group per machine: **This Mac**, then each other machine by name.
+   Display can group by repo, agent state or tag instead, or not at all.
 
 Each group has the same head: a chevron, the label, and one value at the
 right. A click on the head folds the group. The rows close in 160 ms with
@@ -336,15 +339,42 @@ prompt button (`CopyPrompt` in `components/ui`). It never picks the agent or
 opens a tab. Settings uses it on Keyboard, Machines, Integrations and Config
 file, and Diagnostics on a failed hook.
 
+## Sidebar views
+
+The sidebar uses the same parts as Home, sized for its width. The state is
+`sidebar` in UI state (`SidebarDisplay`); the order is still `sidebarSort`.
+
+- **The view button** names what the sidebar shows. An unchanged view shows
+  its own name: All spaces, Working, By repo, By state, or a saved view. A
+  changed one is named after its filter values (`Claude, tomo`) or its
+  grouping (`All spaces by repo`), with an accent dot. Its menu lists every
+  view with its count of open spaces, and `Save as view` while the display
+  differs from its view. A right click deletes a saved view. A view with no
+  order of its own keeps the person's order.
+- **Filter** is Home's filter menu on the open spaces. There is no chip row:
+  the filter button shows how many values it uses, and the menu ends with
+  `Clear filters`. The filter applies to the Inbox and Pinned too.
+- **Display**: Group by (Machine, Repo, State, Tag, None) and Order by
+  (Manual, Name, Last active, Created) as segmented controls; the switches
+  Main branches, Inbox on top and Pinned on top; and the row properties
+  Repo, Branch, Agents and Status. Off, Inbox on top and Pinned on top leave
+  those spaces in their own sections.
+- **Nothing moves under the pointer.** While the pointer is on the sidebar,
+  every space keeps its place and its section (`heldList`). A click in the
+  sidebar, such as opening a space, keeps the hold; a click elsewhere or a
+  key lets the list follow the store for 1.2 s. Last active counts agent
+  work and the lines the person sends, never a visit (see `last_active_ms`
+  in [data-model.md](data-model.md)), so opening a space never moves it.
+
 ## Sidebar order, appearance, and terminal keys
 
 - The main worktree of a repo shows a star. On Home it sorts first in its
   group. The sidebar sorts it with the other spaces.
 - A space row is two lines and at least 44 px tall. See "Space rows and the
   hover card". The row menu shows on hover, in the state column.
-- The sort menu orders the spaces of each machine by name, recent,
-  created, attention, or manual. The pinned spaces sort the same way; in
-  the manual sort they keep the order of `pinned`.
+- Display and the head menu order the spaces of each section by name,
+  recent, created, attention, or manual. The pinned spaces sort the same
+  way; in the manual sort they keep the order of `pinned`.
 - Drag a row to reorder it in its own list: the pinned spaces, or the
   spaces of one machine. The first drop switches the sidebar to `manual`
   sort and keeps the order that was on screen for everything else. The

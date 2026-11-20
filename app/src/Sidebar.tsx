@@ -4,10 +4,11 @@ import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, us
 import { restrictToFirstScrollableAncestor, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { homeSince, repoAvatar } from "./addons";
 import { activityView } from "./activityKinds";
-import { archiveWorktree, bulkArchive, bulkPromptTags, dismissNeeds, openWorktree, restoreWorktree, runAction, setMetadata, sidebarOf } from "./actions";
+import { archiveWorktree, bulkArchive, bulkPromptTags, dismissNeeds, openWorktree, restoreWorktree, runAction, setMetadata, sidebarOf, sidebarPulls } from "./actions";
+import { SidebarBar } from "./SidebarBar";
 import { Button, Collapsible, CollapsiblePanel, cx, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, HoverCard, IconButton, MenuItems, type MenuItem } from "./components/ui";
 import { openMenu } from "./contextMenu";
 import { agentTitle } from "./glyphs";
@@ -22,7 +23,7 @@ import { placeLine, retryOp, rowState } from "./rowModel";
 import { SidebarHead } from "./shell/TopStrip";
 import { useShortcuts } from "./shortcuts";
 import { sinceStart, sinceYouLeft } from "./sinceYouLeft";
-import { flatSpaces, hasSpacesOn, heldList, orderKey, PINNED_KEY, type SidebarList } from "./sidebarList";
+import { flatSpaces, hasSpacesOn, heldList, PINNED_KEY, type SidebarList } from "./sidebarList";
 import { SpaceAvatar } from "./SpaceAvatar";
 import { StateGlyph, StateWordView } from "./SpaceRowParts";
 import { StateMark } from "./StateMark";
@@ -40,7 +41,7 @@ const INBOX_KEY = "inbox";
 type DragData = { kind: "worktree"; id: Id; list: string };
 
 /** The orders that the person sees now, so a first drag into the manual sort moves only the dragged space. */
-const shownOrder = (list: SidebarList): Record<string, Id[]> => Object.fromEntries(list.machines.map((m) => [orderKey(m.machine), m.spaces.map((w) => w.id)]));
+const shownOrder = (list: SidebarList): Record<string, Id[]> => ({ ...getState().ui.manualOrder, ...Object.fromEntries(list.groups.map((g) => [g.key, g.spaces.map((w) => w.id)])) });
 
 /** The drop of one space on another in the same list: the pinned list, or the spaces of one machine. */
 function dropSpace(list: SidebarList, from: DragData, to: DragData): void {
@@ -91,7 +92,9 @@ const uiOf = (s: State) => s.ui;
 export function Sidebar() {
   const listRef = useRef<HTMLDivElement>(null);
   const glide = useGlide<HTMLDivElement>('[aria-current="page"]');
-  const list = useHeldList(useStore(sidebarOf), usePointerHold(listRef));
+  const pulls = useStore(sidebarPulls);
+  const select = useCallback((s: State) => sidebarOf(s, pulls), [pulls]);
+  const list = useHeldList(useStore(select), usePointerHold(listRef));
   const machines = useStore(machinesOf);
   const ui = useStore(uiOf);
   const active = ui.view === "worktree" ? ui.activeWorktreeId : null;
@@ -125,6 +128,7 @@ export function Sidebar() {
         <div className="sidebar-list" ref={glide}>
           <span className="glide" aria-hidden />
           <HomeHead current={ui.view === "home"} />
+          <SidebarBar />
           <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis, restrictToFirstScrollableAncestor]} onDragEnd={onDragEnd}>
             {list.needs.length > 0 && <InboxGroup spaces={list.needs} active={active} open={open(INBOX_KEY)} onContextMenu={headMenu} />}
             {list.pinned.length > 0 && (
@@ -133,15 +137,22 @@ export function Sidebar() {
               </SpaceGroup>
             )}
             {all.length > 0 &&
-              list.machines.map(({ machine, spaces }) => {
+              list.groups.map(({ key, label, machine, spaces }) => {
+                if (machine === undefined) {
+                  if (!label) return <Rows key={key} listKey={key} spaces={spaces} active={active} siblings={all} />;
+                  return (
+                    <SpaceGroup key={key} groupKey={key} label={label} open={open(key)} value={spaces.length} onContextMenu={headMenu}>
+                      <Rows listKey={key} spaces={spaces} active={active} siblings={all} />
+                    </SpaceGroup>
+                  );
+                }
                 const m = machine ? (machines.find((x) => x.name === machine) ?? null) : null;
-                const key = orderKey(machine);
                 if (machine && !m && spaces.length === 0) return null;
                 return (
                   <SpaceGroup
                     key={key}
                     groupKey={key}
-                    label={m?.name ?? machine ?? "This Mac"}
+                    label={m?.name ?? label}
                     open={open(key)}
                     value={spaces.length}
                     extra={m && <MachineStatus machine={m} />}
@@ -266,7 +277,7 @@ function InboxRow({ w, active, canDismiss }: { w: Worktree; active: boolean; can
   );
 }
 
-/** One list of rows that a drag can reorder: the pinned spaces, or the spaces of one machine. */
+/** One list of rows that a drag can reorder: the pinned spaces, or the spaces of one section. */
 function Rows({ listKey, spaces, active, siblings }: { listKey: string; spaces: Worktree[]; active: Id | null; siblings: Worktree[] }) {
   return (
     <SortableContext items={spaces.map((w) => w.id)} strategy={verticalListSortingStrategy}>
@@ -382,11 +393,14 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, listKe
   const offline = useOffline(w);
   const rowRef = useRef<HTMLDivElement | null>(null);
   const [renaming, setRenaming] = useRenaming(w.id, rowRef);
+  const shows = useStore((s) => s.ui.sidebar.properties);
   const archived = !!w.archived_at_ms;
   const turnStart = useTurnStart(lead);
   useEveryMinute();
   const state = rowState(w, lead, offline, Date.now(), turnStart);
   const place = placeLine(w, repo);
+  const placeRepo = shows.includes("repo") ? place.repo : "";
+  const placeWhere = shows.includes("branch") ? place.where : "";
   const menu = (): MenuItem[] => worktreeMenu(w);
   return (
     <HoverCard side="right" content={renaming ? null : <WorktreePreview w={w} />}>
@@ -419,7 +433,7 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, listKe
         <span className="wt-main">
           <span className="wt-name" onDoubleClick={() => !archived && setRenaming(true)}>
             {renaming ? <RenameField w={w} done={() => setRenaming(false)} /> : <span className="wt-name-text">{w.name}</span>}
-            {!renaming && agents.length > 0 && (
+            {!renaming && shows.includes("agents") && agents.length > 0 && (
               <span className="wt-agents">
                 {agents.map((a) => (
                   <ProcessIcon key={a.pane_id} agent={a.kind} size={12} className="wt-agent" />
@@ -434,10 +448,10 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, listKe
               {error.op.charAt(0).toUpperCase() + error.op.slice(1)} failed: {error.message}
             </span>
           ) : (
-            (place.repo || place.where) && (
+            (placeRepo || placeWhere) && (
               <span className="wt-place" title={w.path}>
-                {place.repo && <span className="wt-repo">{place.repo}</span>}
-                <span className="wt-branch">{place.where}</span>
+                {placeRepo && <span className="wt-repo">{placeRepo}</span>}
+                {placeWhere && <span className="wt-branch">{placeWhere}</span>}
               </span>
             )
           )}
@@ -482,7 +496,7 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, listKe
                   <StateGlyph state={state} title={lead ? agentTitle(lead) : undefined} />
                 )}
               </span>
-              {state.word && <StateWordView word={state.word} />}
+              {state.word && shows.includes("status") && <StateWordView word={state.word} />}
               {!selecting && (
                 <DropdownMenu>
                   <DropdownMenuTrigger render={<IconButton label="More" className="wt-more" onClick={(e) => e.stopPropagation()} />}>

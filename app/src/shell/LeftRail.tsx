@@ -1,6 +1,7 @@
 import { House } from "lucide-react";
 import { Fragment, useMemo } from "react";
-import { openWorktree, sidebarOf, type SidebarInput } from "../actions";
+import { openWorktree, sidebarOf, sidebarPulls, type SidebarInput } from "../actions";
+import type { PrFact } from "../homeQuery";
 import { cx, HoverCard, IconButton } from "../components/ui";
 import { STATUS_LABEL } from "../glyphs";
 import { MACHINE_TONE, machineHint, useOffline, useRowLead, useTurnStart } from "../sidebarActions";
@@ -10,7 +11,7 @@ import { useShortcuts } from "../shortcuts";
 import { SpaceAvatar } from "../SpaceAvatar";
 import { StateGlyph } from "../SpaceRowParts";
 import { setUi, type State, useStore } from "../store";
-import type { Machine, Worktree } from "../types";
+import type { Id, Machine, Worktree } from "../types";
 import { WorktreePreview } from "../WorktreePreview";
 import { LeftTools } from "./BottomStrip";
 
@@ -22,13 +23,15 @@ interface RailRun {
 }
 
 /** The runs of the rail, in sidebar order. A machine run carries its machine, so the rail can show its dot. */
-const railRuns = (s: SidebarInput): RailRun[] => {
-  const list = sidebarOf(s);
-  const remote = list.machines.some((m) => m.machine !== null);
+const railRuns = (s: SidebarInput, pulls: Readonly<Record<Id, PrFact>>): RailRun[] => {
+  const list = sidebarOf(s, pulls);
+  const remote = list.groups.some((g) => g.machine);
+  const seen = new Set<Id>();
+  const once = (spaces: Worktree[]) => spaces.filter((w) => !seen.has(w.id) && seen.add(w.id));
   return [
-    { key: "inbox", machine: null, spaces: list.needs },
-    { key: "pinned", machine: null, spaces: list.pinned },
-    ...list.machines.map((m) => ({ key: `machine:${m.machine ?? ""}`, machine: (remote && s.machines.find((x) => x.name === m.machine)) || null, spaces: m.spaces })),
+    { key: "inbox", machine: null, spaces: once(list.needs) },
+    { key: "pinned", machine: null, spaces: once(list.pinned) },
+    ...list.groups.map((g) => ({ key: g.key, machine: (remote && g.machine && s.machines.find((x) => x.name === g.machine)) || null, spaces: once(g.spaces) })),
   ].filter((run) => run.spaces.length > 0);
 };
 
@@ -40,7 +43,8 @@ export function LeftRail() {
   const view = useStore((s) => s.ui.view);
   const activeId = useStore((s) => (s.ui.view === "worktree" ? s.ui.activeWorktreeId : null));
   const [worktrees, ui, machines, repos, agents, attention] = useStore(railInputs);
-  const runs = useMemo(() => railRuns({ worktrees, ui, machines, repos, agents, attention }), [worktrees, ui, machines, repos, agents, attention]);
+  const pulls = useStore(sidebarPulls);
+  const runs = useMemo(() => railRuns({ worktrees, ui, machines, repos, agents, attention }, pulls), [worktrees, ui, machines, repos, agents, attention, pulls]);
   const shortcut = useShortcuts();
   return (
     <nav className="rail rail-left" aria-label="Sidebar">

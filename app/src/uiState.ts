@@ -1,5 +1,5 @@
 import { defaultAppearance, sanitizeAppearance } from "./appearance";
-import { START_WITH, type CoreSection, type HomeChip, type HomeField, type HomeGroup, type HomeOptions, type HomeOrder, type HomeProperty, type HomeView, type Id, type SidebarMode, type SidebarSort, type UiState } from "./types";
+import { START_WITH, type CoreSection, type HomeChip, type HomeField, type HomeGroup, type HomeOptions, type HomeOrder, type HomeProperty, type HomeView, type Id, type SidebarDisplay, type SidebarMode, type SidebarProperty, type SidebarSort, type SidebarView, type UiState } from "./types";
 
 export const HOME_PROPERTIES: readonly HomeProperty[] = ["repo", "branch", "agents", "pr", "tags", "machine", "active", "town", "ticket", "diff"];
 
@@ -11,7 +11,13 @@ export const NEEDS_VIEW = "needs";
 
 export const defaultHome: HomeOptions = { query: "", view: ALL_VIEW, chips: [], group: "state", order: "recent", properties: [...DEFAULT_PROPERTIES], layout: "list", showArchived: false, showEmpty: false, views: [], collapsed: [] };
 
-export const defaultUi: UiState = { view: "home", activeWorktreeId: null, leftMode: "open", rightMode: "open", leftWidth: 280, rightWidth: 290, rightSection: null, sidebarSort: "name", showMain: false, showArchivedInSidebar: false, closedSections: ["processes", "sessions"], foldedGroups: [], hiddenRepos: [], showHiddenRepos: false, home: defaultHome, manualOrder: {}, pinned: [], appearance: defaultAppearance, paletteRecent: [], homeSeenMs: null, startWith: "terminal" };
+export const SIDEBAR_PROPERTIES: readonly SidebarProperty[] = ["repo", "branch", "agents", "status"];
+
+export const SIDEBAR_ALL_VIEW = "all";
+
+export const defaultSidebar: SidebarDisplay = { view: SIDEBAR_ALL_VIEW, chips: [], group: "machine", properties: [...SIDEBAR_PROPERTIES], showMain: true, inboxOnTop: true, pinnedOnTop: true, views: [] };
+
+export const defaultUi: UiState = { view: "home", activeWorktreeId: null, leftMode: "open", rightMode: "open", leftWidth: 280, rightWidth: 290, rightSection: null, sidebarSort: "name", showMain: false, showArchivedInSidebar: false, closedSections: ["processes", "sessions"], foldedGroups: [], hiddenRepos: [], showHiddenRepos: false, home: defaultHome, manualOrder: {}, pinned: [], appearance: defaultAppearance, paletteRecent: [], homeSeenMs: null, startWith: "terminal", sidebar: defaultSidebar };
 
 export const SIDEBAR_MIN_WIDTH = 180;
 export const SIDEBAR_MAX_WIDTH = 480;
@@ -23,6 +29,7 @@ const SORTS: readonly SidebarSort[] = ["name", "recent", "created", "attention",
 const HOME_FIELDS: readonly HomeField[] = ["state", "agent", "repo", "tag", "machine", "pr", "branch", "active", "archived"];
 const HOME_GROUPS: readonly HomeGroup[] = ["state", "repo", "tag", "machine", "none"];
 const HOME_ORDERS: readonly HomeOrder[] = ["recent", "created", "name"];
+const SIDEBAR_BUILTIN_IDS: readonly string[] = [SIDEBAR_ALL_VIEW, "working", "by-repo", "by-state"];
 const TAG_KINDS_BEFORE_TAGS = ["project", "state"];
 
 const record = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -88,6 +95,29 @@ const homeView = (v: unknown): HomeView | null => {
     properties: properties(h.properties),
   };
 };
+
+const sidebarProperties = (v: unknown): SidebarProperty[] => (Array.isArray(v) ? SIDEBAR_PROPERTIES.filter((p) => v.includes(p)) : [...SIDEBAR_PROPERTIES]);
+
+const sidebarView = (v: unknown): SidebarView | null => {
+  const s = record(v);
+  if (typeof s.id !== "string" || !s.id.startsWith("v-") || typeof s.name !== "string" || !s.name.trim()) return null;
+  return { id: s.id, name: s.name, chips: chips(s.chips), group: oneOf(HOME_GROUPS, s.group, "machine"), sort: oneOf(SORTS, s.sort, "name"), properties: sidebarProperties(s.properties) };
+};
+
+function sanitizeSidebar(v: unknown): SidebarDisplay {
+  const s = record(v);
+  const views = (Array.isArray(s.views) ? s.views : []).map(sidebarView).filter((x): x is SidebarView => x !== null).filter((x, i, all) => all.findIndex((y) => y.id === x.id) === i);
+  return {
+    view: typeof s.view === "string" && views.some((x) => x.id === s.view) ? s.view : oneOf(SIDEBAR_BUILTIN_IDS, s.view, defaultSidebar.view),
+    chips: chips(s.chips),
+    group: oneOf(HOME_GROUPS, s.group, defaultSidebar.group),
+    properties: sidebarProperties(s.properties),
+    showMain: bool(s.showMain, defaultSidebar.showMain),
+    inboxOnTop: bool(s.inboxOnTop, defaultSidebar.inboxOnTop),
+    pinnedOnTop: bool(s.pinnedOnTop, defaultSidebar.pinnedOnTop),
+    views,
+  };
+}
 
 /** The repo or tag page of the old Home, as a saved view. Its name is empty: Home names it after its one value. */
 const legacyScopeView = (v: unknown): HomeView | null => {
@@ -160,5 +190,6 @@ export function sanitizeUi(saved: unknown, worktreeIds: readonly Id[], addonView
     paletteRecent: strings(s.paletteRecent).slice(0, 12),
     homeSeenMs: typeof s.homeSeenMs === "number" && Number.isFinite(s.homeSeenMs) && s.homeSeenMs > 0 ? s.homeSeenMs : null,
     startWith: oneOf(START_WITH, s.startWith, defaultUi.startWith),
+    sidebar: sanitizeSidebar(s.sidebar),
   };
 }
