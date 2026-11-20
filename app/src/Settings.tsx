@@ -94,7 +94,6 @@ export function Settings() {
   return (
     <div className="settings-page">
       <aside className="settings-side">
-        <div className="settings-side-head">Settings</div>
         <nav ref={glide} className="settings-nav" aria-label="Settings sections">
           <span className="glide" aria-hidden />
           {SETTINGS_SECTIONS.map((s) => {
