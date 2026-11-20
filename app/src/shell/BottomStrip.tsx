@@ -18,6 +18,7 @@ import { HealthArea } from "./Diagnostics";
 import { HoverPopover } from "./HoverPopover";
 import type { DaemonLine } from "./daemonHealth";
 import { NewMenu } from "./NewMenu";
+import { SidebarToggle } from "./TopStrip";
 import { StatusSlot } from "./StatusSlot";
 import { useDaemonLine } from "./useDaemonHealth";
 
@@ -31,7 +32,7 @@ export function BottomStrip({ left }: { left: SidebarMode }) {
   const line = useDaemonLine();
   return (
     <footer className="bottom-strip" data-left={left} data-daemon={line?.kind}>
-      <BottomLeft />
+      <BottomLeft left={left} />
       <div className="bottom-middle">
         <div className="bottom-status">{line ? <DaemonStatus line={line} /> : <StatusSlot />}</div>
         <div className="bottom-items">
@@ -46,17 +47,25 @@ export function BottomStrip({ left }: { left: SidebarMode }) {
   );
 }
 
-function BottomLeft() {
+/** Under a rail, the strip's left cell is one rail wide and holds only the sidebar control; the rail holds the rest. */
+function BottomLeft({ left }: { left: SidebarMode }) {
+  return <div className="bottom-left">{left === "minimal" ? <SidebarToggle side="left" mode="minimal" /> : <LeftTools side="top" />}</div>;
+}
+
+/** New, help and settings: in a row under the sidebar, in a column at the foot of the rail. */
+export function LeftTools({ side }: { side: "top" | "right" }) {
   const shortcut = useShortcuts();
   return (
-    <div className="bottom-left">
+    <>
       <NewMenu side="top" align="start" tooltipSide="top" className="bottom-add" />
-      <span className="bottom-left-gap" />
-      <IconButton label="Keyboard shortcuts" shortcut={shortcut("keyboard_shortcuts")} tooltipSide="top" onClick={() => runAction("keyboard_shortcuts", "button")}>
+      {side === "top" && <span className="bottom-left-gap" />}
+      <IconButton label="Keyboard shortcuts" shortcut={shortcut("keyboard_shortcuts")} tooltipSide={side} onClick={() => runAction("keyboard_shortcuts", "button")}>
         <CircleHelp className="icon" />
       </IconButton>
-      <SettingsButton />
-    </div>
+      <IconButton label="Settings" shortcut={shortcut("settings")} tooltipSide={side} onClick={() => openSettings()}>
+        <Settings className="icon" />
+      </IconButton>
+    </>
   );
 }
 
@@ -83,15 +92,6 @@ function DaemonStatus({ line }: { line: NonNullable<DaemonLine> }) {
         </Button>
       )}
     </span>
-  );
-}
-
-function SettingsButton() {
-  const shortcut = useShortcuts();
-  return (
-    <IconButton label="Settings" shortcut={shortcut("settings")} tooltipSide="top" onClick={() => openSettings()}>
-      <Settings className="icon" />
-    </IconButton>
   );
 }
 

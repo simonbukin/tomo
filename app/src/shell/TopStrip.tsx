@@ -46,14 +46,14 @@ export function SidebarHead() {
 
 /**
  * The center column's head row. A space's head holds who, the tabs and the actions in one row; Home's holds its
- * name and the New menu; another view, its title. When the sidebar is a rail or closed, the row starts past the
- * traffic lights and carries the sidebar control.
+ * name and the New menu; another view, its title. When the sidebar is closed, the row starts past the traffic
+ * lights and carries the sidebar control; a rail keeps its control in its own column.
  */
 export function CenterHead({ worktree, layout }: { worktree: Worktree | null; layout: ShellLayout }) {
   const view = useStore((s) => s.ui.view);
   return (
     <header className="column-head center-head" data-left={layout.left} data-view={worktree ? "space" : view} data-tauri-drag-region>
-      {layout.left !== "open" && <SidebarToggle side="left" mode={layout.left} />}
+      {layout.left === "closed" && <SidebarToggle side="left" mode="closed" />}
       {worktree ? (
         <WorktreeHeader worktree={worktree} sidebarOpen={layout.left === "open"} />
       ) : (

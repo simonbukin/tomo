@@ -61,13 +61,12 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("actions topbar", () => {
-  it("renders topbar actions before the editor button, a dot on the running one, and the file warning after the editor", () => {
+  it("renders topbar actions, a dot on the running one, then the file warning", () => {
     render(<WorktreeHeader worktree={worktree} />);
     const buttons = screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent);
-    expect(buttons).toEqual(["New tab", "Serve", "Lint", "Zed", "Finder", "Actions config problem", "More actions"]);
+    expect(buttons).toEqual(["New tab", "Serve", "Lint", "Actions config problem", "More actions"]);
     expect(screen.getByRole("button", { name: "Serve" }).querySelector('.action-slot[data-slot="running"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: "Lint" }).querySelector('.action-slot[data-slot="tab"]')).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Zed" }).querySelector('.action-slot[data-slot="outside"]')).not.toBeNull();
   });
 
   it("folds every button into the overflow menu when the sidebar is hidden, each item once", () => {

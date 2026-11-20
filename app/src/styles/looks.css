@@ -144,7 +144,7 @@
 
 /* ---- heads: one dark band. The space head, the tabs and the bottom bar have their herdr rules in layout.css and bottom.css. */
 [data-look="herdr"] .side-head .side-toggle { width: 28px; height: 28px; align-self: center; margin-right: calc(var(--row-inset) + var(--lead-pad) + var(--lead) / 2 - 14px); border-radius: var(--control-radius); }
-[data-look="herdr"] .top-brand { margin: 6px 0; height: 28px; border-radius: var(--control-radius); }
+[data-look="herdr"] .top-brand { margin-block: 6px; height: 28px; border-radius: var(--control-radius); }
 
 /* ---- panes: cards on the canvas, a gap instead of a rule, the focused card framed in the accent */
 [data-look="herdr"] .pane { overflow: hidden; }

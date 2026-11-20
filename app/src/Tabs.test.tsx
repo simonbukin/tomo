@@ -13,7 +13,7 @@ const { reorderTabs } = await import("./layoutModel");
 const { tabMenu } = await import("./menus");
 const { LayoutDnd } = await import("./LayoutDnd");
 const { TabBar } = await import("./Tabs");
-const { exitedText, scrollEdges, scrollStep, tabMark } = await import("./tabModel");
+const { exitedText, scrollEdges, tabMark } = await import("./tabModel");
 const { invoke } = await import("@tauri-apps/api/core");
 const rpcCalls = (method: string) => vi.mocked(invoke).mock.calls.filter(([cmd, args]) => cmd === "rpc" && (args as { method: string }).method === method).map(([, args]) => (args as { params: unknown }).params);
 const store = await import("./store");
@@ -181,18 +181,11 @@ describe("tabMark", () => {
 });
 
 describe("the tab strip scroll", () => {
-  const spans = [0, 1, 2, 3, 4].map((i) => ({ left: i * 100, width: 90 }));
 
   it("fades an edge only when tabs hide past it", () => {
     expect(scrollEdges(0, 300, 300)).toEqual({ start: false, end: false });
     expect(scrollEdges(0, 300, 490)).toEqual({ start: false, end: true });
     expect(scrollEdges(190, 300, 490)).toEqual({ start: true, end: false });
-  });
-
-  it("brings the next cut tab fully into view, clear of the fade", () => {
-    expect(scrollStep(spans, 0, 300, "end", 32)).toBe(90 + 200 - 300 + 32);
-    expect(scrollStep(spans, 190, 300, "start", 32)).toBe(200 - 32);
-    expect(scrollStep(spans, 0, 300, "start", 32)).toBe(0);
   });
 });
 

@@ -27,11 +27,12 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("worktree header buttons", () => {
-  it("opens Finder from a button beside the editor button", async () => {
+  it("leaves the editor and Finder to the More menu", async () => {
     const { container } = render(<WorktreeHeader worktree={wt} />);
     const buttons = [...container.querySelectorAll(".actionbar button")].map((b) => b.getAttribute("aria-label") ?? b.textContent);
-    expect(buttons).toEqual(["Zed", "Finder", "More actions"]);
-    await userEvent.setup().click(screen.getByRole("button", { name: "Finder" }));
+    expect(buttons).toEqual(["More actions"]);
+    await userEvent.setup().click(screen.getByRole("button", { name: "More actions" }));
+    await userEvent.setup().click(await screen.findByRole("menuitem", { name: /Reveal in Finder/ }));
     expect(vi.mocked(rpc).mock.calls).toContainEqual(["open_external", { worktree_id: "w1", rel_path: "", target: "finder" }]);
   });
 
@@ -41,12 +42,11 @@ describe("worktree header buttons", () => {
     expect(container.querySelector(".wt-machine-chip")).toBeNull();
   });
 
-  it("names the machine of a remote space and offers no Finder there", () => {
+  it("names the machine of a remote space", () => {
     const remote = { ...wt, id: "jimbo/w1" } as Worktree;
     setState({ machines: [{ name: "jimbo", target: "you@jimbo", state: "connected", problem: null, host_name: "jimbo", version: "0.1.0", rtt_ms: 11 }] });
     const { container } = render(<WorktreeHeader worktree={remote} />);
     expect(container.querySelector(".wt-machine-chip")).toHaveTextContent("on jimbo");
-    expect(screen.queryByRole("button", { name: "Finder" })).toBeNull();
   });
 });
 

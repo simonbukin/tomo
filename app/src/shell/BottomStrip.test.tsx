@@ -45,12 +45,11 @@ describe("bottom strip", () => {
     expect(screen.queryByText(/GPU/)).toBeNull();
   });
 
-  it("keeps both controls in the minimal rail", () => {
+  it("under a rail, holds only the sidebar control in a cell one rail wide", () => {
     const { container } = show("minimal");
     expect(container.querySelector(".bottom-strip")).toHaveAttribute("data-left", "minimal");
-    expect(container.querySelector(".bottom-left")).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Keyboard shortcuts" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
+    expect([...container.querySelectorAll(".bottom-left button")].map((b) => b.getAttribute("aria-label"))).toEqual(["Toggle sidebar"]);
+    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
   });
 
   it("puts the New menu first on the left, then help and settings at the left part's end", () => {

@@ -1,7 +1,7 @@
 import { tabLabel } from "./spaces";
 import { z } from "zod";
 import { horizontalListSortingStrategy, SortableContext } from "@dnd-kit/sortable";
-import { ChevronLeft, ChevronRight, Globe, Plus, Terminal, X } from "lucide-react";
+import { Globe, Plus, Terminal, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { GlyphText } from "./GlyphText";
 import { rpc, rpcParsed } from "./api";
@@ -25,13 +25,12 @@ import { HOOK_SOURCE, hookStatus } from "./glyphs";
 import { useAnyDirty } from "./editor/sessions";
 import { VIEW_ICONS } from "./editor/viewIcons";
 import { fileView } from "./editor/fileView";
-import { scrollEdges, scrollStep, tabMark, type Edges, type TabFacts, type TabMark } from "./tabModel";
+import { scrollEdges, tabMark, type Edges, type TabFacts, type TabMark } from "./tabModel";
 import { failQuietly, paneIds, setUi, useStore, type State } from "./store";
 import type { AgentPresence, Id, Pane, Tab } from "./types";
 
 const TAIL_LINES = 8;
 const FLYOUT_DELAY_MS = 150;
-const EDGE_FADE_PX = 32;
 
 function leadPane(tab: Tab, panes: Record<Id, Pane>): Pane | undefined {
   const ids = paneIds(tab.layout);
@@ -114,7 +113,7 @@ function TabStrip({ worktreeId }: { worktreeId: Id }) {
   );
 }
 
-/** The sideways scroll of the tabs: a fade on an edge that hides tabs, an arrow in that fade on hover. */
+/** The sideways scroll of the tabs: a fade on an edge that hides tabs says there is more. */
 function TabScroller({ activeId, count, children }: { activeId: Id | undefined; count: number; children: ReactNode }) {
   const view = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState<Edges>({ start: false, end: false });
@@ -136,12 +135,6 @@ function TabScroller({ activeId, count, children }: { activeId: Id | undefined; 
   useEffect(() => {
     view.current?.querySelector(".tab-active")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [activeId]);
-  const step = (side: "start" | "end") => {
-    const el = view.current;
-    if (!el) return;
-    const spans = [...el.querySelectorAll<HTMLElement>(".tab")].map((t) => ({ left: t.offsetLeft, width: t.offsetWidth }));
-    el.scrollTo({ left: scrollStep(spans, el.scrollLeft, el.clientWidth, side, EDGE_FADE_PX), behavior: "smooth" });
-  };
   const wheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (e.deltaX !== 0 || e.deltaY === 0 || !view.current) return;
     view.current.scrollLeft += e.deltaY;
@@ -151,16 +144,6 @@ function TabScroller({ activeId, count, children }: { activeId: Id | undefined; 
       <div className="tab-scroll" ref={view} onScroll={measure} onWheel={wheel}>
         {children}
       </div>
-      {edges.start && (
-        <IconButton label="Scroll tabs left" className="tab-edge tab-edge-start" tabIndex={-1} onClick={() => step("start")}>
-          <ChevronLeft className="icon" />
-        </IconButton>
-      )}
-      {edges.end && (
-        <IconButton label="Scroll tabs right" className="tab-edge tab-edge-end" tabIndex={-1} onClick={() => step("end")}>
-          <ChevronRight className="icon" />
-        </IconButton>
-      )}
     </div>
   );
 }

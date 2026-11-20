@@ -44,6 +44,13 @@ describe("minimal left rail", () => {
   });
 });
 
+describe("minimal left rail foot", () => {
+  it("stacks New, help and settings inside the rail", () => {
+    const { container } = render(<LeftRail />);
+    expect([...container.querySelectorAll(".rail-foot button")].map((b) => b.getAttribute("aria-label"))).toEqual(["New", "Keyboard shortcuts", "Settings"]);
+  });
+});
+
 describe("minimal right rail", () => {
   it("has one icon per section, a dot and its line when the section has news, and opens the panel at that section", async () => {
     const dirty = { ...wt("w3", "kamakura"), git: { dirty: true, files_changed: 2, untracked: 1, conflicts: 0 } } as unknown as Worktree;
@@ -66,15 +73,15 @@ describe("column heads", () => {
     expect(getState().ui.leftMode).toBe("minimal");
   });
 
-  it("carries the sidebar control in the center head when the sidebar is a rail", async () => {
+  it("carries the sidebar control in the center head only when the sidebar is closed", async () => {
     const user = userEvent.setup();
-    setState({ ui: { ...getState().ui, view: "home", leftMode: "minimal" } });
-    const { rerender } = render(<CenterHead worktree={null} layout={{ left: "minimal", right: "closed", leftCol: 28, rightCol: 0 }} />);
+    setState({ ui: { ...getState().ui, view: "home", leftMode: "closed" } });
+    const { rerender } = render(<CenterHead worktree={null} layout={{ left: "closed", right: "closed", leftCol: 0, rightCol: 0 }} />);
     expect(screen.getByText("Home")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Toggle sidebar" })).toHaveAttribute("data-mode", "minimal");
+    expect(screen.getByRole("button", { name: "Toggle sidebar" })).toHaveAttribute("data-mode", "closed");
     await user.click(screen.getByRole("button", { name: "Toggle sidebar" }));
-    expect(getState().ui.leftMode).toBe("closed");
-    act(() => rerender(<CenterHead worktree={null} layout={{ left: "open", right: "closed", leftCol: 260, rightCol: 0 }} />));
+    expect(getState().ui.leftMode).toBe("open");
+    act(() => rerender(<CenterHead worktree={null} layout={{ left: "minimal", right: "closed", leftCol: 48, rightCol: 0 }} />));
     expect(screen.queryByRole("button", { name: "Toggle sidebar" })).toBeNull();
   });
 });

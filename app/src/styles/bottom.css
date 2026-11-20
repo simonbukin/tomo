@@ -20,6 +20,7 @@
 .bottom-left, .bottom-right { display: flex; align-items: center; min-width: 0; }
 .bottom-left { gap: 2px; padding: 0 var(--sp-2); box-shadow: inset -1px 0 0 var(--line); }
 .bottom-left-gap { flex: 1; min-width: var(--sp-2); }
+.bottom-strip[data-left="minimal"] .bottom-left { justify-content: center; padding: 0; }
 .bottom-right { justify-content: flex-end; padding-right: var(--sp-2); }
 .bottom-left .btn-icon { width: 26px; height: 26px; border-radius: var(--control-radius, var(--radius-sm)); }
 .bottom-left .icon { width: 14px; height: 14px; }
