@@ -1,4 +1,5 @@
 import { tabLabel } from "./spaces";
+import { useSettlingBlur } from "./settleFocus";
 import { z } from "zod";
 import { horizontalListSortingStrategy, SortableContext } from "@dnd-kit/sortable";
 import { Globe, Plus, Terminal, X } from "lucide-react";
@@ -218,20 +219,7 @@ function TabItem({ tab: t, arrived, closable, editing, setEditing, commit }: { t
     >
       <TabIcon lead={lead} agent={agent} />
       {t.pinned ? null : isEditing ? (
-        <input
-          autoFocus
-          className="tab-edit"
-          aria-label="Tab name"
-          value={editing.value}
-          onFocus={(e) => e.currentTarget.select()}
-          onChange={(e) => setEditing({ id: t.id, value: e.target.value })}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Enter") commit();
-            if (e.key === "Escape") setEditing(null);
-          }}
-        />
+        <TabNameField value={editing.value} onChange={(value) => setEditing({ id: t.id, value })} commit={commit} cancel={() => setEditing(null)} />
       ) : (
         <span className="tab-title">
           <GlyphText text={tabLabel(t, lead)} effect="hitsujun" enter={arrived} />
@@ -355,5 +343,26 @@ function TabTail({ paneId, title }: { paneId: Id; title: string }) {
       <div className="popover-title">{title}</div>
       <pre className="tab-tail-lines">{lines === null ? "..." : lines.length ? lines.join("\n") : "no output yet"}</pre>
     </>
+  );
+}
+
+/** The inline name field of a tab, opened by a double-click on the tab. */
+function TabNameField({ value, onChange, commit, cancel }: { value: string; onChange: (value: string) => void; commit: () => void; cancel: () => void }) {
+  const onBlur = useSettlingBlur(commit);
+  return (
+    <input
+      autoFocus
+      className="tab-edit"
+      aria-label="Tab name"
+      value={value}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => onChange(e.target.value)}
+      onBlur={onBlur}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") commit();
+        if (e.key === "Escape") cancel();
+      }}
+    />
   );
 }

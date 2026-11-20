@@ -1,4 +1,5 @@
 import { Check, Ellipsis, House, Pin, RotateCw, Star, X } from "lucide-react";
+import { useSettlingBlur } from "./settleFocus";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { restrictToFirstScrollableAncestor, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -318,6 +319,7 @@ function RenameField({ w, done }: { w: Worktree; done: () => void }) {
     done();
   };
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  const settlingBlur = useSettlingBlur(keep);
   return (
     <input
       className="wt-rename"
@@ -327,7 +329,7 @@ function RenameField({ w, done }: { w: Worktree; done: () => void }) {
       spellCheck={false}
       onFocus={(e) => e.currentTarget.select()}
       onChange={(e) => setValue(e.target.value)}
-      onBlur={keep}
+      onBlur={settlingBlur}
       onClick={stop}
       onPointerDown={stop}
       onKeyDown={(e) => {
