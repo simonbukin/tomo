@@ -960,6 +960,7 @@ async fn run() -> Result<()> {
             let patch = MetadataPatch {
                 display_name: if clear_name { Some(None) } else { name.map(Some) },
                 tags: if clear_tags { Some(vec![]) } else { tags.map(|t| t.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()) },
+                ..MetadataPatch::default()
             };
             let m: WorktreeMetadata = c.call(Call::MetadataSet { worktree_id: id, patch }).await?;
             print::metadata(&m, json);
