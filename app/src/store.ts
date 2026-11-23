@@ -92,6 +92,7 @@ export type Dialog =
   | { kind: "import-session"; machine?: string | null }
   | { kind: "confirm"; title: string; body: string; confirmLabel: string; destructive?: boolean; check?: string; onConfirm: (checked: boolean) => void }
   | { kind: "prompt"; title: string; initial: string; placeholder?: string; onSubmit: (value: string) => void }
+  | { kind: "space-icon"; worktreeId: string }
   | { kind: "integrations" }
   | { kind: "config-check" }
   | { kind: "hook-log" }

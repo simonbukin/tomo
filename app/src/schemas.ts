@@ -168,7 +168,8 @@ export const repoSchema = z.object({
 
 export const worktreeMetadataSchema = z.object({
     display_name: z.string().nullable(),
-    tags: z.array(z.string())
+    tags: z.array(z.string()),
+    icon: z.string().optional()
 });
 
 export const agentPresenceSchema = z.object({
@@ -429,7 +430,8 @@ export const mainSyncSchema = z.union([z.object({
 
 export const metadataPatchSchema = z.object({
     display_name: z.string().optional().nullable(),
-    tags: z.array(z.string()).optional()
+    tags: z.array(z.string()).optional(),
+    icon: z.string().optional().nullable()
 });
 
 export const ownershipSchema = z.union([z.literal("owned"), z.literal("observed"), z.literal("unknown")]);

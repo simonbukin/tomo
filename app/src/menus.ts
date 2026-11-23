@@ -1,7 +1,7 @@
-import { archiveWorktree, bulkAddTag, bulkArchive, bulkPromptTags, bulkRestore, closeOtherTabs, closePane, closeSpace, closeTab, copyText, killPaneTree, newTabIn, openExternalFor, openExternalUrl, openWorktree, promptMetadata, removeRepo, renamePane, restoreWorktree, setKeepAwake, setMetadata, setPinned, setRepoHidden, spawnAgent, wakePane } from "./actions";
+import { archiveWorktree, bulkAddTag, bulkArchive, bulkPromptTags, bulkRestore, closeOtherTabs, closePane, closeSpace, closeTab, pickSpaceIcon, copyText, killPaneTree, newTabIn, openExternalFor, openExternalUrl, openWorktree, promptMetadata, removeRepo, renamePane, restoreWorktree, setKeepAwake, setMetadata, setPinned, setRepoHidden, spawnAgent, wakePane } from "./actions";
 import { openStartIn } from "./spaceOpeners";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { Archive, ArchiveRestore, ArrowRight, Check, Copy, ExternalLink, Folder, Pencil, Pin, PinOff, Plus, Tag, Terminal, X, type LucideIcon } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowRight, Check, Copy, ExternalLink, Folder, Pencil, Pin, PinOff, Plus, Shapes, Tag, Terminal, X, type LucideIcon } from "lucide-react";
 import { createElement, type ReactNode } from "react";
 import { machineOf } from "./spaces";
 import { rpc } from "./api";
@@ -155,6 +155,7 @@ function worktreeDetailItems(w: Worktree, s: State): MenuItem[] {
   return [
     { label: pinned ? "Unpin" : "Pin", icon: icon(pinned ? PinOff : Pin), run: () => setPinned(w.id, !pinned) },
     { label: "Rename…", icon: icon(Pencil), disabled: busy, run: () => renameInPlace(w.id) || promptMetadata("display_name", w.id) },
+    { label: "Icon…", icon: icon(Shapes), disabled: busy, run: () => pickSpaceIcon(w.id) },
     { label: "Tags", icon: icon(Tag), disabled: busy, submenu: tagItems(s, w) },
     sep,
     { label: openInLabel(w.id, editorName(s.config?.editor_command)), icon: icon(ExternalLink), disabled: !w.exists || busy, run: () => openExternalFor(w.id, "editor") },

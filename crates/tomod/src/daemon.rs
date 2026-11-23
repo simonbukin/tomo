@@ -2580,7 +2580,7 @@ impl Daemon {
             repo_id: crate::spaces::LOOSE.to_string(),
             path: path.clone(),
             gitdir: None,
-            metadata: WorktreeMetadata { display_name: name.clone(), tags: vec![] },
+            metadata: WorktreeMetadata { display_name: name.clone(), ..WorktreeMetadata::default() },
             last_active_ms: Some(now_ms()),
             first_seen_ms: Some(now_ms()),
             archived_at_ms: None,
@@ -3408,7 +3408,11 @@ pub fn normalized_metadata(m: WorktreeMetadata) -> WorktreeMetadata {
         }
         acc
     });
-    WorktreeMetadata { display_name: m.display_name.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()), tags }
+    WorktreeMetadata {
+        display_name: m.display_name.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
+        tags,
+        icon: m.icon.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
+    }
 }
 
 /// `tagged #a · untagged #b` for a change of tags, or None when the set is the same.

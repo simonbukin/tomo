@@ -1417,6 +1417,10 @@ pub struct WorktreeMetadata {
     pub display_name: Option<String>,
     #[serde(default)]
     pub tags: Vec<String>,
+    /// The name of a Lucide icon that stands for the space in place of its letter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub icon: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
@@ -1427,6 +1431,9 @@ pub struct MetadataPatch {
     #[serde(default)]
     #[ts(optional)]
     pub tags: Option<Vec<String>>,
+    #[serde(default, with = "double_option")]
+    #[ts(optional, type = "string | null")]
+    pub icon: Option<Option<String>>,
 }
 
 mod double_option {
@@ -1447,6 +1454,7 @@ impl MetadataPatch {
         WorktreeMetadata {
             display_name: self.display_name.clone().unwrap_or_else(|| base.display_name.clone()),
             tags: self.tags.clone().unwrap_or_else(|| base.tags.clone()),
+            icon: self.icon.clone().unwrap_or_else(|| base.icon.clone()),
         }
     }
 }
@@ -1999,11 +2007,13 @@ mod tests {
 
     #[test]
     fn metadata_patch_distinguishes_unset_from_clear() {
-        let base = WorktreeMetadata { display_name: Some("a".into()), tags: vec!["x".into()] };
+        let base = WorktreeMetadata { display_name: Some("a".into()), tags: vec!["x".into()], icon: Some("rocket".into()) };
         let cleared: MetadataPatch = serde_json::from_str(r#"{"display_name": null}"#).unwrap();
-        assert_eq!(cleared.apply(&base), WorktreeMetadata { display_name: None, tags: vec!["x".into()] });
+        assert_eq!(cleared.apply(&base), WorktreeMetadata { display_name: None, tags: vec!["x".into()], icon: Some("rocket".into()) });
         let tagged: MetadataPatch = serde_json::from_str(r#"{"tags": ["merged"]}"#).unwrap();
-        assert_eq!(tagged.apply(&base), WorktreeMetadata { display_name: Some("a".into()), tags: vec!["merged".into()] });
+        assert_eq!(tagged.apply(&base), WorktreeMetadata { display_name: Some("a".into()), tags: vec!["merged".into()], icon: Some("rocket".into()) });
+        let lettered: MetadataPatch = serde_json::from_str(r#"{"icon": null}"#).unwrap();
+        assert_eq!(lettered.apply(&base).icon, None, "a null icon goes back to the letter");
     }
 
     #[test]
