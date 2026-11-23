@@ -38,7 +38,11 @@ heads use the same grid. A row is at least 44 px tall:
 
 1. The tile (22 px, radius 6): the first letter of the space on one of eight
    hues, a light letter on a dark tint (`--tile-1` to `--tile-8` in the herdr
-   look). The tile is the only "who" mark.
+   look). The tile is the only "who" mark. A space can show a Lucide icon in
+   place of its letter, in the same colours: Icon… in its menu, or "Set the
+   space icon" in the palette, opens a picker that searches all of Lucide.
+   The letter is the first choice. The daemon keeps the icon by its Lucide
+   name (`metadata.icon`, like `rocket`).
 2. The name line: the name, then one small agent mark for each agent in the
    space, the main star, and the pin.
 3. The place line (11 px): the repository in a quiet colour, then the branch

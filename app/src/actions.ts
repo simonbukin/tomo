@@ -578,6 +578,12 @@ export async function setMetadata(worktreeId: Id, patch: Record<string, unknown>
   }
 }
 
+/** Opens the icon picker of a space: the current one when no id is given. */
+export function pickSpaceIcon(worktreeId?: Id): void {
+  const id = worktreeId ?? currentWorktree()?.id;
+  if (id) setState({ dialog: { kind: "space-icon", worktreeId: id } });
+}
+
 export function promptMetadata(field: "display_name" | "tags", worktreeId?: Id): void {
   const w = worktreeId ? byId(worktreeId) : currentWorktree();
   if (!w) return;
@@ -647,6 +653,7 @@ export const actions: Action[] = [
   { id: "reopen_space", label: "Reopen a space…", run: () => openReopenSpaces() },
   { id: "import_session", label: "Import a session…", run: () => openImportSessions() },
   { id: "close_space", label: "Close this space", whenWorktree: true, run: () => closeSpace(currentWorktree()) },
+  { id: "space_icon", label: "Set the space icon…", whenWorktree: true, run: () => pickSpaceIcon() },
   { id: "create_worktree", label: "New worktree...", run: () => openStartIn({ repoId: currentWorktree()?.repo_id ?? defaultRepo() }) },
   { id: "refresh", label: "Refresh repositories and worktrees", run: () => rpc("worktree_refresh").then(() => undefined) },
   { id: "integrations", label: "Integration status...", run: () => setState({ dialog: { kind: "integrations" } }) },
@@ -718,6 +725,7 @@ const COMMAND_GROUPS: Record<string, CommandGroup> = {
   reopen_space: "Spaces",
   import_session: "Spaces",
   close_space: "Spaces",
+  space_icon: "Spaces",
   add_repo: "Worktrees",
   create_worktree: "Worktrees",
   refresh: "Worktrees",

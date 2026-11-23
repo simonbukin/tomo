@@ -11,6 +11,7 @@ import { AgentHooks } from "./Settings";
 import { DiagnosticsDialog } from "./shell/Diagnostics";
 import type { DiagTab } from "./shell/diagnosticsModel";
 import { ImportSession } from "./NewSpace";
+import { SpaceIconPicker } from "./SpaceIconPicker";
 import { machineOf } from "./spaces";
 import { setState, showStatus, useStore, type Dialog as DialogSpec } from "./store";
 import type { Branch, WorktreePrefill } from "./types";
@@ -18,7 +19,7 @@ import { branchPlan, cloneDest, createMetadata, defaultRepoId, repoError, repoIn
 
 const DIAG_TAB: Partial<Record<DialogSpec["kind"], DiagTab>> = { diagnostics: "all", "config-check": "config", "hook-log": "hooks" };
 
-const WIDTH: Partial<Record<DialogSpec["kind"], number>> = { diagnostics: 640, "config-check": 640, "hook-log": 640, "import-session": 560 };
+const WIDTH: Partial<Record<DialogSpec["kind"], number>> = { diagnostics: 640, "config-check": 640, "hook-log": 640, "import-session": 560, "space-icon": 380 };
 
 /** Store-driven dialogs. The shell (portal, focus trap, Escape, focus return) comes from the Dialog primitive. */
 export function Dialogs() {
@@ -41,6 +42,7 @@ export function Dialogs() {
         {shown.kind === "import-session" && <ImportSession close={close} machine={shown.machine ?? null} />}
         {shown.kind === "prompt" && <Prompt close={close} title={shown.title} initial={shown.initial} placeholder={shown.placeholder} onSubmit={shown.onSubmit} />}
         {shown.kind === "integrations" && <IntegrationsDialog close={close} />}
+        {shown.kind === "space-icon" && <SpaceIconPicker worktreeId={shown.worktreeId} close={close} />}
         {diagTab && <DiagnosticsDialog key={shown.kind} tab={diagTab} />}
       </DialogContent>
     </Dialog>

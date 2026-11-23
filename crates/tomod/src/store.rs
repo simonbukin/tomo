@@ -157,7 +157,7 @@ CREATE INDEX IF NOT EXISTS events_name ON events(name, at_ms);
 const INSIGHTS_KEEP_MS: u64 = 90 * 24 * 3600 * 1000;
 
 const META_SELECT: &str =
-    "SELECT id, repo_id, path, gitdir, display_name, project, priority, tags, last_active_ms, first_seen_ms, archived_at_ms, archived_branch, state, infra_name FROM worktree_meta";
+    "SELECT id, repo_id, path, gitdir, display_name, project, priority, tags, last_active_ms, first_seen_ms, archived_at_ms, archived_branch, state, infra_name, icon FROM worktree_meta";
 
 /// Project and workflow state were separate fields before tags replaced them. A row that still has
 /// them reads them as tags, and the next write clears the old columns.
@@ -177,7 +177,7 @@ fn meta_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<MetaRow> {
         repo_id: r.get(1)?,
         path: PathBuf::from(r.get::<_, String>(2)?),
         gitdir: r.get(3)?,
-        metadata: WorktreeMetadata { display_name: r.get(4)?, tags: with_legacy_tags(serde_json::from_str(&tags).unwrap_or_default(), [r.get(5)?, r.get(12)?]) },
+        metadata: WorktreeMetadata { display_name: r.get(4)?, tags: with_legacy_tags(serde_json::from_str(&tags).unwrap_or_default(), [r.get(5)?, r.get(12)?]), icon: r.get(14)? },
         last_active_ms: r.get::<_, Option<i64>>(8)?.map(|v| v as u64),
         first_seen_ms: r.get::<_, Option<i64>>(9)?.map(|v| v as u64),
         archived_at_ms: r.get::<_, Option<i64>>(10)?.map(|v| v as u64),
@@ -186,8 +186,8 @@ fn meta_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<MetaRow> {
     })
 }
 
-const META_COLUMNS: [(&str, &str); 5] =
-    [("first_seen_ms", "INTEGER"), ("archived_at_ms", "INTEGER"), ("archived_branch", "TEXT"), ("state", "TEXT"), ("infra_name", "TEXT")];
+const META_COLUMNS: [(&str, &str); 6] =
+    [("first_seen_ms", "INTEGER"), ("archived_at_ms", "INTEGER"), ("archived_branch", "TEXT"), ("state", "TEXT"), ("infra_name", "TEXT"), ("icon", "TEXT")];
 
 const PANE_COLUMNS: [(&str, &str); 5] =
     [("kind", "TEXT"), ("editor", "TEXT"), ("agent", "TEXT"), ("sleep", "TEXT"), ("keep_awake", "INTEGER NOT NULL DEFAULT 0")];
@@ -313,13 +313,13 @@ impl Store {
 
     pub fn meta_upsert(&self, row: &MetaRow) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO worktree_meta (id, repo_id, path, gitdir, display_name, project, priority, tags, last_active_ms, first_seen_ms, archived_at_ms, archived_branch, state, infra_name)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+            "INSERT INTO worktree_meta (id, repo_id, path, gitdir, display_name, project, priority, tags, last_active_ms, first_seen_ms, archived_at_ms, archived_branch, state, infra_name, icon)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
              ON CONFLICT(id) DO UPDATE SET repo_id=excluded.repo_id, path=excluded.path, gitdir=excluded.gitdir,
                display_name=excluded.display_name, project=excluded.project, priority=excluded.priority,
                tags=excluded.tags, last_active_ms=excluded.last_active_ms, first_seen_ms=excluded.first_seen_ms,
                archived_at_ms=excluded.archived_at_ms, archived_branch=excluded.archived_branch, state=excluded.state,
-               infra_name=excluded.infra_name",
+               infra_name=excluded.infra_name, icon=excluded.icon",
             params![
                 row.id,
                 row.repo_id,
@@ -335,6 +335,7 @@ impl Store {
                 row.archived_branch,
                 Option::<String>::None,
                 row.infra_name,
+                row.metadata.icon,
             ],
         )?;
         Ok(())
@@ -351,6 +352,7 @@ impl Store {
                tags = CASE WHEN n.tags = '[]' THEN o.tags ELSE n.tags END,
                state = COALESCE(n.state, o.state),
                infra_name = COALESCE(n.infra_name, o.infra_name),
+               icon = COALESCE(n.icon, o.icon),
                first_seen_ms = MIN(COALESCE(n.first_seen_ms, o.first_seen_ms), COALESCE(o.first_seen_ms, n.first_seen_ms)),
                last_active_ms = MAX(COALESCE(n.last_active_ms, o.last_active_ms), COALESCE(o.last_active_ms, n.last_active_ms))
              FROM worktree_meta AS o WHERE n.id = ?2 AND o.id = ?1",
@@ -837,7 +839,7 @@ mod tests {
             repo_id: "r1".into(),
             path: PathBuf::from("/tmp/w1"),
             gitdir: Some("w1".into()),
-            metadata: WorktreeMetadata { display_name: Some("Labor".into()), tags: vec!["lr".into()] },
+            metadata: WorktreeMetadata { display_name: Some("Labor".into()), tags: vec!["lr".into()], icon: Some("scale".into()) },
             last_active_ms: None,
             first_seen_ms: Some(5),
             archived_at_ms: Some(9),
@@ -847,6 +849,7 @@ mod tests {
         s.meta_upsert(&row).unwrap();
         let back = s.meta_all().unwrap();
         assert_eq!((back[0].first_seen_ms, back[0].archived_at_ms, back[0].archived_branch.as_deref()), (Some(5), Some(9), Some("feat")));
+        assert_eq!(back[0].metadata.icon.as_deref(), Some("scale"));
         s.conn.execute("UPDATE worktree_meta SET tags = 'not json'", []).unwrap();
         let all = s.meta_all().unwrap();
         assert_eq!(all.len(), 1);
@@ -895,7 +898,7 @@ mod tests {
             repo_id: "r1".into(),
             path: PathBuf::from("/tmp/w"),
             gitdir: Some("w".into()),
-            metadata: WorktreeMetadata { display_name: name.map(Into::into), tags: tags.iter().map(|t| t.to_string()).collect() },
+            metadata: WorktreeMetadata { display_name: name.map(Into::into), tags: tags.iter().map(|t| t.to_string()).collect(), ..WorktreeMetadata::default() },
             last_active_ms: None,
             first_seen_ms: Some(first_seen),
             archived_at_ms: None,

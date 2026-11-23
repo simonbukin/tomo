@@ -33,7 +33,7 @@ const state = {
 
 describe("worktree menu", () => {
   it("groups the actions as the Menus board draws them", () => {
-    expect(labels(worktreeMenu(worktree, state))).toEqual(["Open", "New", "—", "Pin", "Rename…", "Tags", "—", "Open in Zed", "Reveal in Finder", "Copy", "—", "Archive…"]);
+    expect(labels(worktreeMenu(worktree, state))).toEqual(["Open", "New", "—", "Pin", "Rename…", "Icon…", "Tags", "—", "Open in Zed", "Reveal in Finder", "Copy", "—", "Archive…"]);
   });
 
   it("says what Close space and Archive keep, and only Archive is red", () => {

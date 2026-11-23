@@ -61,11 +61,14 @@ function Marked({ text, query }: { text: string; query: string }) {
   );
 }
 
+/** A space lead in the palette carries only its id and name; its icon comes from the store. */
+const spaceLook = (id: string, name: string) => ({ id, name, metadata: getState().worktrees.find((w) => w.id === id)?.metadata });
+
 function LeadMark({ lead, agent }: { lead?: Lead; agent?: PaletteEntry["agent"] }): ReactNode {
   if (agent) return <ProcessIcon agent={agent} size={14} />;
   switch (lead?.kind) {
     case "space":
-      return <SpaceAvatar w={{ id: lead.id, name: lead.name }} />;
+      return <SpaceAvatar w={spaceLook(lead.id, lead.name)} />;
     case "command":
       return <ChevronRight className="icon" aria-hidden />;
     case "file":
@@ -295,7 +298,7 @@ export function Palette() {
     top &&
     stack.map((f, i) => (
       <span key={i} className="palette-crumb">
-        {f.lead?.kind === "space" && <SpaceAvatar w={{ id: f.lead.id, name: f.lead.name }} />}
+        {f.lead?.kind === "space" && <SpaceAvatar w={spaceLook(f.lead.id, f.lead.name)} />}
         <span className="palette-crumb-name">{f.title}</span>
       </span>
     ));
