@@ -203,6 +203,7 @@ function TabItem({ tab: t, arrived, closable, editing, setEditing, commit }: { t
       ref={drag.ref}
       {...drag.props}
       role="tab"
+      data-tab-id={t.id}
       aria-selected={t.is_active}
       style={drag.style}
       aria-label={t.pinned ? t.title : undefined}

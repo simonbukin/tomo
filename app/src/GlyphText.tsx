@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import { motionReduced } from "./glyphCoverPlay";
+import { motionReduced } from "./motion/sandLayer";
 import { DURATION_MS, frameOf, type TextEffect } from "./glyphFrames";
 
 /**

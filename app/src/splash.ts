@@ -1,11 +1,15 @@
-import { playCover } from "./glyphCoverPlay";
+import { playIntro } from "./motion/moves";
 
-const OPEN_MS = 720;
+const BOOT_FADE_MS = 280;
 
+/** The window fades up from the boot mark while the pane's text settles in (motion/moves.ts). */
 export function openSplash(): void {
   const boot = document.getElementById("boot");
-  if (!boot) return;
-  const root = document.getElementById("root");
-  if (root) playCover(root, { style: "aperture", ms: OPEN_MS });
-  boot.remove();
+  if (!boot || boot.dataset.leaving !== undefined) return;
+  boot.dataset.leaving = "";
+  void playIntro(() => {
+    boot.style.transition = `opacity ${BOOT_FADE_MS}ms ease-out`;
+    boot.style.opacity = "0";
+    window.setTimeout(() => boot.remove(), BOOT_FADE_MS);
+  });
 }

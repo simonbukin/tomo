@@ -40,7 +40,7 @@ import { CenterHead, WindowToggles } from "./shell/TopStrip";
 import { ShellLoading } from "./states";
 import { useWindowChrome, useWindowWidth } from "./windowChrome";
 import { useAgentSeen } from "./agentSeen";
-import { useCovers } from "./useCovers";
+import { useMoves } from "./motion/moves";
 import { useLinger } from "./useLinger";
 
 /** Dev-only harnesses, each behind its own URL hash. Never linked from the product. */
@@ -113,7 +113,7 @@ export function ShellFrame() {
   const focusRequest = useStore((s) => s.focusRequest);
   useWindowChrome();
   useAgentSeen();
-  useCovers();
+  useMoves();
   const windowWidth = useWindowWidth();
   useAppMenu();
   useDockBadge();

@@ -1,5 +1,10 @@
 import { easeOut, edgeAt, maskImage, maskT, type Box, type MaskMode, type MaskStyle } from "./glyphMask";
-import { motionReduced, type Cover } from "./glyphCoverPlay";
+import { motionReduced } from "./motion/sandLayer";
+
+export interface Cover {
+  readonly done: Promise<void>;
+  readonly cancel: () => void;
+}
 
 export interface MaskOptions {
   readonly style: MaskStyle;

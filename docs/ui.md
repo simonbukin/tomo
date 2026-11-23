@@ -491,9 +491,7 @@ The sidebar uses the same parts as Home, sized for its width. The state is
   nothing typed is lost. When the machine of a remote space drops, its
   panes do the same, and the bar names the machine: `jimbo is unreachable`
   in red, with the blue `reconnecting`.
-- A space whose first tab is still on its way shows an empty pane card
-  that opens with the aperture cover. A new tab opens with the aperture
-  cover too.
+- A space whose first tab is still on its way shows an empty pane card.
 - An editor pane keeps its buffer, its undo history, and its scroll when
   the tab switches away. The legend and the tab show `●`
   before the file name while the buffer has edits. See [editor.md](editor.md).
@@ -767,46 +765,51 @@ layout shift with a `PerformanceObserver` for `layout-shift`.
 Under `prefers-reduced-motion: reduce` every duration is 0. The guard in `base.css` also stops every animation. No springs,
 no bounce. `styles/interaction.css` applies the tokens.
 
-### Glyph motion
+### Sand moves
 
-The centre changes through glyph covers, and text that changes in place
-decodes. The technique comes from ascii.rest (MIT, @bas3line): each cell of a
-monospace grid gets a threshold from 0 to 1, a front passes every cell once,
-and the cells in the band at the front show a glyph from a ramp that grows.
+Only the pane moves, and only for six changes. The sidebar and the tab strip
+change at once; everything outside the moving region is in its new state on
+the first frame. Every other change of the centre cuts straight over.
 
-A cover (`glyphCover.ts`, `glyphCoverPlay.ts`) is a canvas that
-`playCover` appends to its host for a moment: `position: absolute`, no
-clicks, no layout. It hides the host behind the host's own background, then
-opens along the front. The first frame is drawn before the browser paints,
-so a pane that mounts with a cover never shows bare. Each frame writes one
-cell-sized mask for the ground and copies edge glyphs from a pre-drawn
-atlas. A full-screen cover at 2560×1440 px and 2× density holds 60 fps with
-the GPU on; a warm frame takes 2 to 9 ms of script, and a cover takes 3 to
-9 ms to set up.
+A move is sand. The old and the new picture of the region are cut into cells
+of 2 CSS px. A cell that does not change stays still. A changed cell of one
+flat colour turns over in place when a front reaches it. A changed cell with
+an edge or a letter in it is a grain: it carries its own piece of the
+picture and flies to a cell that the new picture needs, in reading order, so
+text moves as text. The first frame is the old picture exactly and the last
+frame is the new one exactly.
 
-A switch never draws a cover over blank ground. `LayoutStack` keeps the
-layouts of the active tab and of the tabs seen just before it mounted (at
-most eight panes, seen in the last 10 minutes), hidden in place at their full size and in a fixed order, so a switch
-moves nothing in the DOM. A layer that shows again focuses its active pane. A switch to a kept tab only shows a layer that is already
-drawn: no terminal is made again, nothing fits again, nothing replays. For
-the transition, the old layout shows on top for a moment and a glyph mask
-(`glyphMask.ts`, `glyphMaskPlay.ts`) takes it away over the new one. The
-mask is a CSS gradient that the compositor draws, and a band of glyphs on
-its own canvas rides the edge.
+| Change | Region | Motion | Speed |
+|---|---|---|---|
+| another tab | the terminal | drift: grains arc into the new text, from the edge under the tab | 620 ms |
+| another space | the terminal | drift, from the edge beside the row | 700 ms |
+| a closed tab | the terminal | drain into the tab's spot, then the next tab settles in | 660 ms |
+| a closed space | the terminal | drain into the row; the view behind shows through | 720 ms |
+| the app opens | the terminal | the boot mark fades; the text settles in along the aperture | 280 ms, 720 ms |
+| the palette opens | the palette | the window dims; the palette streams out of its search field | 440 ms |
 
-| Change | Motion | Speed |
-|---|---|---|
-| another worktree | the old layout is masked away by an iris from the centre | 420 ms |
-| a new tab | aperture cover over its pane, from the click | 440 ms |
-| another tab | the old layout is swept away toward the tab you go to | 360 ms |
-| the palette | opens through an iris; closes into its centre | 340 ms, 240 ms |
-| a toast | opens through an iris from its corner | 380 ms |
-| the app opens | AppKit draws the mark at once; when the first snapshot loads, an aperture cover opens from the centre | 720 ms |
-| another view | aperture cover: a hexagon that turns as it opens | 440 ms |
-| a pane that takes the place of the old one in its tab | halftone cover | 340 ms |
-| the next tab after a close; a pane that falls asleep or wakes | silk cover: slow noise with a soft band | 460 ms |
+The palette closes with a 120 ms fade. A toast still opens through its glyph
+iris (`glyphMaskPlay.ts`).
 
-A layout that is not kept yet gets the cover in place of the mask.
+`motion/movePlan.ts` decides: it compares the last scene of the centre with
+the next one. `useMoves` listens to the store, so it reads the old terminal
+before React draws the change. Each terminal keeps its WebGL drawing buffer
+(`new WebglAddon(true)`), so its picture can be read at any time.
+`motion/sandLayer.ts` holds the old picture on screen, waits two frames for
+the new terminal to draw, then plays the move on one transparent canvas over
+the window, so a draining grain can fly over the tab strip or the sidebar.
+At the end the canvas fades out over the live pane in 110 ms. A region with
+no terminal next, like an editor or Home, lets the live view show through as
+the old picture leaves. The palette is DOM, so `motion/rasterize.ts` draws
+its boxes, text and icons into a canvas first. A move that starts while
+another runs starts from the frame on screen.
+
+`LayoutStack` keeps the layouts of the active tab and of the tabs seen just
+before it mounted (at most eight panes, seen in the last 10 minutes), hidden
+in place at their full size and in a fixed order, so a switch moves nothing
+in the DOM. A layer that shows again focuses its active pane. A switch to a
+kept tab only shows a layer that is already drawn: no terminal is made
+again, nothing fits again, nothing replays.
 
 The sidebars slide. `--left-col` and `--right-col` are typed with
 `@property`, so the shell grid moves them over `--dur-open`, and the
@@ -817,9 +820,6 @@ width while its column moves, so its rows are clipped, not reflowed. A drag
 of the boundary turns the slide off (`no-anim`) until the new width is set.
 A right panel section opens and closes by its height, from the
 `--collapsible-panel-height` that Base UI measures.
-`coverPlan.ts` decides: it compares the last scene of the centre with the
-next one. `useCovers` in the shell plays the plan.
-
 `GlyphText` changes text in place. Scramble breaks the old letters up and
 settles the new ones out of flickering glyphs (the worktree name, the view
 title, the ticker). Hitsujun (筆順, stroke order) brushes each letter from

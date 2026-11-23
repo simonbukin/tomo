@@ -17,6 +17,7 @@ import {activeTab, agentsOf, clearSelection, errorText, failQuietly, failToast, 
 import { openImportSessions, openReopenSpaces, openStartIn } from "./spaceOpeners";
 import { archiveBody } from "./createWorktree";
 import { focusTerminal } from "./terminals";
+import { noteClosingSpace } from "./motion/moves";
 import type { AgentKind, CheckpointMode, Id, Machine, SidebarSort, Tab, Worktree } from "./types";
 
 const byId = (id: Id) => getState().worktrees.find((w) => w.id === id) ?? null;
@@ -95,6 +96,7 @@ export function closeSpace(w: Worktree | null): void {
       confirmLabel: "Close space",
       destructive: agents > 0,
       onConfirm: () => {
+        noteClosingSpace(w.id);
         if (getState().ui.activeWorktreeId === w.id) setUi({ view: "home" });
         rpc("space_close", { worktree_id: w.id }).catch(failToast("Could not close the space"));
       },

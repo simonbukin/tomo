@@ -65,7 +65,8 @@ export function TerminalPane({ paneId, active }: { paneId: Id; active: boolean }
     const stopEdge = attachEdgeGround(term, host);
     const stopFileDrop = listenFileDrop(host, paneId, { isShown: () => shown.current, isInert: () => inert.current });
     try {
-      const webgl = new WebglAddon();
+      // Kept, so a sand move can read what the terminal shows at any time (motion/capture.ts).
+      const webgl = new WebglAddon(true);
       webgl.onContextLoss(() => webgl.dispose());
       term.loadAddon(webgl);
     } catch {}
