@@ -136,6 +136,12 @@ pub fn parse_status(first: &[u8]) -> Option<u16> {
     rest.split_whitespace().nth(1)?.parse().ok()
 }
 
+/// The probe's request. A Bun server without a `Host` header sees the bare path `/` as the URL, and a
+/// handler that parses it throws. Claude Code's plugin server is one: it printed `Invalid URL` over its own screen.
+pub fn probe_request(addr: &std::net::SocketAddr) -> String {
+    format!("HEAD / HTTP/1.0\r\nHost: {addr}\r\n\r\n")
+}
+
 /// Connect, `HEAD /`, and read the status line. Anything that is not an HTTP
 /// status line is plain TCP. `lsof` writes an IPv6 host in brackets, and the
 /// resolver refuses the brackets.
@@ -146,7 +152,7 @@ pub fn probe(host: &str, port: u16) -> Probe {
         let Ok(mut s) = TcpStream::connect_timeout(&addr, PROBE_CONNECT) else { continue };
         let _ = s.set_read_timeout(Some(PROBE_REPLY));
         let _ = s.set_write_timeout(Some(PROBE_CONNECT));
-        if s.write_all(b"HEAD / HTTP/1.0\r\n\r\n").is_err() {
+        if s.write_all(probe_request(&addr).as_bytes()).is_err() {
             return Probe::TCP;
         }
         let mut buf = [0u8; 32];
@@ -299,6 +305,12 @@ mod tests {
         assert_eq!(probe("127.0.0.1", missing), Probe { protocol: RuntimeProtocol::Http, status: Some(404) });
         assert_eq!(probe("127.0.0.1", tcp), Probe::TCP);
         assert_eq!(probe("127.0.0.1", 1), Probe::TCP);
+    }
+
+    #[test]
+    fn probe_request_names_the_host() {
+        assert_eq!(probe_request(&"127.0.0.1:5173".parse().unwrap()), "HEAD / HTTP/1.0\r\nHost: 127.0.0.1:5173\r\n\r\n");
+        assert_eq!(probe_request(&"[::1]:8080".parse().unwrap()), "HEAD / HTTP/1.0\r\nHost: [::1]:8080\r\n\r\n");
     }
 
     #[test]
