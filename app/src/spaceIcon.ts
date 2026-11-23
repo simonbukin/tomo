@@ -14,13 +14,13 @@ export const iconName = (key: string): string =>
     .replace(/([a-zA-Z])([0-9])/g, "$1-$2")
     .toLowerCase();
 
-/** What a person reaches for first, before they type. */
+/** What a person reaches for first, before they type. With the letter they fill five rows of the picker. */
 export const FIRST_ICONS = [
   "rocket", "code", "terminal", "bug", "flask-conical", "book-open", "notebook-pen", "palette", "brush", "layout-dashboard",
   "server", "database", "cloud", "globe", "shield", "lock", "key-round", "cpu", "box", "package",
   "git-branch", "git-pull-request", "wrench", "hammer", "cog", "zap", "flame", "sparkles", "star", "heart",
   "leaf", "tree-pine", "mountain", "sun", "moon", "music", "camera", "film", "gamepad-2", "puzzle",
-  "briefcase", "building-2", "house", "graduation-cap", "brain", "bot", "message-square", "mail", "calendar", "chart-line",
+  "briefcase", "building", "house", "graduation-cap", "brain", "bot", "message-square", "mail", "calendar",
 ];
 
 /**
