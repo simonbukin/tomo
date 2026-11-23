@@ -32,9 +32,10 @@ cp target/release/tomo target/release/tomod "$APP_SRC/Contents/MacOS/"
 # install looks like a new app and asks for camera, files and the rest again. A stable
 # identity pins the requirement to the certificate instead, and the grants survive.
 # Only an identity named for Tomo is used: signing with whatever else is in the keychain
-# would put another project's name on this app.
+# would put another project's name on this app. A self-signed identity need not be trusted:
+# the requirement pins the certificate's own hash, which is all that macOS checks here.
 SIGN_ID="${TOMO_SIGN_ID:-}"
-if [ -z "$SIGN_ID" ] && security find-identity -v -p codesigning 2>/dev/null | grep -q '"Tomo Local Signing"'; then
+if [ -z "$SIGN_ID" ] && security find-identity -p codesigning 2>/dev/null | grep -q '"Tomo Local Signing"'; then
   SIGN_ID="Tomo Local Signing"
 fi
 if [ -z "$SIGN_ID" ]; then
