@@ -65,9 +65,14 @@ pane shell.
 ## Protocol probe
 
 Each new endpoint is probed off the lock: a 400 ms TCP connect,
-`HEAD / HTTP/1.0`, and up to 1 s for the status line. A reply that starts with
-`HTTP/` makes the endpoint `http` and keeps its status; any other reply, or
-no reply, keeps it `tcp`. `https` is reserved and not produced.
+`HEAD / HTTP/1.0` with a `Host` header, and up to 1 s for the status line. A
+reply that starts with `HTTP/` makes the endpoint `http` and keeps its status;
+any other reply, or no reply, keeps it `tcp`. `https` is reserved and not
+produced.
+
+The `Host` header is required. A Bun server that gets a request without one
+sees the bare path `/` as the URL. Claude Code's plugin server parses that URL,
+throws, and prints the error over its own screen.
 
 A dev server listens before its first page compiles, so a cold Next or Vite
 server answers too late for the first probe. A `tcp` endpoint is probed again
