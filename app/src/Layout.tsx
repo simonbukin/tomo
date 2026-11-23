@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "re
 import { useStore } from "./store";
 const TerminalPane = lazy(() => import("./TerminalPane").then((m) => ({ default: m.TerminalPane })));
 import { EditorPane } from "./editor/EditorPane";
-import { playCover } from "./glyphCoverPlay";
 import { LayoutHidden } from "./layoutDrag";
 import { keptTabs, stableOrder, type Candidate } from "./layoutKeep";
 import { shownPane } from "./layoutModel";
@@ -73,20 +72,13 @@ function TabPane({ paneId, active }: { paneId: Id; active: boolean }) {
   );
 }
 
-/** The pane of a space whose first tab is still on its way: an empty card that opens with the aperture cover. */
+/** The pane of a space whose first tab is still on its way: an empty card. */
 export function PaneOpening() {
-  const card = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = card.current;
-    if (!el) return;
-    const cover = playCover(el, { style: "aperture" });
-    return cover.cancel;
-  }, []);
   return (
     <div className="layout-stack">
       <div className="layout-root">
         <div className="pane-wrap">
-          <div className="pane pane-opening" ref={card} role="status" aria-label="Opening the first tab" />
+          <div className="pane pane-opening" role="status" aria-label="Opening the first tab" />
         </div>
       </div>
     </div>

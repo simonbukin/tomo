@@ -4,7 +4,7 @@ import { z } from "zod";
 import { rpcParsed } from "./api";
 import { Dialog, DialogContent } from "./components/ui";
 import { useGlide } from "./glide";
-import { playMask } from "./glyphMaskPlay";
+import { playPalette } from "./motion/moves";
 import { rankEntries, remembered, type Lead, type PaletteEntry } from "./paletteModel";
 import { closedEntries, fileEntries, hitEntry, localGroups, openingGroups } from "./paletteSources";
 import { ago } from "./previewModel";
@@ -16,10 +16,6 @@ import { SpaceAvatar } from "./SpaceAvatar";
 import { StateMark } from "./StateMark";
 import { failQuietly, getState, setState, setUi, useStore, type State } from "./store";
 import type { FsEntry, Worktree } from "./types";
-
-/** The iris of the Motion board: it grows from the middle of the palette in 200 ms and closes over the result in 140. */
-const IRIS_IN_MS = 200;
-const IRIS_OUT_MS = 140;
 
 /** The files of the worktree on screen, newest change first, while the file scope has no query. */
 function useWorktreeFiles(open: boolean, worktreeId: string | null): FsEntry[] {
@@ -38,17 +34,22 @@ function useWorktreeFiles(open: boolean, worktreeId: string | null): FsEntry[] {
   return files;
 }
 
-function useIris(open: boolean): void {
+/** The palette opens as sand (motion/moves.ts) and closes with a short fade. */
+function useSandOpen(open: boolean): void {
   useLayoutEffect(() => {
-    const mask = () => {
+    if (!open) return;
+    let stop = () => {};
+    const play = () => {
       const popup = document.querySelector<HTMLElement>(".dialog.palette");
       if (!popup) return false;
-      playMask(popup, { style: "iris", mode: open ? "reveal" : "close", ms: open ? IRIS_IN_MS : IRIS_OUT_MS });
+      stop = playPalette(popup);
       return true;
     };
-    if (mask()) return;
-    const frame = requestAnimationFrame(mask);
-    return () => cancelAnimationFrame(frame);
+    const frame = play() ? 0 : requestAnimationFrame(play);
+    return () => {
+      cancelAnimationFrame(frame);
+      stop();
+    };
   }, [open]);
 }
 
@@ -168,7 +169,7 @@ const shownSpace = (s: State | null): Worktree | null => (s?.ui.view === "worktr
 /** Tomo's own ranking and list inside the shared Dialog shell. A typed query searches everything, in groups. */
 export function Palette() {
   const open = useStore((s) => s.paletteOpen);
-  useIris(!!open);
+  useSandOpen(!!open);
   const live = useStore((s) => (s.paletteOpen ? s : null));
   const lastOpen = useRef(live);
   if (live) lastOpen.current = live;

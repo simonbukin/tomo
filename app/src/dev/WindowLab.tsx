@@ -212,7 +212,7 @@ function seed(): void {
 
 declare global {
   interface Window {
-    windowLab?: { theme: (file: ThemeFile) => void; patch: (patch: Partial<State>) => void; ui: (patch: Partial<State["ui"]>) => void; write: (paneId: string, text: string) => void; reset: () => void };
+    windowLab?: { theme: (file: ThemeFile) => void; patch: (patch: Partial<State>) => void; ui: (patch: Partial<State["ui"]>) => void; write: (paneId: string, text: string) => void; reset: () => void; state: () => State };
   }
 }
 
@@ -237,6 +237,7 @@ export function WindowLab() {
       ui: (patch) => setState({ ui: { ...getState().ui, ...patch } }),
       write,
       reset: seed,
+      state: getState,
     };
     setReady(true);
     const t = window.setTimeout(() => write("higashiura-claude", CLAUDE_OUT), 400);

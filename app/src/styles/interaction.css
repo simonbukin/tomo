@@ -56,14 +56,15 @@ button:not(:disabled):not(.link):not(.btn-link):not(.seg):active, .btn:not(:disa
 .tabbar > .tab-active, .tabbar > .tab-active:hover, .side-nav > .side-row[aria-current], .side-nav > .side-row[aria-current]:hover, .segmented > .seg-active, .segmented > .seg-active:hover { background: transparent; }
 .tabbar > .tab-active { transition: color var(--dur-open) var(--ease-out); }
 
-/* Glyph covers and glyph text (glyphCover.ts, GlyphText.tsx). A cover is a canvas over its host for a moment;
-   a changing text is a row of boxes as wide as its final letters. Neither takes space or moves anything. */
-.glyph-cover { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 60; pointer-events: none; }
+/* Glyph text (GlyphText.tsx): a changing text is a row of boxes as wide as its final letters. It takes no space
+   and moves nothing. */
 .glyph-letter { display: inline-block; white-space: pre; text-align: center; }
 .glyph-stroke { color: var(--fg-3); font-size: 0.8em; }
-/* The palette opens and closes through its glyph mask, not a fade; the hold keeps it mounted while the mask runs. */
-.dialog.palette[data-starting-style], .dialog.palette[data-ending-style] { opacity: 1; translate: -50% 0; }
-.dialog.palette[data-ending-style] { pointer-events: none; animation: glyph-hold 140ms linear; }
-@keyframes glyph-hold { from { opacity: 1; } to { opacity: 1; } }
+/* The palette opens as sand (motion/moves.ts), hidden while its grains fly, and closes with a short fade. */
+.dialog.palette[data-starting-style] { opacity: 0; translate: -50% 0; }
+.dialog.palette[data-ending-style] { opacity: 0; translate: -50% 0; pointer-events: none; transition-duration: 120ms; }
+.dialog.palette[data-sand] { opacity: 0; }
+/* Sand moves (motion/sandLayer.ts): one canvas over the window, above dialogs and below the boot mark. */
+.sand-layer { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 96; pointer-events: none; }
 .glyph-mask-band { position: fixed; z-index: 95; pointer-events: none; }
 .glyph-said { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
