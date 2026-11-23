@@ -19,7 +19,7 @@ import { branchPlan, cloneDest, createMetadata, defaultRepoId, repoError, repoIn
 
 const DIAG_TAB: Partial<Record<DialogSpec["kind"], DiagTab>> = { diagnostics: "all", "config-check": "config", "hook-log": "hooks" };
 
-const WIDTH: Partial<Record<DialogSpec["kind"], number>> = { diagnostics: 640, "config-check": 640, "hook-log": 640, "import-session": 560, "space-icon": 380 };
+const WIDTH: Partial<Record<DialogSpec["kind"], number>> = { diagnostics: 640, "config-check": 640, "hook-log": 640, "import-session": 560, "space-icon": 456 };
 
 /** Store-driven dialogs. The shell (portal, focus trap, Escape, focus return) comes from the Dialog primitive. */
 export function Dialogs() {
