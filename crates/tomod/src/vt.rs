@@ -207,6 +207,8 @@ impl GhosttyScreen {
 
     fn wire(mut term: libghostty_vt::Terminal<'static, 'static>, scrollback: usize) -> Option<Self> {
         term.set_scrollback_max_lines(Some(scrollback)).ok()?;
+        // libghostty also caps history at about one 400 KB page by default (some 600 lines), whatever the line limit.
+        term.set_scrollback_max_bytes(Some(usize::MAX)).ok()?;
         term.set_continuation_max_bytes(CONTINUATION_BYTES).ok()?;
         let signals = std::sync::Arc::new(std::sync::Mutex::new(Signals::default()));
         let (replies, reports, notices) = (signals.clone(), signals.clone(), signals.clone());
@@ -461,6 +463,19 @@ mod tests {
         assert!(paint.windows(16).any(|w| w == b"abcdefghijklmnop"), "{:?}", String::from_utf8_lossy(&paint));
         let again = repainted(&mut s);
         assert_eq!(again.rows(), s.rows());
+    }
+
+    #[cfg(feature = "ghostty")]
+    #[test]
+    fn the_history_keeps_as_many_lines_as_the_config_asks_for() {
+        let mut s = GhosttyScreen::new(120, 30, 10_000).unwrap();
+        (0..5000).for_each(|i| s.write(format!("\x1b[3{}mline {i} with enough text to fill a usual terminal row\x1b[0m\r\n", i % 7).as_bytes()));
+        let mut fresh = GhosttyScreen::new(120, 30, 10_000).unwrap();
+        fresh.write(&s.paint().unwrap());
+        assert!(text(&fresh).starts_with("line 0 "), "the oldest line comes along");
+        let mut small = GhosttyScreen::new(120, 30, 100).unwrap();
+        (0..500).for_each(|i| small.write(format!("line {i}\r\n").as_bytes()));
+        assert!(!text(&small).contains("line 0\n"), "the line limit still trims");
     }
 
     #[cfg(feature = "ghostty")]
