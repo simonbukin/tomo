@@ -153,11 +153,14 @@ const CONTINUATION_BYTES: usize = 64 * 1024;
 /// The screen, its history, and every mode. A line the terminal wrapped stays one line, so a client wraps it again
 /// at its own width. Not the palette, which belongs to the client's theme, and not the tab
 /// stops: Ghostty writes all of them even when they are the defaults, and programs almost never change them.
+///
+/// No trim: a trimmed paint drops the blank rows under the last text, so the client puts that text on its bottom row,
+/// rows lower than the program thinks. Every relative move of the program then lands too high.
 #[cfg(feature = "ghostty")]
 fn vt_of(term: &libghostty_vt::Terminal<'_, '_>) -> Option<Vec<u8>> {
     use libghostty_vt::fmt::{Extras, Format, Formatter};
     let mut formatter = Formatter::new(term).ok()?;
-    formatter.set_format(Format::Vt).ok()?.set_unwrap(true).ok()?.set_extras(Extras::ALL - Extras::PALETTE - Extras::TABSTOPS).ok()?;
+    formatter.set_format(Format::Vt).ok()?.set_unwrap(true).ok()?.set_trim(false).ok()?.set_extras(Extras::ALL - Extras::PALETTE - Extras::TABSTOPS).ok()?;
     Some(formatter.format_alloc(None).ok()?.to_vec())
 }
 
@@ -463,6 +466,18 @@ mod tests {
         assert!(paint.windows(16).any(|w| w == b"abcdefghijklmnop"), "{:?}", String::from_utf8_lossy(&paint));
         let again = repainted(&mut s);
         assert_eq!(again.rows(), s.rows());
+    }
+
+    #[cfg(feature = "ghostty")]
+    #[test]
+    fn a_paint_keeps_the_blank_rows_under_the_last_text() {
+        let mut s = GhosttyScreen::new(20, 6, 100).unwrap();
+        (0..10).for_each(|i| s.write(format!("line{i}\r\n").as_bytes()));
+        s.write(b"\x1b[4A\x1b[J> \r\n--\x1b[1A\x1b[3G");
+        let mut again = repainted(&mut s);
+        s.write(b"\x1b[1Bx\x1b[2Ay");
+        again.write(b"\x1b[1Bx\x1b[2Ay");
+        assert_eq!(text(&again), text(&s), "relative moves after a paint land where they would have");
     }
 
     #[cfg(feature = "ghostty")]
