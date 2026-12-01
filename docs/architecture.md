@@ -274,8 +274,7 @@ Actions, hooks, and adapters inherit the new `PATH`.
 ## Addons
 
 An addon is an optional opinion in its own source folder. Core never
-imports it. Six addons exist. `main` ships Actions, Runtime, and GitHub;
-`simon-main` adds Towns, Linear, and Usage:
+imports it. Six addons exist:
 
 - Towns
   - `crates/tomo-proto/src/addons/towns.rs`: wire types

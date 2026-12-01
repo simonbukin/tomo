@@ -61,40 +61,17 @@ scripts/install.sh         release build and install
 
 ## Branches
 
-- `main` is the base. It has Core, the client, the addon seams, and three
-  built-in addons: Actions, Runtime, and GitHub.
-- `simon-main` is the author's own Tomo: the base, three more addons (Towns,
-  Linear, and Usage), and a personal config. It is a worked example.
-
-Changes flow one way: from `main` into `simon-main`, never back. `simon-main`
-merged the `main` commit that left these addons out, and it kept its own
-files in that merge. So a later merge from `main` never removes them. A change
-to a composition root can conflict; keep both sides.
-
-Put each change where its code lives:
-
-| The change touches | Branch from | Lands on |
-|---|---|---|
-| Core, the client, or the seams | `main` | `main`, then merge `main` into `simon-main` |
-| An addon or the personal config only | `simon-main` | `simon-main` |
-| Both | `main` for the core part | `main`, then the addon part on `simon-main` after the merge |
-
-A core fix gets a core test on `main`, even when an addon found the bug. A test
-that needs an addon goes with the addon on `simon-main`.
-
-The steps for a core fix:
+There is one branch, `main`. It is the Tomo that is installed and in use.
+Branch from it for a change, and merge back into it:
 
 ```bash
-git switch -c fix/<name> main        # fix, add a core test
+git switch -c fix/<name> main
 cargo test --workspace && pnpm --dir app test
 git switch main && git merge --ff-only fix/<name>
-git switch simon-main && git merge main
-cargo test --workspace && pnpm --dir app test
-scripts/install.sh                   # the installed app is always simon-main
+scripts/install.sh
 ```
 
-For an addon fix, start at `git switch -c fix/<name> simon-main` and merge back
-into `simon-main`. Every commit is signed; do not skip signing.
+Every commit is signed; do not skip signing.
 
 ## Build, run, test
 
