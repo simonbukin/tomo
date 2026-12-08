@@ -8,6 +8,9 @@ and moves them on as the work changes.
 A name or an icon that you set stays yours. Rename the space, or pick an
 icon, and the addon stops changing that part. Clear the name to hand it back.
 
+The first daemon with this addon adopts every name and icon that exists at
+that moment, so it may change them once. After that, a name you set stays.
+
 ## When it asks
 
 After an agent ends a turn (`done` or `idle`), the addon asks Haiku once:
@@ -24,24 +27,26 @@ A space where the name and the icon both belong to you never gets a call.
 The current name and icon, the folder, the branch, the kind of agent, the
 title of the agent's terminal (Claude Code puts its own session title there),
 and the last 40 rows on the agent's screen. The system prompt asks for 1 to 3
-lowercase words, and tells Haiku to keep the current name while it still
-fits. Without that, a name changes with every turn.
+lowercase English words, and tells Haiku to keep the current name while it
+still fits. Without that, a name changes with every turn.
 
 The screen goes to Anthropic, as the Claude session itself does. For a Codex,
 Pi or OpenCode agent, this sends text that otherwise stays with that provider.
 
 ## Icons
 
-Haiku picks from a fixed list of 114 Lucide names in
-`crates/tomod/src/addons/autoname/model.rs` (`ICONS`). The daemon takes only a
-name from that list, so every icon it writes exists in the app. An answer
-with another icon keeps the current icon.
+The call passes a JSON schema whose `icon` is an `enum` of 114 Lucide names
+(`ICONS` in `crates/tomod/src/addons/autoname/model.rs`). The model can only
+answer with a name from that list, so every icon exists in the app.
+
+The icon moves only with the name. A turn that keeps the name keeps the icon,
+so the icon does not flicker between close choices.
 
 ## The call
 
 ```bash
 claude -p --model haiku --safe-mode --no-session-persistence --tools "" \
-  --output-format json --system-prompt "<rules and icon list>"   # the prompt on stdin
+  --output-format json --json-schema '<name, icon enum>' --system-prompt '<rules>'   # the prompt on stdin
 ```
 
 - `--safe-mode` skips your hooks, skills, plugins and CLAUDE.md, so the call
@@ -58,7 +63,7 @@ claude -p --model haiku --safe-mode --no-session-persistence --tools "" \
 ## State
 
 The `autoname` table keeps, for each space, the name and the icon that the
-addon last wrote, and the time it last asked. The name and the icon tell the
+addon last wrote (or adopted), and the time it last asked. The name and the icon tell the
 addon whether the person changed them since. The time drives the 10 minutes.
 The rows follow a space that gets a new id (`worktree_rebound`).
 

@@ -29,7 +29,15 @@ pub struct Asking {
 }
 
 pub fn migrate(store: &Store) -> anyhow::Result<()> {
-    Ok(store.conn().execute_batch(SCHEMA)?)
+    let first = !store.conn().query_row("SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'autoname')", [], |r| r.get::<_, bool>(0))?;
+    store.conn().execute_batch(SCHEMA)?;
+    if first {
+        let spaces: Vec<_> = store.meta_all()?.into_iter().map(|m| (m.id, m.metadata.display_name, m.metadata.icon)).collect();
+        for (id, record) in model::adopted(&spaces) {
+            save(store, &id, &record)?;
+        }
+    }
+    Ok(())
 }
 
 pub fn rebind(store: &Store, old: &str, new: &str) -> anyhow::Result<()> {
@@ -108,8 +116,11 @@ fn context(inner: &Inner, agent: &AgentPresence, record: Option<&Record>) -> Opt
 }
 
 async fn ask(prompt: &str) -> Result<Named, String> {
-    let system = model::system_prompt();
-    let args = ["-p", "--model", "haiku", "--safe-mode", "--no-session-persistence", "--tools", "", "--output-format", "json", "--system-prompt", &system];
+    let schema = model::schema();
+    let args = [
+        "-p", "--model", "haiku", "--safe-mode", "--no-session-persistence", "--tools", "", "--output-format", "json",
+        "--json-schema", &schema, "--system-prompt", model::SYSTEM_PROMPT,
+    ];
     let mut child = tokio::process::Command::new("claude")
         .args(args)
         .current_dir(std::env::temp_dir())
@@ -139,7 +150,7 @@ fn remember(inner: &mut Inner, worktree_id: &str, answer: Result<Named, String>,
     let next = match &answer {
         Ok(named) => Record {
             name: if free.name { Some(named.name.clone()) } else { kept.name },
-            icon: if free.icon { named.icon.clone().or(kept.icon) } else { kept.icon },
+            icon: if free.icon { model::icon_after(w.metadata.display_name.as_deref(), w.metadata.icon.as_deref(), named) } else { kept.icon },
             at_ms: now,
         },
         Err(e) => {
@@ -152,8 +163,8 @@ fn remember(inner: &mut Inner, worktree_id: &str, answer: Result<Named, String>,
         if free.name {
             metadata.display_name = Some(named.name);
         }
-        if let (true, Some(icon)) = (free.icon, named.icon) {
-            metadata.icon = Some(icon);
+        if free.icon {
+            metadata.icon = next.icon.clone();
         }
         if metadata != w.metadata {
             if let Err(e) = Daemon::write_metadata(inner, worktree_id, metadata) {

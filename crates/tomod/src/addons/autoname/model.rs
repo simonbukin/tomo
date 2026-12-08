@@ -66,15 +66,20 @@ pub struct Context {
     pub screen: Vec<String>,
 }
 
-pub fn system_prompt() -> String {
-    format!(
-        "You label workspaces in a terminal app. A workspace holds one coding agent session. \
-         Reply with one JSON object and nothing else: {{\"name\": \"...\", \"icon\": \"...\"}}.\n\
-         name: 1 to 3 lowercase words that say what the work is about, like a folder label: \"flaky login test\", \"pricing page\", \"tomo messages\". \
-         No punctuation. When the current name still fits the work, return it unchanged.\n\
-         icon: the one name from this list that fits the work best: {}.",
-        ICONS.join(", ")
-    )
+pub const SYSTEM_PROMPT: &str = "You label workspaces in a terminal app. A workspace holds one coding agent session.\n\
+     name: 1 to 3 lowercase English words that say what the work is about, like a folder label: \"flaky login test\", \"pricing page\", \"tomo messages\". \
+     No punctuation. When the current name still fits the work, return it unchanged.\n\
+     icon: the icon that fits the work best.";
+
+/// The `enum` makes the model answer with an icon of the list, so the icon needs no repair.
+pub fn schema() -> String {
+    serde_json::json!({
+        "type": "object",
+        "properties": { "name": { "type": "string" }, "icon": { "type": "string", "enum": ICONS } },
+        "required": ["name", "icon"],
+        "additionalProperties": false,
+    })
+    .to_string()
 }
 
 pub fn prompt(c: &Context) -> String {
@@ -98,16 +103,31 @@ pub struct Named {
     pub icon: Option<String>,
 }
 
-/// `stdout` is the `--output-format json` envelope of `claude -p`. Its `result` holds the model's reply, which can
-/// come in a code fence.
+/// `stdout` is the `--output-format json` envelope of `claude -p`. With `--json-schema`, the answer is in
+/// `structured_output`.
 pub fn parse(stdout: &str) -> Option<Named> {
     let envelope: Value = serde_json::from_str(stdout.trim()).ok()?;
-    let reply = envelope.get("result")?.as_str()?;
-    let object = &reply[reply.find('{')?..=reply.rfind('}')?];
-    let v: Value = serde_json::from_str(object).ok()?;
+    let v = envelope.get("structured_output")?;
     let name = clean_name(v.get("name")?.as_str()?)?;
     let icon = v.get("icon").and_then(Value::as_str).map(str::trim).filter(|i| ICONS.contains(i)).map(str::to_string);
     Some(Named { name, icon })
+}
+
+/// The icon moves only with the name, so a turn that keeps the name keeps the icon.
+pub fn icon_after(name_before: Option<&str>, icon_before: Option<&str>, named: &Named) -> Option<String> {
+    match icon_before {
+        Some(icon) if name_before == Some(named.name.as_str()) => Some(icon.to_string()),
+        _ => named.icon.clone().or(icon_before.map(str::to_string)),
+    }
+}
+
+/// The records that make every name and icon set before this addon existed its own, so it may change them once.
+pub fn adopted(spaces: &[(String, Option<String>, Option<String>)]) -> Vec<(String, Record)> {
+    spaces
+        .iter()
+        .filter(|(_, name, icon)| name.is_some() || icon.is_some())
+        .map(|(id, name, icon)| (id.clone(), Record { name: name.clone(), icon: icon.clone(), at_ms: 0 }))
+        .collect()
 }
 
 fn clean_name(raw: &str) -> Option<String> {
@@ -174,28 +194,44 @@ mod tests {
         assert!(!text.contains("Branch:") && !text.contains("Terminal title:"));
     }
 
-    fn envelope(reply: &str) -> String {
-        serde_json::json!({ "type": "result", "result": reply }).to_string()
+    fn envelope(answer: Value) -> String {
+        serde_json::json!({ "type": "result", "result": answer.to_string(), "structured_output": answer }).to_string()
     }
 
     #[test]
     fn a_reply_gives_a_clean_name_and_a_listed_icon() {
-        assert_eq!(parse(&envelope(r#"{"name": "flaky login test", "icon": "bug"}"#)), Some(Named { name: "flaky login test".into(), icon: Some("bug".into()) }));
-        assert_eq!(
-            parse(&envelope("```json\n{\"name\": \"  pricing   page. \", \"icon\": \"not-an-icon\"}\n```")),
-            Some(Named { name: "pricing page".into(), icon: None }),
-            "a fence, odd spaces, and an icon off the list"
-        );
-        assert_eq!(parse(&envelope(r#"{"name": "", "icon": "bug"}"#)), None);
-        assert_eq!(parse(&envelope(&format!(r#"{{"name": "{}"}}"#, "x".repeat(41)))), None);
-        assert_eq!(parse(&envelope("I cannot tell.")), None);
+        let parsed = parse(&envelope(serde_json::json!({ "name": "flaky login test", "icon": "bug" })));
+        assert_eq!(parsed, Some(Named { name: "flaky login test".into(), icon: Some("bug".into()) }));
+        let parsed = parse(&envelope(serde_json::json!({ "name": "  pricing   page. ", "icon": "not-an-icon" })));
+        assert_eq!(parsed, Some(Named { name: "pricing page".into(), icon: None }), "odd spaces, and an icon off the list");
+        assert_eq!(parse(&envelope(serde_json::json!({ "name": "", "icon": "bug" }))), None);
+        assert_eq!(parse(&envelope(serde_json::json!({ "name": "x".repeat(41), "icon": "bug" }))), None);
+        assert_eq!(parse(&serde_json::json!({ "result": "I cannot tell." }).to_string()), None, "no structured answer");
         assert_eq!(parse("not json"), None);
     }
 
     #[test]
-    fn the_system_prompt_lists_every_icon_once() {
+    fn the_schema_holds_every_icon_once() {
         let unique: std::collections::HashSet<_> = ICONS.iter().collect();
         assert_eq!(unique.len(), ICONS.len());
-        assert!(system_prompt().contains("train-front, anchor."));
+        let schema: Value = serde_json::from_str(&schema()).unwrap();
+        assert_eq!(schema["properties"]["icon"]["enum"].as_array().unwrap().len(), ICONS.len());
+    }
+
+    #[test]
+    fn the_icon_moves_only_with_the_name() {
+        let named = |name: &str, icon: Option<&str>| Named { name: name.into(), icon: icon.map(str::to_string) };
+        assert_eq!(icon_after(Some("pricing page"), Some("globe"), &named("pricing page", Some("receipt"))), Some("globe".into()), "same name");
+        assert_eq!(icon_after(Some("pricing page"), Some("globe"), &named("checkout flow", Some("receipt"))), Some("receipt".into()));
+        assert_eq!(icon_after(Some("pricing page"), None, &named("pricing page", Some("receipt"))), Some("receipt".into()), "no icon yet");
+        assert_eq!(icon_after(None, Some("globe"), &named("checkout flow", None)), Some("globe".into()), "no new icon keeps the old");
+    }
+
+    #[test]
+    fn names_and_icons_from_before_the_addon_become_its_own() {
+        let spaces = [("a".to_string(), Some("mine".to_string()), None), ("b".to_string(), None, None), ("c".to_string(), None, Some("bug".to_string()))];
+        let ids: Vec<String> = adopted(&spaces).into_iter().map(|(id, _)| id).collect();
+        assert_eq!(ids, ["a", "c"]);
+        assert_eq!(adopted(&spaces)[0].1, Record { name: Some("mine".into()), icon: None, at_ms: 0 });
     }
 }
