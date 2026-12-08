@@ -426,6 +426,18 @@ Creates an attention item. Inside a pane, the pane and worktree come from
 the environment. Level `attention` raises the sidebar and title bar
 indicator; `info` records only.
 
+### message
+
+```bash
+tomo message <to> "<text>"
+```
+
+Pastes the text into a live agent as a new prompt, under a line that names
+the sending space and the exact reply command. `<to>` is a space name or id
+with exactly one agent, or the pane id of an agent. Put `<machine>/` in front
+for another machine. The sender is the pane that runs the command. See
+[messages.md](messages.md).
+
 ### attention
 
 ```bash

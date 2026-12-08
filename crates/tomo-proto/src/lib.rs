@@ -295,6 +295,15 @@ pub enum Call {
         pane_id: Id,
         data_base64: String,
     },
+    MessageSend {
+        to: String,
+        text: String,
+    },
+    PeerMessage {
+        to: String,
+        text: String,
+        from: Option<MessageFrom>,
+    },
     PaneResize {
         pane_id: Id,
         cols: u16,
@@ -746,6 +755,11 @@ pub enum Event {
     Notice {
         level: NoticeLevel,
         message: String,
+    },
+    PeerMessage {
+        to: String,
+        text: String,
+        from: Option<MessageFrom>,
     },
     TownUnlocked {
         unlock: TownUnlock,
@@ -1745,6 +1759,12 @@ pub enum Authority {
     Screen = 3,
     Heuristic = 4,
     Unknown = 5,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct MessageFrom {
+    pub reply_to: String,
+    pub space: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

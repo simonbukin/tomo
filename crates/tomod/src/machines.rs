@@ -451,7 +451,7 @@ pub enum Sent {
 
 /// Puts a call on the line of `machine` at once, so the calls of one client go in the order that it sent them;
 /// `answer` waits for the reply apart from the client's other calls.
-fn send(daemon: &Daemon, client_id: u64, machine: &str, mut call: Value) -> Result<Sent, RpcError> {
+pub fn send(daemon: &Daemon, client_id: u64, machine: &str, mut call: Value) -> Result<Sent, RpcError> {
     let mut inner = daemon.lock();
     remote::strip_ids(&mut call, machine);
     if track_attach(&mut inner, client_id, machine, &call) == Attach::AnswerHere {
@@ -469,6 +469,14 @@ fn send(daemon: &Daemon, client_id: u64, machine: &str, mut call: Value) -> Resu
     r.pending.insert(id, tx);
     let _ = line.send(call.to_string());
     Ok(Sent::There { machine: machine.to_string(), rx })
+}
+
+pub fn send_unanswered(inner: &mut Inner, machine: &str, call: &Call) {
+    let Some(r) = inner.remotes.get_mut(machine) else { return };
+    let (Some(line), Ok(mut call)) = (r.line.clone(), serde_json::to_value(call)) else { return };
+    r.next_id += 1;
+    call["id"] = json!(r.next_id);
+    let _ = line.send(call.to_string());
 }
 
 pub async fn answer(sent: Result<Sent, RpcError>) -> Result<Value, RpcError> {
@@ -1094,6 +1102,7 @@ fn take_frame(daemon: &Arc<Daemon>, name: &str, generation: u64, line: &str) -> 
             }
         }
         Frame::Event { event: event @ Event::SearchResults { .. }, .. } => relay_search(&mut inner, name, event),
+        Frame::Event { event: Event::PeerMessage { to, text, from }, .. } => crate::messages::deliver_or_bounce(daemon, &mut inner, name, to, text, from),
         Frame::Event { event: Event::PaneOutput { pane_id, data_base64, offset }, .. } => relay_output(&mut inner, name, pane_id, data_base64, offset),
         Frame::Event { event, .. } => {
             let addon = daemon.seams.mirror_event.unwrap_or(|_, _| Relay::Forward);
@@ -1187,6 +1196,49 @@ mod tests {
         assert!(worth_telling(Some(100), 79));
         assert!(!worth_telling(Some(2), 3), "1 ms is noise");
         assert!(worth_telling(Some(2), 5));
+    }
+
+    fn sent_on(line: &mut mpsc::UnboundedReceiver<String>) -> Vec<Value> {
+        std::iter::from_fn(|| line.try_recv().ok()).filter_map(|t| serde_json::from_str(&t).ok()).collect()
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_message_to_a_machine_goes_down_its_line_as_a_delivery() {
+        let (daemon, dir) = test_daemon("message-out");
+        let mut line = connect(&daemon, "studio", None);
+        let _cli = client(&daemon, 1);
+        let send = tokio::spawn({
+            let daemon = daemon.clone();
+            async move { crate::messages::send(&daemon, 1, "studio/client".into(), "hi".into()).await }
+        });
+        let sent = tokio::time::timeout(Duration::from_secs(5), line.recv()).await.expect("a call on the line").unwrap();
+        let sent: Value = serde_json::from_str(&sent).unwrap();
+        assert_eq!(sent["method"], "peer_message");
+        assert_eq!(sent["params"], json!({ "to": "client", "text": "hi", "from": null }), "a shell outside a pane has no reply address");
+        take_frame(&daemon, "studio", 1, &json!({ "id": sent["id"], "result": { "pane_id": "p1" } }).to_string()).unwrap();
+        assert_eq!(send.await.unwrap().unwrap(), json!({ "pane_id": "studio/p1" }));
+        daemon.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_message_from_a_machine_that_finds_no_agent_here_goes_back_to_its_sender() {
+        let (daemon, dir) = test_daemon("message-in");
+        let mut line = connect(&daemon, "studio", None);
+        let event = Event::PeerMessage { to: "nobody".into(), text: "hi".into(), from: Some(MessageFrom { reply_to: "p9".into(), space: "client".into() }) };
+        take_frame(&daemon, "studio", 1, &serde_json::to_string(&Frame::Event { seq: 3, event }).unwrap()).unwrap();
+        let sent = sent_on(&mut line);
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(sent[0]["method"], "peer_message");
+        assert_eq!(sent[0]["params"]["to"], "p9", "the address there, without the machine in front");
+        assert_eq!(sent[0]["params"]["from"], Value::Null);
+        assert!(sent[0]["params"]["text"].as_str().unwrap().contains("could not deliver your message to nobody"), "{sent:?}");
+
+        let event = Event::PeerMessage { to: "nobody".into(), text: "hi".into(), from: None };
+        take_frame(&daemon, "studio", 1, &serde_json::to_string(&Frame::Event { seq: 4, event }).unwrap()).unwrap();
+        assert!(sent_on(&mut line).is_empty(), "a message with no reply address cannot go back");
+        daemon.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test(flavor = "multi_thread")]

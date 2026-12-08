@@ -49,6 +49,12 @@ enum Cmd {
         #[arg(long, help = "Worktree id, or a path inside it, or '.'")]
         worktree: Option<String>,
     },
+    #[command(about = "Paste a message into another agent. A first line says who sent it and how to reply")]
+    Message {
+        #[arg(help = "A space name or id, or an agent pane id. Put <machine>/ in front for another machine")]
+        to: String,
+        text: String,
+    },
     #[command(about = "Raise attention for the current pane or worktree")]
     Notify {
         message: String,
@@ -1092,6 +1098,10 @@ async fn run() -> Result<()> {
             let procs: Vec<ProcessInfo> = c.call(Call::Ps { worktree_id }).await?;
             let ws: Vec<Worktree> = c.call(Call::WorktreeList).await?;
             print::ps(&procs, &ws, json);
+        }
+        Cmd::Message { to, text } => {
+            let v: Value = c.call(Call::MessageSend { to: to.clone(), text }).await?;
+            print::message_sent(&to, &v, json);
         }
         Cmd::Notify { message, level, worktree } => {
             let pane_id = std::env::var("TOMO_PANE_ID").ok();

@@ -211,6 +211,11 @@ export const worktreeResourcesSchema = z.object({
 
 export const noticeLevelSchema = z.union([z.literal("info"), z.literal("warning"), z.literal("error")]);
 
+export const messageFromSchema = z.object({
+    reply_to: z.string(),
+    space: z.string()
+});
+
 export const townUnlockSchema = z.object({
     slug: z.string(),
     worktree_id: z.string(),
@@ -1013,6 +1018,13 @@ export const eventSchema = z.union([z.object({
         "data": z.object({
             level: noticeLevelSchema,
             message: z.string()
+        })
+    }), z.object({
+        "event": z.literal("peer_message"),
+        "data": z.object({
+            to: z.string(),
+            text: z.string(),
+            from: messageFromSchema.nullable()
         })
     }), z.object({
         "event": z.literal("town_unlocked"),

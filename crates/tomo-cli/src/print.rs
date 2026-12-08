@@ -115,6 +115,16 @@ pub fn pane_result(v: &Value, json: bool) {
     }
 }
 
+pub fn message_sent(to: &str, v: &Value, json: bool) {
+    if json {
+        return value(v, true);
+    }
+    match v["pane_id"].as_str() {
+        Some(pane) => println!("sent to {to} (pane {pane})"),
+        None => println!("sent to {to}"),
+    }
+}
+
 pub fn agents(agents: &[AgentPresence], json: bool) {
     if json {
         return emit_json(&agents);

@@ -71,6 +71,7 @@ export * from "./Look";
 export * from "./Machine";
 export * from "./MachineState";
 export * from "./MainSync";
+export * from "./MessageFrom";
 export * from "./MetadataPatch";
 export * from "./NoticeLevel";
 export * from "./NotificationSettings";

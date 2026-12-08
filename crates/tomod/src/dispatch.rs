@@ -73,6 +73,8 @@ async fn route_here(daemon: &Arc<Daemon>, client_id: u64, call: Call) -> Result<
             };
             ok(serde_json::json!({ "machines": machines }))
         }
+        Call::MessageSend { to, text } => crate::messages::send(daemon, client_id, to, text).await,
+        Call::PeerMessage { to, text, from } => crate::messages::receive(daemon, client_id, to, text, from),
         Call::MachineList => ok(machines::views(&daemon.lock())),
         Call::OpenOnMachine { machine, path, line } => machines::open_on_machine(daemon, &machine, &path, line),
         Call::MachineAdd { name, target } => machines::add(daemon, name, target),

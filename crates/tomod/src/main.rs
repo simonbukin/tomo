@@ -13,6 +13,7 @@ mod identity;
 mod layout;
 mod login_env;
 mod machines;
+mod messages;
 mod monitor;
 mod moves;
 mod ports;

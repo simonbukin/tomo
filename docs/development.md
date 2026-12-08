@@ -22,6 +22,7 @@ crates/tomod/              daemon
   src/addons/runtime/      runtime endpoints: the lsof scan, endpoint rules, runtime_list, endpoint activity
   src/machines.rs          other machines: the SSH line, its states, call routing (docs/machines.md)
   src/remote.rs            the mirror of another machine and the id prefix rewrite
+  src/messages.rs          `tomo message`: the address, the header, delivery here and over the line (docs/messages.md)
   src/store.rs             SQLite schema and queries
   src/pty.rs               PTY spawn, scrollback buffer, query stripping
   src/layout.rs            pure split-tree operations

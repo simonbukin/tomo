@@ -52,6 +52,7 @@ pub struct Client {
     /// Who called, from the hello, and the pane a CLI runs in.
     pub source: Source,
     pub pane: Option<Id>,
+    pub peer_host: Option<String>,
     /// Set when the hello of a peer agreed on binary pane frames.
     pub packing: Option<crate::wire::Packing>,
 }
@@ -78,7 +79,7 @@ impl Source {
 
 impl Client {
     pub fn new(tx: mpsc::UnboundedSender<Out>) -> Self {
-        Self { tx, subscribed: false, attached: HashSet::new(), source: Source::Unknown, pane: None, packing: None }
+        Self { tx, subscribed: false, attached: HashSet::new(), source: Source::Unknown, pane: None, peer_host: None, packing: None }
     }
 
     pub fn send(&self, line: String) {
@@ -871,7 +872,6 @@ impl Daemon {
 
     /// Types `text` into the live agent of a pane as one bracketed paste, then submits it. A sleeping agent wakes
     /// first and gets the text after its first hook event. Returns the agent and the pane for a hook.
-    #[allow(dead_code, reason = "addon seam for the addons that main does not ship")]
     pub fn paste_to_agent(self: &Arc<Self>, inner: &mut Inner, pane_id: &str, text: &str) -> Result<(AgentPresence, HookPane), RpcError> {
         let pane = inner.panes.get(pane_id).ok_or_else(|| err(ErrorCode::NotFound, "pane not found"))?;
         let agent =
@@ -2799,6 +2799,7 @@ impl Daemon {
                 let features = crate::machines::agreed_features(&features);
                 if let Some(c) = self.lock().clients.get_mut(&client_id) {
                     (c.source, c.pane) = client_identity(&client);
+                    c.peer_host = (c.source == Source::Peer).then(|| hello_host(&client)).flatten();
                     c.packing = crate::machines::packing(&features);
                     if let Some(packing) = c.packing {
                         let _ = c.tx.send(Out::Packing(packing));
@@ -3299,6 +3300,10 @@ fn client_identity(hello: &str) -> (Source, Option<Id>) {
     };
     let pane = hello.split_whitespace().find_map(|w| w.strip_prefix("pane=")).filter(|p| !p.is_empty()).map(str::to_string);
     (source, pane)
+}
+
+fn hello_host(hello: &str) -> Option<String> {
+    hello.split_whitespace().find_map(|w| w.strip_prefix("host=")).filter(|h| !h.is_empty()).map(str::to_string)
 }
 
 /// Long enough that a match in a replay is the same output, short enough to stay in the holder's ring.
@@ -4198,6 +4203,13 @@ pub(crate) mod tests {
         assert_eq!(client_identity("tomo-cli/0.1.0 pane="), (Source::Cli, None));
         assert_eq!(client_identity("tomo-peer/0.1.0 host=studio"), (Source::Peer, None));
         assert_eq!(client_identity("something"), (Source::Unknown, None));
+    }
+
+    #[test]
+    fn a_peer_hello_names_its_host() {
+        assert_eq!(hello_host("tomo-peer/0.1.0 host=studio"), Some("studio".to_string()));
+        assert_eq!(hello_host("tomo-peer/0.1.0 host="), None);
+        assert_eq!(hello_host("tomo-peer/0.1.0"), None);
     }
 
     #[cfg(feature = "ghostty")]
