@@ -92,6 +92,7 @@ fn pick(inner: &mut Inner, now: u64) -> Option<Job> {
     let context = context(inner, agent, records.get(&agent.worktree_id))?;
     let job = Job { worktree_id: agent.worktree_id.clone(), prompt: model::prompt(&context) };
     super::state_mut(inner).autoname.busy = true;
+    Daemon::emit(inner, Event::WorktreeNaming { worktree_id: job.worktree_id.clone(), naming: true });
     Some(job)
 }
 
@@ -140,9 +141,14 @@ async fn ask(prompt: &str) -> Result<Named, String> {
     model::parse(&String::from_utf8_lossy(&out.stdout)).ok_or_else(|| "the reply held no name".to_string())
 }
 
-/// Checks again under the lock, because the person can rename the space while Haiku answers.
 fn remember(inner: &mut Inner, worktree_id: &str, answer: Result<Named, String>, now: u64) {
     super::state_mut(inner).autoname.busy = false;
+    settle(inner, worktree_id, answer, now);
+    Daemon::emit(inner, Event::WorktreeNaming { worktree_id: worktree_id.to_string(), naming: false });
+}
+
+/// Checks again under the lock, because the person can rename the space while Haiku answers.
+fn settle(inner: &mut Inner, worktree_id: &str, answer: Result<Named, String>, now: u64) {
     let Some(w) = inner.worktrees.get(worktree_id) else { return };
     let record = records(&inner.store).ok().and_then(|mut all| all.remove(worktree_id));
     let free = freedom(w, record.as_ref());
@@ -235,6 +241,28 @@ mod tests {
         assert_eq!(metadata(&daemon, &id).display_name, None);
         assert!(!super::super::state(&daemon.lock()).autoname.busy, "the next space can ask");
         assert_eq!(records(&daemon.lock().store).unwrap()[&id], Record { name: None, icon: None, at_ms: 5_000 });
+        daemon.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_app_hears_that_naming_ended_after_the_new_name() {
+        let (daemon, dir) = test_daemon("events");
+        let id = loose_space(&daemon, &dir).await;
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut app = crate::daemon::Client::new(tx);
+        app.subscribed = true;
+        daemon.lock().clients.insert(7, app);
+        remember(&mut daemon.lock(), &id, named("pricing page", Some("globe")), 1_000);
+        let events: Vec<String> = std::iter::from_fn(|| rx.try_recv().ok())
+            .filter_map(crate::daemon::Out::into_line)
+            .filter_map(|text| match serde_json::from_str::<Frame>(&text) {
+                Ok(Frame::Event { event: Event::MetadataChanged { .. }, .. }) => Some("metadata".to_string()),
+                Ok(Frame::Event { event: Event::WorktreeNaming { worktree_id, naming }, .. }) => Some(format!("naming {} {naming}", worktree_id == id)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(events, ["metadata", "naming true false"]);
         daemon.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
     }

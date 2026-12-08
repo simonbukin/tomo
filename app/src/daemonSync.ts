@@ -44,6 +44,7 @@ export function applySnapshot(snap: Snapshot): void {
     resources: Object.fromEntries(snap.resources.map((r) => [r.worktree_id, r])),
     machines: snap.machines ?? [],
     daemonStatus: snap.status,
+    naming: {},
     ui,
   }));
   checkHealthOnce();
@@ -80,6 +81,11 @@ export function applyFrame(frame: Frame): void {
     case "worktree_archiving": {
       const { worktree_id } = d as { worktree_id: Id };
       setState((s) => ({ worktrees: s.worktrees.map((w) => (w.id === worktree_id ? { ...w, archiving: true } : w)) }));
+      break;
+    }
+    case "worktree_naming": {
+      const { worktree_id, naming } = d as { worktree_id: Id; naming: boolean };
+      setState((s) => ({ naming: naming ? { ...s.naming, [worktree_id]: true } : Object.fromEntries(Object.entries(s.naming).filter(([id]) => id !== worktree_id)) }));
       break;
     }
     case "config_changed":

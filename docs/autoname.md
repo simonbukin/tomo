@@ -42,6 +42,24 @@ answer with a name from that list, so every icon exists in the app.
 The icon moves only with the name. A turn that keeps the name keeps the icon,
 so the icon does not flicker between close choices.
 
+## In the app
+
+The daemon sends `worktree_naming` with `naming: true` when it asks, and
+with `naming: false` after it saved the answer. A machine sends it on for
+its own spaces. The app keeps the ids in `State.naming`, and clears them
+with each snapshot.
+
+While a space is in `State.naming`:
+
+- A ring turns around its avatar (`SpaceAvatar`, `data-naming`), in every
+  place that shows the avatar.
+- The name on its sidebar row and in its header steps back to `--fg-3`.
+
+Then the new name decodes in place (`GlyphText` scramble, 620 ms) and the
+new icon pops in (220 ms). An answer that keeps the name only stops the
+ring. Under reduced motion the ring holds still and the name changes at
+once.
+
 ## The call
 
 ```bash

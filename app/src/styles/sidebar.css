@@ -142,6 +142,12 @@
 
 /* A space with an icon shows it in the avatar tile in place of its letter, in the letter's colour. */
 .space-avatar-icon { width: 64%; height: 64%; stroke-width: 2.25; }
+/* The angle is typed so the ring can turn. */
+@property --naming-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.space-avatar::before { content: ""; position: absolute; inset: -3px; border-radius: calc(var(--radius-sm) + 2px); padding: 1.5px; background: conic-gradient(from var(--naming-angle), transparent 0 55%, currentColor); -webkit-mask: linear-gradient(currentColor 0 0) content-box, linear-gradient(currentColor 0 0); -webkit-mask-composite: xor; mask: linear-gradient(currentColor 0 0) content-box exclude, linear-gradient(currentColor 0 0); opacity: 0; transition: opacity var(--dur-open) var(--ease-out); pointer-events: none; }
+.space-avatar[data-naming]::before { opacity: 1; animation: naming-turn 1s linear infinite; }
+@keyframes naming-turn { to { --naming-angle: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .space-avatar[data-naming]::before { animation: none; } }
 
 /* The icon picker (SpaceIconPicker.tsx), in the palette's shape: a search row, a grid under one gliding selection
    block, and a foot row of keys. Cells are square and touch, so the grid reads as one surface. */

@@ -950,6 +950,12 @@ export const eventSchema = z.union([z.object({
             worktree_id: z.string()
         })
     }), z.object({
+        "event": z.literal("worktree_naming"),
+        "data": z.object({
+            worktree_id: z.string(),
+            naming: z.boolean()
+        })
+    }), z.object({
         "event": z.literal("tabs_changed"),
         "data": z.object({
             worktree_id: z.string(),

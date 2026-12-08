@@ -72,6 +72,8 @@ export interface State {
   replacing: Record<Id, true>;
   healthChecked: boolean;
   rowErrors: Record<Id, RowError>;
+  /** Spaces whose daemon is working out a new name (`worktree_naming`). */
+  naming: Record<Id, true>;
   /** The Settings section to open next, set by a command that opens Settings at one section. */
   settingsAt?: SettingsSection;
   /** How the next Start in screen opens: at one repo's branch name, or on a machine. Set by the command that opens it. */
@@ -136,6 +138,7 @@ let state: State = {
   replacing: {},
   healthChecked: false,
   rowErrors: {},
+  naming: {},
 };
 
 const listeners = new Set<() => void>();

@@ -851,6 +851,8 @@ reduce` no cover is drawn and text changes at once.
   place where the content will be. Never a full-screen spinner and never a
   bare `loading…` line. Data that is already on screen stays on screen
   while it refreshes.
+  A space whose name is being worked out keeps its name and gets a ring
+  that turns around its avatar (see [autoname.md](autoname.md)).
 - **Empty.** Use `EmptyState` from `app/src/states.tsx`: one short sentence,
   an optional detail, at most one action. Home shows `No repositories yet.`,
   `No active spaces.`, or `No spaces match.` A Home section with nothing in

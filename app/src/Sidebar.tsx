@@ -25,6 +25,7 @@ import { useShortcuts } from "./shortcuts";
 import { sinceStart, sinceYouLeft } from "./sinceYouLeft";
 import { flatSpaces, hasSpacesOn, heldList, PINNED_KEY, type SidebarList } from "./sidebarList";
 import { SpaceAvatar } from "./SpaceAvatar";
+import { GlyphText } from "./GlyphText";
 import { StateGlyph, StateWordView } from "./SpaceRowParts";
 import { StateMark } from "./StateMark";
 import { agentsOf, clearSelection, getState, setRowError, setSelection, setState, setUi, useStore, type State } from "./store";
@@ -254,7 +255,7 @@ function InboxRow({ w, active, canDismiss }: { w: Worktree; active: boolean; can
         <SpaceAvatar w={w} />
         <span className="wt-main">
           <span className="wt-name">
-            <span className="wt-name-text">{w.name}</span>
+            <GlyphText className="wt-name-text" text={w.name} />
           </span>
         </span>
         <span className="wt-state">
@@ -432,7 +433,7 @@ export function WorktreeRow({ w, active, siblings = [], sortable = false, listKe
         <SpaceAvatar w={w} />
         <span className="wt-main">
           <span className="wt-name" onDoubleClick={() => !archived && setRenaming(true)}>
-            {renaming ? <RenameField w={w} done={() => setRenaming(false)} /> : <span className="wt-name-text">{w.name}</span>}
+            {renaming ? <RenameField w={w} done={() => setRenaming(false)} /> : <GlyphText className="wt-name-text" text={w.name} />}
             {!renaming && shows.includes("agents") && agents.length > 0 && (
               <span className="wt-agents">
                 {agents.map((a) => (

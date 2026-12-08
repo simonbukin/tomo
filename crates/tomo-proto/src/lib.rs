@@ -707,6 +707,11 @@ pub enum Event {
     WorktreeArchiving {
         worktree_id: Id,
     },
+    /// A name for the space is being worked out, or that work ended. The autoname addon sends it around its call.
+    WorktreeNaming {
+        worktree_id: Id,
+        naming: bool,
+    },
     TabsChanged {
         worktree_id: Id,
         tabs: Vec<Tab>,

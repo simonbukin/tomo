@@ -199,6 +199,7 @@ impl Mirror {
             Event::AttentionCleared => std::mem::take(&mut self.attention).into_iter().map(|a| Forward(Event::AttentionResolved { id: a.id })).collect(),
             e @ (Event::MetadataChanged { .. }
             | Event::WorktreeArchiving { .. }
+            | Event::WorktreeNaming { .. }
             | Event::ActivityAdded { .. }
             | Event::FocusRequest { .. }
             | Event::ZoomRequest { .. }
