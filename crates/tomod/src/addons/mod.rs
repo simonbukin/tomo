@@ -2,6 +2,7 @@
 //! Core never imports this module. Only `main.rs` and `dispatch.rs` do.
 
 pub mod actions;
+pub mod autoname;
 pub mod github;
 pub mod linear;
 pub mod runtime;
@@ -16,6 +17,7 @@ use std::sync::Arc;
 #[derive(Default)]
 pub struct State {
     pub actions: actions::Sets,
+    pub autoname: autoname::Asking,
     pub github: github::Cache,
     pub linear: linear::Last,
     pub runtime: runtime::Endpoints,
@@ -38,10 +40,10 @@ pub fn seams() -> Seams {
     Seams {
         worktree_namer: Some(towns::name_worktree),
         worktree_created: vec![towns::unlock],
-        worktree_rebound: vec![towns::rebind],
+        worktree_rebound: vec![towns::rebind, autoname::rebind],
         worktree_files: vec![actions::FILE],
         pane_exited: vec![actions::exited],
-        process_polled: vec![runtime::scan, actions::adopt],
+        process_polled: vec![runtime::scan, actions::adopt, autoname::poll],
         hook_events: [actions::HOOK_EVENTS, runtime::HOOK_EVENTS, github::HOOK_EVENTS].concat(),
         mirror_event: Some(mirror_event),
     }
@@ -74,6 +76,7 @@ pub fn merge_mirrored(snapshot: &mut tomo_proto::Snapshot, addons: &serde_json::
 
 pub fn migrate(store: &Store) -> anyhow::Result<()> {
     towns::migrate(store)?;
+    autoname::migrate(store)?;
     github::migrate(store)
 }
 
@@ -92,7 +95,7 @@ mod tests {
 
     const COMPOSITION_ROOTS: [&str; 3] = ["tomod/src/main.rs", "tomod/src/dispatch.rs", "tomo-proto/src/lib.rs"];
     const MODULE_NOUNS: [&str; 2] = ["addons::", "mod addons"];
-    const OWNED_NOUNS: [(&str, &[&str]); 6] = [
+    const OWNED_NOUNS: [(&str, &[&str]); 7] = [
         (
             "runtime",
             &[
@@ -112,6 +115,7 @@ mod tests {
             ],
         ),
         ("towns", &["town"]),
+        ("autoname", &["autoname"]),
         ("github", &["github", "pullrequest", "prstatus", "pr_status", "prchanged", "pr_changed", "review_decision", "checks_failed", "mergeable", "review_list", "reviewlist", "review_open", "reviewopen", "reviews_changed", "reviewschanged", "reviewpr", "reviewwhy"]),
         (
             "usage",
@@ -284,6 +288,8 @@ mod tests {
         let link = LinearLink { worktree_id: worktree_id.clone(), issue, touched_ms: 0, current: true, why: "branch feat".into() };
         super::linear::remember(&mut a.lock(), 1, vec![], LinearStatus { available: true, reason: None, links: vec![link], fetched_at_ms: now_ms() });
 
+        super::state_mut(&mut a.lock()).autoname.busy = true;
+        assert!(!super::state(&b.lock()).autoname.busy, "a naming call of one daemon blocks the other");
         let (seen_by_a, seen_by_b) = (subscribe(&a).await, subscribe(&b).await);
         assert_eq!(seen_by_b.usage.len(), 0, "usage leaked into the second daemon");
         assert_eq!(seen_by_b.actions.len(), 0, "action sets leaked into the second daemon");

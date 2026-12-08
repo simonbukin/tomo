@@ -86,6 +86,7 @@ source code with a clean dependency boundary.
 | actions | **done** (milestone 3) |
 | runtime | **done** (milestone 4) |
 | linear | **done**; see [linear.md](linear.md) |
+| autoname | **done**; see [autoname.md](autoname.md) |
 | activity projections | kind seam **done**; UI cleanup in milestone 8 |
 | agent providers | **provider modules** (milestone 9; they are Core, not addons) |
 | anime-chart | **not shipped** (the hackability exercise; see "Agent hackability exercise") |
@@ -442,6 +443,7 @@ Background work that exists today and must keep its current trigger:
 |---|---|---|
 | process poll | every 2 s with a subscriber, 15 s without | core `monitor.rs` |
 | `lsof` port scan | each monitor tick with candidate pids, through the `process_polled` seam; the call is killed at a 2 s deadline | runtime addon |
+| `claude -p --model haiku` (space name and icon) | each monitor tick through the `process_polled` seam, only for a space whose agent ended a turn since the last ask, at most every 10 min for each space, one call at a time, killed after 90 s | autoname addon |
 | `ioreg` system stats | every 5 s with a subscriber | core `system.rs` |
 | main worktree sync (`git fetch`, then `merge --ff-only`) | 30 s tick, only with a subscriber, and a repository synced more than 5 min ago; and before `worktree_create` starts a new branch from the main worktree, unless a sync ran in the last 30 s | core `sync.rs` |
 | usage fetch (network, `codex app-server`) | 20 s tick, only with a subscriber and a snapshot older than 5 min | usage addon (`addons::start`) |

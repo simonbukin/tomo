@@ -1,0 +1,74 @@
+# Space names
+
+A new space is called `home` or after its folder until someone renames it.
+With many spaces open, those names do not tell them apart. The autoname addon
+gives each space a short name and an icon that say what its agent works on,
+and moves them on as the work changes.
+
+A name or an icon that you set stays yours. Rename the space, or pick an
+icon, and the addon stops changing that part. Clear the name to hand it back.
+
+## When it asks
+
+After an agent ends a turn (`done` or `idle`), the addon asks Haiku once:
+
+- the first time, right after the first turn ends
+- after that, only when a new turn ended since the last ask, and at least 10
+  minutes after that ask
+
+It asks for one space at a time. A space with no agent never gets a call.
+A space where the name and the icon both belong to you never gets a call.
+
+## What Haiku sees
+
+The current name and icon, the folder, the branch, the kind of agent, the
+title of the agent's terminal (Claude Code puts its own session title there),
+and the last 40 rows on the agent's screen. The system prompt asks for 1 to 3
+lowercase words, and tells Haiku to keep the current name while it still
+fits. Without that, a name changes with every turn.
+
+The screen goes to Anthropic, as the Claude session itself does. For a Codex,
+Pi or OpenCode agent, this sends text that otherwise stays with that provider.
+
+## Icons
+
+Haiku picks from a fixed list of 114 Lucide names in
+`crates/tomod/src/addons/autoname/model.rs` (`ICONS`). The daemon takes only a
+name from that list, so every icon it writes exists in the app. An answer
+with another icon keeps the current icon.
+
+## The call
+
+```bash
+claude -p --model haiku --safe-mode --no-session-persistence --tools "" \
+  --output-format json --system-prompt "<rules and icon list>"   # the prompt on stdin
+```
+
+- `--safe-mode` skips your hooks, skills, plugins and CLAUDE.md, so the call
+  does not show up as an agent in Tomo.
+- `--no-session-persistence` keeps it out of `~/.claude/projects` and out of
+  the import list.
+- `--tools ""` gives the model no tools.
+- It runs in the system temp folder, with a limit of 90 s. A call costs about
+  $0.0002 and takes about 2 s.
+- It uses the `claude` on the daemon's PATH and its login. A machine without
+  `claude`, or a failed call, changes nothing. The space waits 10 minutes and
+  then tries again.
+
+## State
+
+The `autoname` table keeps, for each space, the name and the icon that the
+addon last wrote, and the time it last asked. The name and the icon tell the
+addon whether the person changed them since. The time drives the 10 minutes.
+The rows follow a space that gets a new id (`worktree_rebound`).
+
+In memory, `addons::State.autoname` holds one flag: a call is running.
+
+## Background work
+
+The addon joins `process_polled`: after each process poll (every 2 s with a
+subscriber, 15 s without), it reads the table and the agents under the lock,
+and starts at most one `claude` process. Each machine names its own spaces.
+
+The reason for the subprocess: the name has to follow what the agent does,
+and only a model can read that from the screen.
