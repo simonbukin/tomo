@@ -81,15 +81,17 @@ svg.icon { width: 14px; height: 14px; flex: none; }
 .state.mark.state-small { width: 6px; height: 6px; }
 .mark > svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .mark .lit, .mark .tw { fill: var(--mk); }
+.mark-layers { position: absolute; inset: 0; }
+.mark .layer { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; }
 .mark .off { fill: var(--mk); opacity: var(--mk-ghost); }
 .mark:is([data-mark="working"], [data-mark="done"], [data-mark="complete"], [data-mark="sleeping-done"]) { --mk: var(--working); }
 .mark[data-mark="needs"] { --mk: var(--waiting); }
 .mark[data-mark="failed"] { --mk: var(--danger); }
 .mark:is([data-mark="idle"], [data-mark="unknown"], [data-mark="sleeping"], [data-mark="archiving"]) { --mk: var(--fg-2); }
-.mark[data-mark="needs"] .lit { animation: mark-beat 2.4s ease-in-out infinite; }
+.mark[data-mark="needs"] .beat { animation: mark-beat 2.4s ease-in-out infinite; }
 :root[data-theme="dark"] .mark { --mk-ghost: 0.13; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mark { --mk-ghost: 0.13; } }
-@media (prefers-reduced-motion: reduce) { .mark .lit { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .mark .beat { animation: none; } }
 .pr-merged { background: var(--fg-2); box-shadow: none; }
 
 /* An icon tinted by status. Two classes, so a tint beats the plain color of the icon. */

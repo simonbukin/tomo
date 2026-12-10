@@ -44,3 +44,24 @@ export const stepField = (field: Field, seconds: number, rand: Rand): Field => {
 };
 
 export const opacities = (field: Field): number[] => field.glow.map((g) => FLOOR + (1 - FLOOR) * Math.min(1, Math.max(0, g)) ** CONTRAST);
+
+/**
+ * A loop of the live twinkle, one opacity track for each cell, sampled `fps` times a second for `seconds`. The last
+ * `blendSeconds` of the run fade into the start, so the loop has no seam. The compositor plays the tracks, so a
+ * working mark costs no script and no paint on each frame.
+ */
+export const twinkleLoop = (rand: Rand, seconds: number, fps: number, blendSeconds = 0.5): number[][] => {
+  const frames = Math.round(seconds * fps);
+  const blend = Math.round(blendSeconds * fps);
+  const warm = Array.from({ length: fps }).reduce<Field>((f) => stepField(f, 1 / fps, rand), seedField(rand));
+  const run: Field[] = [warm];
+  while (run.length < frames + blend) run.push(stepField(run[run.length - 1], 1 / fps, rand));
+  const looped = run.slice(0, frames).map((field, i) => (i < blend ? mix(run[frames + i], field, i / blend) : field));
+  const tracks = looped.map(opacities);
+  return Array.from({ length: CELLS }, (_, c) => [...tracks.map((t) => t[c]), tracks[0][c]]);
+};
+
+const mix = (from: Field, to: Field, k: number): Field => ({
+  heat: from.heat.map((h, c) => h + (to.heat[c] - h) * k),
+  glow: from.glow.map((g, c) => g + (to.glow[c] - g) * k),
+});

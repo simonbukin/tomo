@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { opacities, seedField, stepField, type Field, type Rand } from "./twinkle";
+import { opacities, seedField, stepField, twinkleLoop, type Field, type Rand } from "./twinkle";
 
 const seeded = (seed: number): Rand => {
   let s = seed >>> 0;
@@ -43,5 +43,28 @@ describe("the live twinkle", () => {
 
   it("gives two marks different patterns", () => {
     expect(run(1, 120).at(-1)).not.toEqual(run(2, 120).at(-1));
+  });
+});
+
+describe("the twinkle loop the compositor plays", () => {
+  const tracks = twinkleLoop(seeded(11), 12, 30);
+
+  it("gives each of the nine cells one track of twelve seconds at 30 frames a second, closed on its first frame", () => {
+    expect(tracks).toHaveLength(9);
+    for (const track of tracks) expect(track).toHaveLength(12 * 30 + 1), expect(track.at(-1)).toBe(track[0]);
+  });
+
+  it("stays between the ghost floor and full", () => {
+    for (const o of tracks.flat()) expect(o).toBeGreaterThanOrEqual(0.2), expect(o).toBeLessThanOrEqual(1);
+  });
+
+  it("has no seam: no step, the wrap included, is bigger than a step of the live twinkle", () => {
+    const steps = tracks.flatMap((t) => t.slice(1).map((o, i) => Math.abs(o - t[i])));
+    expect(Math.max(...steps)).toBeLessThan(0.35);
+  });
+
+  it("lights every cell at some time, and gives two marks different loops", () => {
+    for (const track of tracks) expect(Math.max(...track)).toBeGreaterThan(0.7);
+    expect(twinkleLoop(seeded(12), 12, 30)).not.toEqual(tracks);
   });
 });

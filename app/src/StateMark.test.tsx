@@ -10,10 +10,11 @@ const svg = () => mark().querySelector("svg")!;
 const tip = () => mark().getAttribute("title");
 
 describe("the solid mark", () => {
-  it("is one 9px SVG whose lit cells are one path, with the unlit cells as a second path and no text of its own", () => {
+  it("is a 9px SVG whose lit cells are one path, beating on a layer of their own over the unlit cells, with no text of its own", () => {
     render(<StateMark mark="needs" />);
-    expect(mark().querySelectorAll("svg")).toHaveLength(1);
+    expect(mark().querySelectorAll("svg")).toHaveLength(2);
     expect(svg().getAttribute("viewBox")).toBe("0 0 9 9");
+    expect(mark().querySelector("svg.layer.beat path.lit")).not.toBeNull();
     expect(mark().getAttribute("data-mark")).toBe("needs");
     expect(mark().querySelectorAll("path.lit")).toHaveLength(1);
     expect(mark().querySelector("path.lit")!.getAttribute("d")).toBe(cellsPath([1, 3, 4, 5, 7]));
@@ -27,6 +28,7 @@ describe("the solid mark", () => {
     for (const state of ["working", "archiving"] as const) {
       render(<StateMark mark={state} />);
       expect(mark().querySelectorAll("rect.tw")).toHaveLength(9);
+      expect(mark().querySelectorAll("svg.layer > rect.tw")).toHaveLength(9);
       expect(mark().querySelectorAll("path")).toHaveLength(0);
       cleanup();
     }
