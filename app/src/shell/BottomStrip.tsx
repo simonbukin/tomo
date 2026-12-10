@@ -95,7 +95,7 @@ function DaemonStatus({ line }: { line: NonNullable<DaemonLine> }) {
 }
 
 function FrameMeter() {
-  const [on, setOn] = useState(true);
+  const [on, setOn] = useState(false);
   const report = useFrameRate(on);
   const late = report ? report.longestGapMs > droppedAt(report.fps) : false;
   const label = report
