@@ -72,22 +72,24 @@ let started = false;
 export async function startEventPump(): Promise<void> {
   if (started) return;
   started = true;
-  await listen<string>("daemon-event", (e) => {
-    let frame: Frame & { data?: { pane_id?: string; data_base64?: string } };
+  await listen<string>("daemon-events", (e) => {
+    let frames: (Frame & { data?: { pane_id?: string; data_base64?: string } })[];
     try {
-      frame = JSON.parse(e.payload);
+      frames = JSON.parse(e.payload);
     } catch {
       return;
     }
-    if (frame.event === "pane_output" && frame.data?.pane_id) {
-      const sinks = paneSinks.get(frame.data.pane_id);
-      if (sinks && frame.data.data_base64) {
-        const bytes = decodeBase64(frame.data.data_base64);
-        sinks.forEach((s) => s(bytes));
+    for (const frame of frames) {
+      if (frame.event === "pane_output" && frame.data?.pane_id) {
+        const sinks = paneSinks.get(frame.data.pane_id);
+        if (sinks && frame.data.data_base64) {
+          const bytes = decodeBase64(frame.data.data_base64);
+          sinks.forEach((s) => s(bytes));
+        }
+        continue;
       }
-      return;
+      frameSinks.forEach((s) => s(frame));
     }
-    frameSinks.forEach((s) => s(frame));
   });
   await listen<{ connected: boolean }>("daemon-state", (e) => {
     stateSinks.forEach((s) => s(e.payload.connected));

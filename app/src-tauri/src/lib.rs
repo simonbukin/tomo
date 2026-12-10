@@ -97,30 +97,20 @@ async fn connect_once(app: &AppHandle, link: &Link) -> Option<()> {
     mark("daemon connected");
     let _ = app.emit("daemon-state", json!({ "connected": true }));
     let mut lines = BufReader::with_capacity(1024 * 1024, rd).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
-        match serde_json::from_str::<Frame>(&line) {
-            Ok(Frame::Response { id, result }) => {
-                if let Some(tx) = link.pending.lock().unwrap().remove(&id) {
-                    let _ = tx.send(Ok(result));
-                }
-            }
-            Ok(Frame::Error { id: 0, error }) if error.code == ErrorCode::Unsupported => {
-                eprintln!("[tomo-app] daemon speaks another protocol; asking it to stop: {}", error.message);
-                if let Some(tx) = link.tx.lock().unwrap().as_ref() {
-                    let _ = tx.send(json!({ "id": 0, "method": "daemon_stop" }).to_string());
-                }
+    'read: while let Ok(Some(first)) = lines.next_line().await {
+        let mut events: Vec<String> = Vec::new();
+        let mut next = Some(first);
+        while let Some(line) = next.take() {
+            if is_event(&line) {
+                events.push(line);
+            } else if answer(link, &line) {
                 tokio::time::sleep(std::time::Duration::from_millis(800)).await;
-                break;
+                break 'read;
             }
-            Ok(Frame::Error { id, error }) => {
-                if let Some(tx) = link.pending.lock().unwrap().remove(&id) {
-                    let _ = tx.send(Err(error));
-                }
-            }
-            Ok(Frame::Event { .. }) => {
-                let _ = app.emit("daemon-event", line);
-            }
-            Err(_) => {}
+            next = if events.len() < BATCH_MAX { waiting_line(&mut lines).await } else { None };
+        }
+        if !events.is_empty() {
+            let _ = app.emit("daemon-events", format!("[{}]", events.join(",")));
         }
     }
     writer.abort();
@@ -130,6 +120,53 @@ async fn connect_once(app: &AppHandle, link: &Link) -> Option<()> {
     }
     let _ = app.emit("daemon-state", json!({ "connected": false }));
     Some(())
+}
+
+/// A burst that never pauses still reaches the web view in steps of this many events.
+const BATCH_MAX: usize = 256;
+
+#[derive(serde::Deserialize)]
+struct Probe {
+    seq: Option<u64>,
+}
+
+/// An event frame has a `seq`, a response an `id`. The probe keeps no value, so an event goes on as the line it
+/// came in, and the bytes of pane output are not copied out of it.
+fn is_event(line: &str) -> bool {
+    serde_json::from_str::<Probe>(line).is_ok_and(|p| p.seq.is_some())
+}
+
+/// The next line if the socket holds one already. A burst of output then goes to the web view in one emit, so the
+/// web view runs one script for the burst and not one for each line. `next_line` is cancel safe.
+async fn waiting_line<R: tokio::io::AsyncBufRead + Unpin>(lines: &mut tokio::io::Lines<R>) -> Option<String> {
+    tokio::time::timeout(std::time::Duration::ZERO, lines.next_line()).await.ok()?.ok()?
+}
+
+/// Hands a response to its caller. Returns true when the daemon speaks another protocol: it is asked to stop, and
+/// the link closes.
+fn answer(link: &Link, line: &str) -> bool {
+    match serde_json::from_str::<Frame>(line) {
+        Ok(Frame::Response { id, result }) => {
+            if let Some(tx) = link.pending.lock().unwrap().remove(&id) {
+                let _ = tx.send(Ok(result));
+            }
+            false
+        }
+        Ok(Frame::Error { id: 0, error }) if error.code == ErrorCode::Unsupported => {
+            eprintln!("[tomo-app] daemon speaks another protocol; asking it to stop: {}", error.message);
+            if let Some(tx) = link.tx.lock().unwrap().as_ref() {
+                let _ = tx.send(json!({ "id": 0, "method": "daemon_stop" }).to_string());
+            }
+            true
+        }
+        Ok(Frame::Error { id, error }) => {
+            if let Some(tx) = link.pending.lock().unwrap().remove(&id) {
+                let _ = tx.send(Err(error));
+            }
+            false
+        }
+        Ok(Frame::Event { .. }) | Err(_) => false,
+    }
 }
 
 async fn connect_loop(app: AppHandle) {
@@ -415,6 +452,30 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    use super::{is_event, waiting_line};
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+
+    #[test]
+    fn an_event_line_is_told_from_a_response_by_its_seq() {
+        assert!(is_event(r#"{"seq":4,"event":"pane_output","data":{"pane_id":"p1","data_base64":"aGk="}}"#));
+        assert!(!is_event(r#"{"id":3,"result":{"seq":1}}"#));
+        assert!(!is_event(r#"{"id":3,"error":{"code":"io","message":"x"}}"#));
+        assert!(!is_event("not json"));
+    }
+
+    #[tokio::test]
+    async fn a_burst_is_taken_whole_and_the_take_stops_where_the_socket_waits() {
+        let (mut daemon, app) = tokio::io::duplex(1 << 16);
+        let mut lines = tokio::io::BufReader::new(app).lines();
+        daemon.write_all(b"{\"seq\":1}\n{\"seq\":2}\n{\"id\":7,\"result\":null}\n").await.unwrap();
+        assert_eq!(lines.next_line().await.unwrap().as_deref(), Some(r#"{"seq":1}"#));
+        assert_eq!(waiting_line(&mut lines).await.as_deref(), Some(r#"{"seq":2}"#));
+        assert_eq!(waiting_line(&mut lines).await.as_deref(), Some(r#"{"id":7,"result":null}"#));
+        assert_eq!(waiting_line(&mut lines).await, None, "nothing waits, so the burst ends");
+        daemon.write_all(b"{\"seq\":3}\n").await.unwrap();
+        assert_eq!(lines.next_line().await.unwrap().as_deref(), Some(r#"{"seq":3}"#), "a cancelled take loses no line");
+    }
+
     /// Puts a 2x2 image on a private pasteboard as `kind` (PNG or TIFF), so the test never touches the user's clipboard.
     fn fill_private_pasteboard(name: &str, kind: &str) {
         let script = format!(

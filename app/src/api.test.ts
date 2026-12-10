@@ -36,3 +36,24 @@ describe("rpcParsed", () => {
     await expect(rpcParsed("git_summary", gitSummarySchema)).rejects.toMatchObject({ code: "malformed" });
   });
 });
+
+describe("the event pump", () => {
+  it("hands each frame of a batch on, pane output as bytes to the pane and the rest to the frame sinks", async () => {
+    const { listen } = await import("@tauri-apps/api/event");
+    const { onFrame, onPaneOutput, startEventPump } = await import("./api");
+    vi.mocked(invoke).mockResolvedValue(false);
+    await startEventPump();
+    const handler = vi.mocked(listen).mock.calls.find(([name]) => name === "daemon-events")![1] as (e: { payload: string }) => void;
+    const frames: unknown[] = [];
+    const bytes: Uint8Array[] = [];
+    const offFrame = onFrame((f) => frames.push(f));
+    const offPane = onPaneOutput("p1", (b) => bytes.push(b));
+    handler({ payload: JSON.stringify([{ seq: 1, event: "pane_output", data: { pane_id: "p1", data_base64: btoa("hi") } }, { seq: 2, event: "tabs_changed", data: {} }, { seq: 3, event: "pane_output", data: { pane_id: "p1", data_base64: btoa("!") } }]) });
+    expect(bytes.map((b) => new TextDecoder().decode(b))).toEqual(["hi", "!"]);
+    expect(frames).toEqual([{ seq: 2, event: "tabs_changed", data: {} }]);
+    handler({ payload: "not json" });
+    expect(frames).toHaveLength(1);
+    offFrame();
+    offPane();
+  });
+});

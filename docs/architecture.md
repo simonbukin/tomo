@@ -25,8 +25,9 @@ result: crate structure" in [addons.md](addons.md).
 
 The Tauri process does not talk to the daemon in JavaScript. A small Rust
 bridge (`app/src-tauri/src/lib.rs`) holds one socket connection, forwards
-`invoke("rpc", …)` calls, and re-emits daemon frames as the `daemon-event`
-window event. When the daemon is not reachable, the bridge starts it and
+`invoke("rpc", …)` calls, and re-emits daemon events as the `daemon-events`
+window event: a JSON array of the event frames that the socket held at that
+moment, so a burst of output costs the web view one script run. When the daemon is not reachable, the bridge starts it and
 retries. The webview never opens a network port.
 
 ## Invariant: reality lives outside Tomo
