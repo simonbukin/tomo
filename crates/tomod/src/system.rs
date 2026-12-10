@@ -88,14 +88,17 @@ pub async fn fresh(daemon: &Arc<Daemon>) -> SystemStats {
     tokio::task::spawn_blocking(move || sample(&d)).await.unwrap_or_default()
 }
 
+pub async fn push(daemon: &Arc<Daemon>) {
+    let stats = fresh(daemon).await;
+    Daemon::emit(&mut daemon.lock(), Event::SystemStats { stats });
+}
+
 pub async fn run(daemon: Arc<Daemon>) {
     loop {
         tokio::time::sleep(PUSH_EVERY).await;
-        if !daemon.lock().clients.values().any(|c| c.subscribed) {
-            continue;
+        if daemon.lock().watched() {
+            push(&daemon).await;
         }
-        let stats = fresh(&daemon).await;
-        Daemon::emit(&mut daemon.lock(), Event::SystemStats { stats });
     }
 }
 

@@ -1,4 +1,5 @@
 import { ArrowUpRight, Check, Circle, X } from "lucide-react";
+import { everyWhileVisible } from "../../everyWhileVisible";
 import { useEffect } from "react";
 import { openExternalUrl } from "../../actions";
 import { rpcParsed } from "../../api";
@@ -20,9 +21,7 @@ export function PrSection({ worktree: w }: { worktree: Worktree }) {
   useEffect(() => {
     if (!w.exists) return;
     const load = () => rpcParsed("pr_status", prStatusResultSchema, { worktree_id: w.id }).then((r) => setPrStatus(w.id, r)).catch(failQuietly("pr_status"));
-    load();
-    const t = window.setInterval(load, PR_POLL_MS);
-    return () => window.clearInterval(t);
+    return everyWhileVisible(load, PR_POLL_MS);
   }, [w.id, w.branch, w.exists]);
   const pr = status?.pr ?? null;
   const head = pr ? prHead(pr) : null;

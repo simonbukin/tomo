@@ -81,6 +81,9 @@ export function App() {
 
 const SPLASH_MAX_WAIT_MS = 1500;
 
+/** The daemon polls slowly while no window shows (docs/battery.md). */
+const tellVisibility = () => void rpc("client_visible", { visible: !document.hidden }).catch(failQuietly("client_visible"));
+
 function Shell() {
   useEffect(() => {
     const offFrame = onFrame(applyFrame);
@@ -88,15 +91,18 @@ function Shell() {
       setState((s) => ({ connected: up, daemonHealth: up ? "healthy" : "reconnecting", connectionNonce: up ? s.connectionNonce + 1 : s.connectionNonce }));
       if (up) {
         rpcParsed("subscribe", snapshotSchema).then(applySnapshot).catch(failQuietly("subscribe"));
+        tellVisibility();
         rpc<ThemeFile[]>("theme_list").then((themes) => setState({ themes })).catch(failQuietly("theme_list"));
       }
     });
     startEventPump();
+    document.addEventListener("visibilitychange", tellVisibility);
     const stopInsights = startInsights();
     setCatalog(allActions({ withUnoffered: true }).map((a) => a.id));
     return () => {
       offFrame();
       offConn();
+      document.removeEventListener("visibilitychange", tellVisibility);
       stopInsights();
     };
   }, []);

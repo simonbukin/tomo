@@ -97,6 +97,12 @@ pub enum Call {
     },
     Status,
     Subscribe,
+    /// Says whether the window of this client shows. While no subscribed client shows a window, the daemon polls
+    /// processes and system stats at the rate it uses with no client at all; every event still reaches every client.
+    /// A client that never sends it counts as shown.
+    ClientVisible {
+        visible: bool,
+    },
     /// Sends `call` to the daemon of another machine, and gives back its answer with the ids of that machine.
     OnMachine {
         machine: String,

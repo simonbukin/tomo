@@ -202,10 +202,19 @@ pub fn poll_and_scan(daemon: &Arc<Daemon>, force_full: bool) {
     daemon.flush_hooks();
 }
 
+/// A window shows again after a slow stretch: poll and send the system stats now, not at the next slow tick.
+pub fn catch_up(daemon: Arc<Daemon>) {
+    tokio::spawn(async move {
+        let d = daemon.clone();
+        let _ = tokio::task::spawn_blocking(move || poll_and_scan(&d, false)).await;
+        crate::system::push(&daemon).await;
+    });
+}
+
 pub async fn run(daemon: Arc<Daemon>) {
     loop {
-        let subscribed = daemon.lock().clients.values().any(|c| c.subscribed);
-        tokio::time::sleep(if subscribed { Duration::from_secs(2) } else { Duration::from_secs(15) }).await;
+        let watched = daemon.lock().watched();
+        tokio::time::sleep(if watched { Duration::from_secs(2) } else { Duration::from_secs(15) }).await;
         let d = daemon.clone();
         let _ = tokio::task::spawn_blocking(move || poll_and_scan(&d, false)).await;
     }

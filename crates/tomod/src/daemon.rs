@@ -48,6 +48,7 @@ impl Out {
 pub struct Client {
     pub tx: mpsc::UnboundedSender<Out>,
     pub subscribed: bool,
+    pub hidden: bool,
     pub attached: HashSet<Id>,
     /// Who called, from the hello, and the pane a CLI runs in.
     pub source: Source,
@@ -79,7 +80,7 @@ impl Source {
 
 impl Client {
     pub fn new(tx: mpsc::UnboundedSender<Out>) -> Self {
-        Self { tx, subscribed: false, attached: HashSet::new(), source: Source::Unknown, pane: None, peer_host: None, packing: None }
+        Self { tx, subscribed: false, hidden: false, attached: HashSet::new(), source: Source::Unknown, pane: None, peer_host: None, packing: None }
     }
 
     pub fn send(&self, line: String) {
@@ -213,6 +214,13 @@ pub struct Inner {
     pub ports: crate::ports::Ports,
     /// The in-memory state of the addons of this daemon, under the same lock as Core state. Core never looks inside; the composition root fills it.
     pub addons: Box<dyn std::any::Any + Send>,
+}
+
+impl Inner {
+    /// A subscribed client shows a window: the polls that feed what a person sees run at their full rate.
+    pub fn watched(&self) -> bool {
+        self.clients.values().any(|c| c.subscribed && !c.hidden)
+    }
 }
 
 /// Plain function lists that addons join at fixed points of Core operations. The composition root builds it once at startup.
@@ -2820,6 +2828,20 @@ impl Daemon {
                 ok(self.status(&inner))
             }
             Call::Subscribe => ok(self.subscribe(client_id)?),
+            Call::ClientVisible { visible } => {
+                let shown_again = {
+                    let mut inner = self.lock();
+                    let was = inner.watched();
+                    if let Some(c) = inner.clients.get_mut(&client_id) {
+                        c.hidden = !visible;
+                    }
+                    !was && inner.watched()
+                };
+                if shown_again {
+                    crate::monitor::catch_up(self.clone());
+                }
+                Ok(Value::Null)
+            }
             Call::ConfigGet => {
                 let cfg = config::load(&self.paths.config).map_err(internal)?;
                 self.lock().config = cfg.clone();
@@ -3216,6 +3238,7 @@ pub(crate) fn tracked_call(call: &Call) -> Option<String> {
         Call::Hello { .. }
             | Call::Status { .. }
             | Call::Subscribe { .. }
+            | Call::ClientVisible { .. }
             | Call::ConfigGet { .. }
             | Call::ConfigCheck { .. }
             | Call::IntegrationsStatus { .. }
@@ -4451,6 +4474,31 @@ pub(crate) mod tests {
         assert_eq!(w.metadata.display_name.as_deref(), Some("Kagoshima"), "the name follows the move");
         assert_eq!(inner.tabs["t1"].worktree_id, w.id, "the tab follows the move");
         drop(inner);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_window_that_hides_slows_the_polls_only_when_no_other_window_shows() {
+        let dir = std::path::PathBuf::from(format!("/tmp/tomo-visible-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("data")).unwrap();
+        let daemon = Daemon::new(crate::config::Paths::new(dir.join("data")), no_seams(), Box::new(())).unwrap();
+        for id in [1, 2] {
+            let (tx, _rx) = mpsc::unbounded_channel();
+            daemon.lock().clients.insert(id, Client::new(tx));
+        }
+        assert!(!daemon.lock().watched(), "no client subscribed");
+        daemon.subscribe(1).unwrap();
+        assert!(daemon.lock().watched(), "a client that never says counts as shown");
+        daemon.handle(1, Call::ClientVisible { visible: false }).await.unwrap();
+        assert!(!daemon.lock().watched());
+        daemon.subscribe(2).unwrap();
+        assert!(daemon.lock().watched(), "the second window shows");
+        daemon.handle(2, Call::ClientVisible { visible: false }).await.unwrap();
+        assert!(!daemon.lock().watched());
+        daemon.handle(1, Call::ClientVisible { visible: true }).await.unwrap();
+        assert!(daemon.lock().watched());
+        daemon.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

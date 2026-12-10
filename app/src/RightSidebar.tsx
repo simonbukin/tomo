@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { everyWhileVisible } from "./everyWhileVisible";
 import { z } from "zod";
 import { rpc, rpcParsed } from "./api";
 import { agentSessionSchema, processInfoSchema } from "./schemas";
@@ -46,12 +47,12 @@ function useGitPoll(w: Worktree): void {
   const g = w.git;
   useEffect(() => {
     const summary = () => rpc("git_summary", { worktree_id: w.id }).catch(failQuietly("git_summary"));
-    summary();
-    const t = window.setInterval(() => {
+    let first = true;
+    return everyWhileVisible(() => {
       summary();
-      if (w.exists && changesFailedOf(getState(), w.id) !== "not-git") void loadChanges(w.id);
+      if (!first && w.exists && changesFailedOf(getState(), w.id) !== "not-git") void loadChanges(w.id);
+      first = false;
     }, GIT_POLL_MS);
-    return () => window.clearInterval(t);
   }, [w.id, w.exists]);
   useEffect(() => {
     if (w.exists) void loadChanges(w.id);
@@ -177,9 +178,7 @@ function ProcessList({ w }: { w: Worktree }) {
   useEffect(() => {
     setProcs(null);
     const load = () => rpcParsed("ps", z.array(processInfoSchema), { worktree_id: w.id }).then(setProcs).catch(failQuietly("ps"));
-    load();
-    const t = window.setInterval(load, 3000);
-    return () => window.clearInterval(t);
+    return everyWhileVisible(load, 3000);
   }, [w.id]);
   const rows = processRows(procs ?? []);
   const list = useRef<HTMLDivElement>(null);
@@ -222,9 +221,7 @@ function SessionsSection({ w }: { w: Worktree }) {
     setItems(null);
     if (!w.exists) return;
     const load = () => rpcParsed("session_list", z.array(agentSessionSchema), { worktree_id: w.id, limit: 8 }).then(setItems).catch(() => setItems([]));
-    load();
-    const t = window.setInterval(load, 30_000);
-    return () => window.clearInterval(t);
+    return everyWhileVisible(load, 30_000);
   }, [w.id, w.exists, liveKey]);
   const rows = sessionRows(items ?? [], live);
   return (
