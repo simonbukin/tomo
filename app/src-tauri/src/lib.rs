@@ -103,15 +103,16 @@ async fn connect_once(app: &AppHandle, link: &Link) -> Option<()> {
         while let Some(line) = next.take() {
             if is_event(&line) {
                 events.push(line);
-            } else if answer(link, &line) {
-                tokio::time::sleep(std::time::Duration::from_millis(800)).await;
-                break 'read;
+            } else {
+                emit_events(app, &mut events);
+                if answer(link, &line) {
+                    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+                    break 'read;
+                }
             }
             next = if events.len() < BATCH_MAX { waiting_line(&mut lines).await } else { None };
         }
-        if !events.is_empty() {
-            let _ = app.emit("daemon-events", format!("[{}]", events.join(",")));
-        }
+        emit_events(app, &mut events);
     }
     writer.abort();
     *link.tx.lock().unwrap() = None;
@@ -140,6 +141,15 @@ fn is_event(line: &str) -> bool {
 /// web view runs one script for the burst and not one for each line. `next_line` is cancel safe.
 async fn waiting_line<R: tokio::io::AsyncBufRead + Unpin>(lines: &mut tokio::io::Lines<R>) -> Option<String> {
     tokio::time::timeout(std::time::Duration::ZERO, lines.next_line()).await.ok()?.ok()?
+}
+
+/// Sends the events taken so far before anything that came after them, so a caller that awaits a response finds
+/// the events of its call already applied.
+fn emit_events(app: &AppHandle, events: &mut Vec<String>) {
+    if !events.is_empty() {
+        let _ = app.emit("daemon-events", format!("[{}]", events.join(",")));
+        events.clear();
+    }
 }
 
 /// Hands a response to its caller. Returns true when the daemon speaks another protocol: it is asked to stop, and
