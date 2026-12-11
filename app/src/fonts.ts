@@ -1,5 +1,5 @@
 /** Each bundled face in each weight that the looks use. See styles/fonts.css. */
-export const BUNDLED_FACES = ['400 13px "Geist"', '500 13px "Geist"', '600 13px "Geist"', '400 13px "Sofia Sans"', '600 13px "Sofia Sans"', '700 13px "Sofia Sans"', '900 13px "Sofia Sans Extra Condensed"', '400 12px "Red Hat Mono"'];
+export const BUNDLED_FACES = ['400 13px "Geist"', '500 13px "Geist"', '600 13px "Geist"', '400 13px "Sofia Sans"', '600 13px "Sofia Sans"', '700 13px "Sofia Sans"', '900 13px "Sofia Sans Extra Condensed"', '400 12px "Red Hat Mono"', '400 13px "Comic Shanns"'];
 
 /** The longest wait for the faces. They are in the app bundle, so a load takes a few ms; this is only a guard. */
 export const FONT_WAIT_MS = 600;

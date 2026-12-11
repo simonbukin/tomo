@@ -1,6 +1,6 @@
-/* The three slab faces and Geist, the face of the herdr look, ship with the app, so Tomo looks the same
+/* The three slab faces, Geist and Comic Shanns, the faces of the herdr look, ship with the app, so Tomo looks the same
  * offline and never flashes a fallback face. Latin and Latin Extended only; other scripts fall back to the system.
- * Licenses: app/src/assets/fonts/OFL-*.txt (SIL Open Font License 1.1). */
+ * Licenses: app/src/assets/fonts/OFL-*.txt (SIL Open Font License 1.1) and MIT-comic-shanns.txt (MIT). */
 @font-face {
   font-family: "Sofia Sans";
   font-style: normal;
@@ -55,4 +55,11 @@
   font-weight: 100 900;
   font-display: block;
   src: url("../assets/fonts/geist.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Comic Shanns";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("../assets/fonts/comic-shanns.ttf") format("truetype");
 }

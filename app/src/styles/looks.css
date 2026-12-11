@@ -51,7 +51,9 @@
   --radius: 8px;
   --radius-md: 10px;
 
-  --font-ui: "Geist", -apple-system, system-ui, sans-serif;
+  --font-ui: "Comic Shanns", "Geist", -apple-system, system-ui, sans-serif;
+  --font-display: var(--font-ui);
+  --mono: "Comic Shanns", "Red Hat Mono", ui-monospace, Menlo, monospace;
   --font-meta: var(--font-ui);
   --fw-body: 400;
   --dur-hover: 0ms;
